@@ -54,7 +54,9 @@
         "generator/vanilla",
         "generator/cache",
         "baseline/files",
-        "baseline/vanilla_data"
+        "baseline/vanilla_data",
+        "generator/python/python.exe",
+        "generator/python/Lib/ctypes/macholib/fetch_macholib.bat"
       ],
       "package_magicite": false,
       "player_setup": "wc_gamedata.py",

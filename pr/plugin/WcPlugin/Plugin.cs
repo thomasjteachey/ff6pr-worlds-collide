@@ -18,7 +18,7 @@ namespace WorldsCollide.PR
     public class Plugin : BasePlugin
     {
         public const string Guid = "ff6mod.worldscollide";
-        public const string Version = "0.6.18";
+        public const string Version = "0.6.19";
         internal static ManualLogSource L;
         internal static string Folder;
         internal static bool WcMode;
@@ -40,7 +40,8 @@ namespace WorldsCollide.PR
             Kit.Init(Log, "Worlds Collide");   // the modding kit (plugin/PrKit): LiveData, MagiciteDir, SingleGamepad, Seeds
             WcDataDir.Init();   // generator, baseline, seeds: in BepInEx/WorldsCollide, not under plugins (WcDataDir.cs)
             WcGenerator.PythonSetting = Config.Bind("Generator", "Python", "",
-                "python.exe for the seed generator. Empty: the bundled one (generator/python), else ProjectDir's pr/.venv.").Value.Trim();
+                "python.exe for the seed generator (run as a process). Empty: the bundled Python (generator/python), run " +
+                "inside the game, else ProjectDir's pr/.venv.").Value.Trim();
             WcGenerator.ScriptSetting = Config.Bind("Generator", "Script", "",
                 "wc_seed.py. Empty: the bundled one (generator/tools), else ProjectDir's pr/tools.").Value.Trim();
             WcGenerator.ProjectDir = Config.Bind("Generator", "ProjectDir", "",

@@ -12,6 +12,7 @@ namespace WorldsCollide.PR
         internal static readonly SeedGenerator Gen = new SeedGenerator
         {
             Tag = "wc", Script = "wc_seed.py", SeedJson = "wc_seed.json", BundleDir = () => WcDataDir.Generator,
+            InProcess = true,   // the bundle's python312.dll in the game: the player zip has no python.exe (EmbeddedPython)
         };
 
         internal static string PythonSetting { get => Gen.PythonSetting; set => Gen.PythonSetting = value; }

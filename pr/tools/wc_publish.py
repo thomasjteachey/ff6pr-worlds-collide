@@ -167,6 +167,9 @@ jobs:
                   raise SystemExit(f"Unsafe archive path: {name}")
               if path.suffix.lower() in (".smc", ".sfc", ".swc", ".fig"):
                   raise SystemExit(f"A ROM in the zip: {name}")
+              # Nexus quarantined every file with the bundled python.exe; Python runs in the game now
+              if path.suffix.lower() in (".exe", ".bat", ".cmd", ".ps1", ".msi"):
+                  raise SystemExit(f"A program in the zip (Nexus quarantines it): {name}")
           if "BepInEx/plugins/WorldsCollide/WorldsCollide.PR.dll" not in names:
               raise SystemExit("The zip has no Worlds Collide plugin")
           print(f"{len(names)} files ok")

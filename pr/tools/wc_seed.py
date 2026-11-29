@@ -32,6 +32,7 @@ import kitpath  # noqa: E402,F401  (the modding kit's tools, when it's this repo
 import prdata as P  # noqa: E402
 import ff6snes as S  # noqa: E402
 import wc_live as L  # noqa: E402
+import wc_pyrun  # noqa: E402
 
 # The ROM-free generator (PORTING.md "WC without an SNES ROM"): WC's input is the data the
 # generator ships (tools/wc_basedata.py: the ROM's data tables, no graphics, text, maps or code)
@@ -116,7 +117,8 @@ def run(cmd, cwd, log):
     env = {**os.environ, "PYTHONIOENCODING": "utf-8", "FF6_VANILLA_ROM": P.VANILLA_ROM}
     if ROMFREE:
         env.update(WC_ROMFREE="1", WC_BASE=BASE)
-    p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
+    # cmd = [sys.executable, script, ...]: a new process, or in the game the same interpreter (wc_pyrun)
+    p = wc_pyrun.run(cmd[1:], cwd=cwd, env=env)
     log.write(f"$ {' '.join(cmd)}\n{p.stdout}{p.stderr}\n({time.time() - t:.1f} s, exit {p.returncode})\n")
     log.flush()
     if p.returncode != 0:
