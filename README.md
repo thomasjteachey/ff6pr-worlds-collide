@@ -23,6 +23,16 @@ LiveSplit's TCP server on (right-click > Control > Start TCP Server) the mod sta
 timer at a New Game, splits for you, stops it when final Kefka falls and sets its Game Time to
 the load-free time.
 
+More for runners: an autotracker (`BepInEx/WorldsCollide/tracker.json`, and with `[Tracker]
+Server` on, `http://127.0.0.1:16840/tracker.json` plus an OBS overlay page at `/`) with the
+seed, time, checks, characters, espers and objectives; an end-of-run summary (Track > Summary:
+checks, characters and espers in the order found, battles, party KOs, Copy for Discord, a
+`run_summary.txt`) and the seed's spoiler log (Track > Spoilers) once the run is over; soft
+reset (hold L1+R1+Start+Select, or F8, for half a second: back to the title); a seed of the day
+and of the week on the Seed page (`daily-YYYY-MM-DD` / `weekly-YYYY-Www` with a fixed preset,
+so anyone can race them and compare the hash); and a practice mode (Track > Practice: warps,
+World of Ruin, checks done / not done, boss refights; it marks the run as practice).
+
 ## How it works
 
 - `pr/plugin/WcPlugin`: the BepInEx plugin (the in-game seed screen, live data apply, WC's

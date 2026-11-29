@@ -4,6 +4,29 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
 
 ## Live progress (newest first)
 
+- 2026-11-29 (evening): **0.6.20: a run timer for racers** (the user picked "Timer + LiveSplit" from a list of runner
+  features). `WcTimer.cs` (game side), `RunClock.cs` + `LiveSplitClient.cs` (game-free, tested by Wc.Tests/TimerTests.cs).
+  One run per seed in the seed's folder (`run_timer.json`; test runs never write it): starts when the title is left by a
+  New Game (WcSeeds.UpdateNewGame -> LeftTitle), carries on across loads/restarts (an older save never takes time
+  back), counts title time only after a game over from a running game, stops at the ending's first SysCall
+  (`エンディング用所持キャラクタークローンを作成`, sc_e_1006 only: the script after final Kefka's EncountBoss 472 in
+  sc_e_1004; WcEvents.SystemCall_Prefix). Load-free: SubSceneManagerMainGame states Init/ChangeMap/FieldReady/GotoTitle
+  and no main-game sub-scene don't count; any frame counts at most 0.1 s (stalls). Splits by polling every second
+  (objectives complete, WC boss list, Track checks; what's already done when a session's polling starts never splits),
+  `[Timer] Splits` = Objectives (default) / Objectives,Bosses / Bosses / Checks / Kefka; final Kefka always the last.
+  LiveSplit's TCP server (`[LiveSplit] Enabled` true, Port 16834): New Game = reset/starttimer/initgametime/setgametime,
+  game time paused while our clock doesn't count, setgametime + split, a (re)connect mid-run asks getcurrenttimerphase
+  (NotRunning: starttimer; Ended: left alone). Track menu page 5 "Timer": time, best on the seed, splits (+deltas),
+  options (Timer on screen, Split on, LiveSplit + server status); `[Timer] Show` draws the time top right (WcScreen).
+  Gates: Wc.Tests 0 failures (clock, json, formats, LiveSplit against a stand-in server: New Game to finish, resume
+  with NotRunning/Running/Ended, no server); in game build/batches/wc-timer.json (WcTest check=timer: New Game, a
+  stand-in LiveSplit in the game, a warp: 8.01 s real, 2.67 s loading, 5.33 s counted; pause/unpause around the load;
+  the Timer page builds; split + finish reach LiveSplit) PASS x3. Released: WC repo 245ab0d (kit fbe6946 unchanged), DLL
+  clone-built (md5 1bf9bb1a; this folder's build differs only by the kit's unpublished ArtSwap/SnesAi* edits), zip =
+  0.6.19's with the DLL swapped, sha256 226add9d...cb5cc41 verified by curl; Nexus workflow 46312296182 success.
+  Not covered by a test: the real ending's call (checked by the script data only), the corner drawing (headless draws
+  nothing), a real LiveSplit (the stand-in speaks its protocol).
+
 - 2026-11-29 (afternoon): **No python.exe in the player zip: the generator's Python runs inside the game** (Nexus had
   quarantined every WC file, 0.6.2-0.6.18, over the bundled python.exe; the user picked this over a download or a C# port).
   Kit `PrKit/Seeds/EmbeddedPython.cs`: loads generator/python/python312.dll (Py_SetPythonHome + isolated/no-site flags,

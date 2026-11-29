@@ -98,7 +98,74 @@ static partial class Program
             Check(ls.Status.StartsWith("Not connected"), "livesplit: without a server: " + ls.Status);
             ls.Dispose();
         }
+        RunnerChecks();
         Console.WriteLine("timer + livesplit checks done");
+    }
+
+    // WC 0.6.21: the run's record and summary, practice runs, the race seeds' names, the tracker server
+    static void RunnerChecks()
+    {
+        var c = new Clock();
+        Check(!c.AddEvent("check", "a", "A") && c.Battles == 0, "record: nothing before a New Game");
+        c.Start();
+        Check(c.AddEvent("character", "1", "Terra") && c.AddEvent("esper", "54", "Ramuh"), "record: the start");
+        c.Tick(0.1, true);
+        for (int i = 0; i < 9; i++) c.Tick(0.1, true);
+        Check(c.AddEvent("check", "Narshe Battle", "Narshe Battle") && !c.AddEvent("check", "Narshe Battle", "Narshe Battle") &&
+              c.AddEvent("character", "2", "Locke"), "record: once per kind and key");
+        c.AddBattle(); c.AddBattle(); c.AddDeath();
+        Check(Math.Abs(c.Of("check").Single().Time - 1.0) < 1e-6 && c.Of("character").Count() == 2, "record: times and order");
+        c.Finish();
+        c.AddBattle();
+        Check(c.Battles == 2 && c.Deaths == 1, "record: nothing counts after the finish");
+        var back = Clock.FromJson(c.ToJson());
+        Check(back.Events.Count == 4 && back.Battles == 2 && back.Deaths == 1 && !back.Practice && back.Events[2].Name == "Narshe Battle" &&
+              back.Of("esper").Single().Key == "54", "record: json round trip");
+        var old = Clock.FromJson("{\"seconds\":5,\"started\":true,\"finished\":false,\"final\":0,\"best\":0,\"runs\":1,\"splits\":[]}");
+        Check(old.Running && old.Events.Count == 0 && old.Battles == 0, "record: a 0.6.20 run_timer.json still reads");
+        var text = c.Summary("WC test", "Seed x  hash h");
+        Check(text.Contains("Final time 0:01.00") && text.Contains("Battles 2, party KOs 1") && text.Contains("Checks (1)") &&
+              text.Contains("Characters (2)") && text.IndexOf("Terra", StringComparison.Ordinal) < text.IndexOf("Locke", StringComparison.Ordinal) &&
+              !text.Contains("PRACTICE") && !text.StartsWith("```"), "summary: text\n" + text);
+        for (int i = 0; i < 400; i++) back.Events.Add(new Clock.Event { Kind = "check", Key = "k" + i, Name = "A rather long check name number " + i, Time = i });
+        var discord = back.Summary("WC test", "Seed x  hash h", 1900);
+        Check(discord.Length <= 1900 && discord.StartsWith("```\n") && discord.EndsWith("```") && discord.Contains("more"), $"summary: Discord cut to {discord.Length} chars");
+        // practice: marked, no best time
+        var p = new Clock { Best = 100 };
+        p.Start();
+        p.Practice = true;
+        p.Tick(0.05, true);
+        p.Finish();
+        Check(p.Best == 100 && p.Summary("t", "s").Contains("PRACTICE RUN") && Clock.FromJson(p.ToJson()).Practice, "practice: marked, keeps the best");
+        p.Start();
+        Check(!p.Practice, "practice: a New Game is a normal run again");
+        // the race seeds
+        Check(RaceSeeds.Daily(new DateTime(2026, 11, 29, 23, 59, 0, DateTimeKind.Utc)) == "daily-2026-11-29", "race: daily");
+        Check(RaceSeeds.Weekly(new DateTime(2026, 11, 29, 0, 0, 0, DateTimeKind.Utc)) == "weekly-2026-W48" &&
+              RaceSeeds.Weekly(new DateTime(2027, 1, 1, 0, 0, 0, DateTimeKind.Utc)) == "weekly-2026-W53" &&
+              RaceSeeds.Weekly(new DateTime(2024, 12, 30, 0, 0, 0, DateTimeKind.Utc)) == "weekly-2025-W01", "race: ISO weeks");
+        // the tracker's server
+        var srv = new TrackerServer();
+        Check(srv.Start(0) && srv.Port > 0, "tracker: server on a free port " + srv.Port);
+        srv.Json = "{\"seed\":\"abc\"}";
+        string Get(string method, string path)
+        {
+            using var t = new TcpClient();
+            t.Connect("127.0.0.1", srv.Port);
+            var st = t.GetStream();
+            var b = Encoding.ASCII.GetBytes($"{method} {path} HTTP/1.1\r\nHost: x\r\n\r\n");
+            st.Write(b, 0, b.Length);
+            return new StreamReader(st).ReadToEnd();
+        }
+        var r = Get("GET", "/tracker.json?t=1");
+        Check(r.StartsWith("HTTP/1.1 200") && r.Contains("Access-Control-Allow-Origin: *") && r.EndsWith("{\"seed\":\"abc\"}") &&
+              r.Contains("application/json"), "tracker: GET /tracker.json");
+        Check(Get("GET", "/").Contains("<title>WC tracker</title>") && Get("OPTIONS", "/tracker.json").StartsWith("HTTP/1.1 204") &&
+              Get("GET", "/nope").StartsWith("HTTP/1.1 404") && Get("POST", "/").StartsWith("HTTP/1.1 405"), "tracker: overlay, OPTIONS, 404, 405");
+        srv.Json = "{\"seed\":\"def\"}";
+        Check(Get("GET", "/json").EndsWith("{\"seed\":\"def\"}") && srv.Served == 6, "tracker: the new JSON at once");
+        srv.Stop();
+        Check(srv.Port == 0 && srv.Status == "Off", "tracker: stopped");
     }
 
     static int FreePort()

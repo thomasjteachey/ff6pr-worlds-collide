@@ -33,6 +33,11 @@ namespace WorldsCollide.PR
         static bool dirty;
         static readonly HashSet<string> seen = new HashSet<string>();   // what was done when this session's polling began
         static bool seenReady;
+        static bool freshRun;             // a New Game's first poll: the starting party and espers go into the record at 0:00
+        static string lastState = "";
+        static float nextDeathCheck;
+        static readonly Dictionary<int, bool> unitDead = new Dictionary<int, bool>();   // this battle's party, by unit index
+        const string SummaryFile = "run_summary.txt";
         static LiveSplitClient ls;
         internal static int TestPort;     // a test's stand-in LiveSplit server (test runs connect to nothing else)
         internal static readonly Dictionary<string, double> StateSeconds = new Dictionary<string, double>();   // seconds per game state (tests)
@@ -68,7 +73,7 @@ namespace WorldsCollide.PR
         static void SyncLiveSplit()
         {
             bool test = WcTestState.Running;
-            bool on = test ? TestPort > 0 : liveSplitEntry?.Value ?? false;
+            bool on = (test ? TestPort > 0 : liveSplitEntry?.Value ?? false) && !clock.Practice;   // practice runs send LiveSplit nothing
             if (!on && ls == null) return;
             var c = Ls();
             c.Port = test ? TestPort : portEntry?.Value ?? 16834;
@@ -126,6 +131,7 @@ namespace WorldsCollide.PR
             if (newGame)
             {
                 clock.Start();
+                freshRun = true;
                 dirty = true;
                 Save(force: true);
                 Plugin.L.LogInfo($"[wc] timer: a new run on seed {WcSeeds.Describe(s)} (run {clock.Runs})");
@@ -144,13 +150,16 @@ namespace WorldsCollide.PR
         {
             if (!Plugin.WcMode || WcSeeds.Active == null) return;
             Follow(WcSeeds.Active);
+            try { PollSplits(); } catch (Exception) { }   // the last second's checks and objectives into the record first
             if (!clock.Finish()) return;
             dirty = true;
             Save(force: true);
-            ls?.Final(clock.Final);
-            bool best = Math.Abs(clock.Best - clock.Final) < 1e-6 && clock.Runs > 1;
+            if (!clock.Practice) ls?.Final(clock.Final);
+            WriteSummary();
+            bool best = !clock.Practice && Math.Abs(clock.Best - clock.Final) < 1e-6 && clock.Runs > 1;
             Plugin.L.LogInfo($"[wc] timer: final time {RunClock.Format(clock.Final)} (best {RunClock.Format(clock.Best)})");
-            WcScreen.Toast($"Final time: {RunClock.Format(clock.Final)}" + (best ? "  (best on this seed)" : ""));
+            WcScreen.Toast($"Final time: {RunClock.Format(clock.Final)}" + (clock.Practice ? "  (practice)" : best ? "  (best on this seed)" : "") +
+                           "   Track > Summary");
         }
 
         static void Split(string key, string name)
@@ -159,7 +168,7 @@ namespace WorldsCollide.PR
             dirty = true;
             Save(force: true);
             Plugin.L.LogInfo($"[wc] timer: split {name} at {RunClock.Format(clock.Seconds)}");
-            ls?.Split(clock.Seconds);
+            if (!clock.Practice) ls?.Split(clock.Seconds);
         }
 
         // --- every frame (WcRunner.Update) -----------------------------------------------
@@ -177,6 +186,16 @@ namespace WorldsCollide.PR
             bool count = clock.Running && WcSeeds.Active?.Id == clockSeed &&
                          (onTitle ? titleCounts && !WcScreen.Open : inGame && !loading);
             if (WcTestState.Running) { StateSeconds.TryGetValue(state, out var sec); StateSeconds[state] = sec + dt; }
+            if (state != lastState)
+            {
+                if (state == "Battle" && clock.Running && inGame) { clock.AddBattle(); dirty = true; unitDead.Clear(); }
+                lastState = state;
+            }
+            if (state == "Battle" && clock.Running && UnityEngine.Time.unscaledTime >= nextDeathCheck)
+            {
+                nextDeathCheck = UnityEngine.Time.unscaledTime + 0.25f;
+                CountDeaths();
+            }
             clock.Tick(dt, count);
             if (count) dirty = true;
             if (count != counting)
@@ -193,6 +212,8 @@ namespace WorldsCollide.PR
                 Save();
             }
         }
+
+        internal static string MainState() => StateName(out _);
 
         // the main game's scene state; Init, ChangeMap and FieldReady are loads (a map, a save: FieldReady is the new
         // map's setup before the player moves, 0.8 s on the PC, longer on slower machines), GotoTitle the way out
@@ -227,27 +248,116 @@ namespace WorldsCollide.PR
                     if (WcTrack.BossDefeated(i)) done.Add(($"boss:{i}", s.Bosses[i].Name, "Bosses"));
                 foreach (var c in WcTrack.Checks)
                     if (WcTrack.Done(c)) done.Add(($"check:{c.Name}", c.Name, "Checks"));
+                for (int id = 1; id <= 14; id++)
+                    if (WcEvents.IsRecruited(id)) done.Add(($"character:{id}", WcTrack.CharacterNames[id], "Characters"));
+                foreach (var e in WcTrack.EsperIds())
+                    done.Add(($"esper:{e}", WcEvents.ContentName(e), "Espers"));
             }
             catch (Exception e) { WcRunner.WarnOnce("timer-poll", e); return; }
             if (!seenReady)
             {
-                // a New Game's first poll has nothing done yet; a loaded save's already-done ones don't split
-                foreach (var d in done) seen.Add(d.Key);
+                // a New Game's first poll: what the seed starts with goes into the record (no splits); a loaded
+                // save's already-done ones neither split nor go into the record
+                foreach (var d in done)
+                {
+                    seen.Add(d.Key);
+                    if (freshRun && (d.Kind == "Characters" || d.Kind == "Espers")) Record(d.Kind, d.Key, d.Name);
+                }
+                freshRun = false;
                 seenReady = true;
                 return;
             }
             foreach (var d in done)
             {
                 if (!seen.Add(d.Key)) continue;
+                Record(d.Kind, d.Key, d.Name);
                 if (Want(d.Kind)) Split(d.Key, d.Name);
             }
+        }
+
+        static void Record(string kind, string key, string name)
+        {
+            // kinds by the record's names: Characters -> character, Espers -> esper, ...
+            var k = kind == "Characters" ? "character" : kind == "Espers" ? "esper" : kind == "Bosses" ? "boss" :
+                    kind == "Checks" ? "check" : "objective";
+            if (clock.AddEvent(k, key.Substring(key.IndexOf(':') + 1), name)) dirty = true;
+        }
+
+        // party KOs: a party member going from standing to down in a battle (one already down when the battle
+        // starts doesn't count)
+        static void CountDeaths()
+        {
+            try
+            {
+                var units = Last.Battle.BattlePlugManager.Instance()?.GetPlayerUnits();
+                if (units == null) return;
+                for (int i = 0; i < units.Count; i++)
+                {
+                    var u = units[i];
+                    if (u == null) continue;
+                    bool dead = (u.BattleUnitDataInfo?.Parameter?.CurrentHP ?? 1) <= 0;
+                    if (unitDead.TryGetValue(i, out var was) && !was && dead) { clock.AddDeath(); dirty = true; }
+                    unitDead[i] = dead;
+                }
+            }
+            catch (Exception e) { WcRunner.WarnOnce("timer-deaths", e); }
         }
 
         // the corner's line (WcScreen.Draw), null when nothing shows
         internal static string CornerText()
         {
             if (!Show || !clock.Started || WcSeeds.Active?.Id != clockSeed) return null;
-            return clock.Finished ? RunClock.Format(clock.Final) + "  final" : RunClock.Format(clock.Seconds);
+            var p = clock.Practice ? "  practice" : "";
+            return clock.Finished ? RunClock.Format(clock.Final) + "  final" + p : RunClock.Format(clock.Seconds) + p;
+        }
+
+        // --- the end-of-run summary (Track > Summary) and practice mode ----------------------
+
+        internal static string SummaryText(int maxChars = 0)
+        {
+            var s = WcSeeds.Active;
+            var seedLine = s == null ? "No seed" : $"Seed {s.SeedText}  hash {s.Hash}" + (string.IsNullOrEmpty(s.Preset) ? "" : $"  preset {s.Preset}");
+            var text = clock.Summary($"Worlds Collide (Pixel Remaster) {Plugin.Version}", seedLine, maxChars);
+            if (maxChars <= 0 && s != null) text += "\nFlags: " + s.Flags + "\n";
+            return text;
+        }
+
+        internal static string SummaryPath => PathFor(WcSeeds.Active) is string p ? Path.Combine(Path.GetDirectoryName(p), SummaryFile) : null;
+
+        static void WriteSummary()
+        {
+            if (WcTestState.Running) return;   // test runs never write the player's files
+            try
+            {
+                var path = SummaryPath;
+                if (path != null) File.WriteAllText(path, SummaryText());
+            }
+            catch (Exception e) { WcRunner.WarnOnce("timer-summary", e); }
+        }
+
+        // the seed's spoiler log (wc_log.txt, made with -sl): only once this run is over
+        internal static string SpoilerPath
+        {
+            get
+            {
+                var s = WcSeeds.Active;
+                var p = s?.Dir == null ? null : Path.Combine(s.Dir, "wc_log.txt");
+                return p != null && File.Exists(p) ? p : null;
+            }
+        }
+
+        internal static bool SpoilersOpen => clock.Finished && WcSeeds.Active?.Id == clockSeed;
+
+        // practice mode turned on: this run is a practice one from here on (LiveSplit gets nothing more)
+        internal static void SetPractice()
+        {
+            if (clock.Practice) return;
+            clock.Practice = true;
+            dirty = true;
+            ls?.Idle();
+            SyncLiveSplit();
+            Save(force: true);
+            Plugin.L.LogInfo("[wc] timer: practice mode on: this run is a practice run");
         }
 
         // --- the Track menu's Timer page's options ----------------------------------------
@@ -281,6 +391,7 @@ namespace WorldsCollide.PR
             $"livesplit {LiveSplitStatus}; states {string.Join(", ", StateSeconds.Select(kv => $"{kv.Key} {kv.Value:0.0}"))}";
 
         internal static void TestFinish() => Finish();
+        internal static void TestBattle() { clock.AddBattle(); clock.AddDeath(); }
         internal static void TestSplit() => Split("test:1", "Test split");
     }
 }

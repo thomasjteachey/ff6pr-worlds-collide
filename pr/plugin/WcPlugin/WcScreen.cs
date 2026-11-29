@@ -359,6 +359,7 @@ namespace WorldsCollide.PR
                        "Then start a New Game. Saves remember their seed.",
                 Activate = Generate,
             });
+            rows.AddRange(RaceRows(title));
             rows.Add(new UiRow { Header = true, Label = "Pages marked * work partly in the Pixel Remaster port; dimmed ones not yet (WC's events)." });
             var active = WcSeeds.Active;
             rows.Add(new UiRow { Header = true, Label = "Current seed" });
