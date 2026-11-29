@@ -18,7 +18,7 @@ namespace WorldsCollide.PR
     public class Plugin : BasePlugin
     {
         public const string Guid = "ff6mod.worldscollide";
-        public const string Version = "0.6.20";
+        public const string Version = "0.6.21";
         internal static ManualLogSource L;
         internal static string Folder;
         internal static bool WcMode;
@@ -60,6 +60,9 @@ namespace WorldsCollide.PR
                 "of those recruited before) and a rejoin keeps its level. PR: the Pixel Remaster's own levelling on top (each join raised " +
                 "to the others' average, plus an offset on a first join).").Value.Trim().Equals("PR", System.StringComparison.OrdinalIgnoreCase);
             WcTimer.Init(Config);   // the run timer and LiveSplit ([Timer], [LiveSplit])
+            WcTracker.Init(Config); // the autotracker's file and web server ([Tracker])
+            WcSoftReset.Init(Config);
+            WcRaceSeeds.Init(Config);
             InputDiag.Enabled = Config.Bind("Input", "LogPresses", false,
                 "Log controller/keyboard presses frame by frame ([press] lines, at most 600 a session) to track down double presses.").Value;
 
@@ -188,6 +191,9 @@ namespace WorldsCollide.PR
                 if (++sceneCheck % 10 == 1) onTitle = GameScene.OnTitle();
                 WcSeeds.UpdateNewGame(onTitle);
                 WcTimer.Update(onTitle);
+                WcSoftReset.Update(onTitle);
+                WcTracker.Update(onTitle);
+                WcPractice.Update();
                 WcRecruits.Update();
                 if (WcScreenState.Active) WcScreen.Poll(); t = WcPerf.Lap(3, "screen-poll", t);
                 WcObjectives.Poll(); t = WcPerf.Lap(4, "poll", t);

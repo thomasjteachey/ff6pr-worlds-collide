@@ -204,6 +204,19 @@ namespace WorldsCollide.PR
             return n;
         }
 
+        // the espers owned (magicite content ids), for the run's record and the autotracker
+        internal static List<int> EsperIds()
+        {
+            var ids = new List<int>();
+            try
+            {
+                var l = UserDataManager.Instance()?.OwnedMagicStoneList;
+                if (l != null) for (int i = 0; i < l.Count; i++) ids.Add(l[i]);
+            }
+            catch { }
+            return ids;
+        }
+
         internal static int EspersFound()
         {
             try { return UserDataManager.Instance()?.OwnedMagicStoneList?.Count ?? 0; }
@@ -349,7 +362,7 @@ namespace WorldsCollide.PR
     static partial class WcScreen
     {
         internal static bool Track;     // showing the Track pages (from the field menu) instead of the options
-        static readonly string[] TrackPages = { "Checks", "Progress", "Objectives", "Flags", "Timer" };
+        static readonly string[] TrackPages = { "Checks", "Progress", "Objectives", "Flags", "Timer", "Summary", "Spoilers", "Practice" };
 
         static List<UiRow> TrackRows()
         {
@@ -359,7 +372,10 @@ namespace WorldsCollide.PR
                 case 1: return TrackProgress();
                 case 2: return TrackObjectives();
                 case 3: return TrackFlags(objectives: false);
-                default: return TrackTimer();
+                case 4: return TrackTimer();
+                case 5: return TrackSummary();
+                case 6: return TrackSpoilers();
+                default: return TrackPractice();
             }
         }
 
@@ -417,6 +433,7 @@ namespace WorldsCollide.PR
                     Label = "LiveSplit server", Value = WcTimer.LiveSplitStatus, Indent = 2, Disabled = true,
                     Help = $"Port {WcTimer.Port} (BepInEx/config/ff6mod.worldscollide.cfg, [LiveSplit] Port).",
                 });
+            TrackerRows(rows);
             return rows;
         }
 

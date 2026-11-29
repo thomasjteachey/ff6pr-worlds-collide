@@ -629,7 +629,7 @@ namespace WorldsCollide.PR
         // flags"): each town and dungeon visited in a fresh WC game, what plays on arrival logged
         // (where the party ended up, the scripts that ran, the story lines play would show or skip).
         // A vanilla scene playing on arrival marks a place WC's start leaves in another state.
-        static readonly (string Name, int Map, int Point)[] TourWob =
+        internal static readonly (string Name, int Map, int Point)[] TourWob =
         {
             ("Narshe", 3, 1), ("Figaro Castle", 21, 1), ("Duncan's Cabin", 36, 6), ("South Figaro", 38, 1),
             ("The Returners' Hideout", 66, 1), ("Cabin", 73, 1), ("Doma Castle", 75, 1), ("Mobliz", 84, 1),
@@ -641,7 +641,7 @@ namespace WorldsCollide.PR
             ("Crescent Mountain Cave", 377, 2), ("Serpent Trench", 380, 1), ("Zozo", 383, 1), ("Magitek Factory", 396, 1),
             ("Cave to the Sealed Gate", 405, 1), ("Burning Home", 412, 1), ("Esper Cave", 421, 3), ("Owzer's Mansion", 442, 1),
         };
-        static readonly (string Name, int Map, int Point)[] TourWor =
+        internal static readonly (string Name, int Map, int Point)[] TourWor =
         {
             ("Solitary Island", 190, 1), ("Crumbling House", 433, 1), ("Darill's Tomb", 455, 1), ("Mt. Zozo", 469, 2),
             ("Cultists' Tower", 476, 1), ("Cave on the Veldt", 488, 1), ("Yeti's Cave", 493, 1), ("Phoenix Cave", 497, 1),
@@ -2312,6 +2312,11 @@ if (name == "doma_start") return Plan_doma_start(name);
             if (name == "snes_rules") return Plan_snes_rules(name);
             if (name == "mp_numbers") return Plan_mp_numbers(name);
             if (name == "timer") return Plan_timer(name);
+            if (name == "tracker") return Plan_tracker(name);
+            if (name == "summary") return Plan_summary(name);
+            if (name == "softreset") return Plan_softreset(name);
+            if (name == "daily") return Plan_daily(name);
+            if (name == "practice") return Plan_practice(name);
             if (name == "status_ticks")
                 return StatusTicksPlan();
             if (name == "turn_cycle")
