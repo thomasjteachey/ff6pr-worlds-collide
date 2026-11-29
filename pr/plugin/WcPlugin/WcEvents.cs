@@ -391,6 +391,7 @@ namespace WorldsCollide.PR
                 GrantVeldtBattleReward(mc);
                 return false;
             }
+            if (name == WcTimer.EndingCall) WcTimer.Finish();   // final Kefka is down: the run's time stops
             if (name == null || !name.StartsWith("WC:")) return true;
             __result = 0;
             // the VM sometimes runs an instruction twice in a row (traced "ran 2x"; a reward

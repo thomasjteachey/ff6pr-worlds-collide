@@ -51,6 +51,13 @@ works from out of your own copy of the game (no game files are distributed).
 On the title screen choose **Worlds Collide**, pick a preset or paste flags, then
 **Generate and play this seed** and start a New Game.
 
+Racing: the field menu's **Track** has a **Timer** page with the run's load-free time (map and
+save loads don't count, so a PC and a Steam Deck race on equal terms), its splits, and options:
+the timer in the screen's corner, what splits (objectives, bosses, checks), and LiveSplit. With
+LiveSplit's TCP server on (right-click > Control > Start TCP Server) the mod starts LiveSplit's
+timer at a New Game, splits for you, stops it when final Kefka falls and sets its Game Time to
+the load-free time.
+
 ## How it works
 
 - `pr/plugin/WcPlugin`: the BepInEx plugin (the in-game seed screen, live data apply, WC's

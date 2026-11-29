@@ -329,6 +329,7 @@ namespace WorldsCollide.PR
             if (wasOnTitle)
             {
                 wasOnTitle = false;
+                WcTimer.LeftTitle(newGame: !loadingSave);
                 pendingStart = !loadingSave && Active != null && (Active.Gold > 0 || Active.Items.Count > 0 || Active.Espers.Count > 0);
                 if (pendingStart) Plugin.L.LogInfo($"[wc] New Game with seed {Describe(Active)}: its starting gil/items/espers come once the first map is up");
             }

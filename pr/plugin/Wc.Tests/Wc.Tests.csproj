@@ -15,6 +15,9 @@
     <Compile Include="..\PrKit\Seeds\Flags.cs" Condition="Exists('..\PrKit\Seeds\Flags.cs')" />
     <Compile Include="..\..\..\kit\pr\plugin\PrKit\Seeds\Flags.cs" Condition="!Exists('..\PrKit\Seeds\Flags.cs')" />
     <Compile Include="..\PrKit\Ff6\SnesStatusClock.cs" Condition="Exists('..\PrKit\Ff6\SnesStatusClock.cs')" />
+    <!-- the run timer and the LiveSplit client (game-free parts of the plugin) -->
+    <Compile Include="..\WcPlugin\RunClock.cs" />
+    <Compile Include="..\WcPlugin\LiveSplitClient.cs" />
     <Compile Include="..\..\..\kit\pr\plugin\PrKit\Ff6\SnesStatusClock.cs" Condition="!Exists('..\PrKit\Ff6\SnesStatusClock.cs')" />
   </ItemGroup>
 </Project>

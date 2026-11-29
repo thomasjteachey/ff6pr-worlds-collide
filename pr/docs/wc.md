@@ -4,6 +4,35 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
 
 ## Live progress (newest first)
 
+- 2026-11-29 (afternoon): **No python.exe in the player zip: the generator's Python runs inside the game** (Nexus had
+  quarantined every WC file, 0.6.2-0.6.18, over the bundled python.exe; the user picked this over a download or a C# port).
+  Kit `PrKit/Seeds/EmbeddedPython.cs`: loads generator/python/python312.dll (Py_SetPythonHome + isolated/no-site flags,
+  no signal handlers), one worker thread, output through a ctypes callback; each job gets fresh modules (everything not
+  from the Python folder is dropped before and after, also non-module objects such as WC's `sys.modules["objectives"] =
+  Objectives()`), and its argv/path/meta_path/cwd/environ/recursion limit/logging handlers back. `SeedGenerator.InProcess`
+  (WC on; BC still starts python.exe) and `RunScript` (game-data setup). wc_seed.py's WC run goes through
+  `tools/wc_pyrun.py` (sys._prkit_sandbox in the game, subprocess elsewhere). modkit.json leaves python.exe and the one
+  .bat out of the zip (it stays in build/ for wc_bundle's build/check); wc_bundle DLL_SKIP drops ssl/crypto/sqlite/msi/
+  sound/asyncio (Python 35 -> 27 MB, zip 12.5 -> 9.4 MB, no .exe/.bat). publish-nexus.yml now refuses programs in the zip.
+  Checked: a console host (same EmbeddedPython.cs, no game) made t1, t2, t1 in one interpreter and after an in-process
+  setup from the game: all byte-identical to python.exe's seed folders (wc_parity, 0 differences); cancel mid-seed then
+  a seed again: identical. In game (build/batches/inproc-wc.json): two seeds made in process (17.4 s with Python's start,
+  4.7 s), applied, New Game on the Blackjack: 0 failures. Deck (Proton, build/batches/inproc-wc-deck.json; remote_batch.py
+  runs WC now: `wctest` runs, install_wc = the player zip, WC_ZIP= a given one): the first start's setup in process (17 s),
+  both seeds, New Game: 0 failures, with this folder's build and again with 0.6.19's own zip.
+  **Released as 0.6.19** (kit fbe6946, WC repo 197570e, zip sha256 2ac7cae1...210e2 = 0.6.18's zip minus python.exe,
+  the .bat and 11 unused DLLs, plus the clone-built DLL, wc_pyrun.py and its wc_seed.py patched); Nexus file 683 (main,
+  primary). Its Nexus scan: GraphQL modFiles(modId:165, gameId:4335) { version scannedV2 }.
+
+- 2026-11-28 (night): **0.6.16: MP number colours really show** (0.6.15's Image colour is ignored by the damage font
+  shader; the kit now sets the digits' material _Color; Ether-type MP heals and MP drain count). WC repo after e9a1def, kit
+  9fa5de7, DLL 51073d75, zip = 0.6.15's with the DLL swapped (SHA-256 9f94c9b3...943478b); Nexus workflow success. Gate:
+  Wc.Tests, WcAi.Tests 62/62; on-screen check in BNW (same kit code); WC's check=mp_numbers still not run (PC busy).
+- 2026-11-28 (night): **0.6.15: MP damage violet, MP recovery light blue in the battle numbers** (the user, all mods;
+  the kit's SnesMpNumbers). WC repo e9a1def, kit b10eafb; DLL b6ef70b7 built from the clone; zip = 0.6.14's with the DLL
+  swapped (SHA-256 c677582a...beee646); Nexus workflow success. Gate: Wc.Tests 0 failures, WcAi.Tests 62/62, the hooks
+  load on the PC (`[mp numbers] Worlds Collide: 2 of 2 hooks`). New WcTest check=mp_numbers (build/batches/mp-numbers-wc.json),
+  not run yet: the in-battle check was skipped (the user), BNW/BC's identical kit check passed.
 - 2026-11-27 (session "Kit StartSkills"): **0.6.14: skills taken away or taught reach the Abilities menu on a loaded save.**
   A character's abilities are held twice, OwnedAbilityList and AbilityDictionary (by command, filled when a save loads);
   the menu shows an ability known in either, and WC wrote only the list's copy (found on BNW's Gau, the Deck). WC now
