@@ -91,7 +91,7 @@ namespace WorldsCollide.PR
             var t = UnityEngine.Time.realtimeSinceStartup;
             if (t - queuedAt > 60) { queued = 0; return "queued battle dropped (the field stayed busy)"; }
             var b = global::Last.Battle.BattlePlugManager.Instance();
-            if ((b != null && b.IsBattle()) || WcEvents.EventBusy() || UnityEngine.Object.FindObjectOfType<global::FieldMap>() == null || t - queuedAt < 1.5f)
+            if ((b != null && b.IsBattle()) || WcEvents.EventBusy() || global::PrKit.FieldMaps.Current == null || t - queuedAt < 1.5f)
                 return "";
             int party = queued;
             queued = 0;

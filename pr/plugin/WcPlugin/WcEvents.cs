@@ -535,7 +535,7 @@ namespace WorldsCollide.PR
         // party's new leader where it stands (the PR's own party points reload the map instead)
         static void PartyRefresh()
         {
-            var fc = UnityEngine.Object.FindObjectOfType<FieldMap>()?.fieldController;
+            var fc = global::PrKit.FieldMaps.Controller;
             if (fc == null) { Plugin.L.LogWarning("[wc] party refresh: no field"); return; }
             // (private in the game: by name)
             AccessTools.Method(typeof(Last.Map.FieldController), "ChangePartyEntityAsset")?.Invoke(fc, null);
@@ -1218,7 +1218,7 @@ namespace WorldsCollide.PR
             int map = UserDataManager.Instance()?.CurrentMapId ?? -1;
             if (!WcGame() || (map != 98 && map != 263) ||
                 Flag(DataStorage.Category.kScenarioFlag4, 4) == 1 || !GateOpen("kohlingen") || EventBusy()) return;
-            var fc = UnityEngine.Object.FindObjectOfType<FieldMap>()?.fieldController;
+            var fc = global::PrKit.FieldMaps.Controller;
             if (fc == null) return;
             for (int id = 0; id < 256; id++)
             {
@@ -1330,7 +1330,7 @@ namespace WorldsCollide.PR
             int have = -1;
             try
             {
-                var e = UnityEngine.Object.FindObjectOfType<FieldMap>()?.fieldController?.GetFieldEntity(entity);
+                var e = global::PrKit.FieldMaps.Controller?.GetFieldEntity(entity);
                 have = e?.Property?.TryCast<Last.Map.PropertyNpc>()?.AssetId ?? -1;
             }
             catch (Exception) { }
@@ -1543,7 +1543,7 @@ namespace WorldsCollide.PR
                 int sy = UnityEngine.Mathf.RoundToInt(ship.Position.y);
                 if (sx >= 104 && sx <= 128 && sy >= 48 && sy <= 72)
                 {
-                    var fc = UnityEngine.Object.FindObjectOfType<FieldMap>()?.fieldController;
+                    var fc = global::PrKit.FieldMaps.Controller;
                     var live = fc?.Last_Map_IEntityAccessor_GetTransportation(BlackjackId);
                     var ptr = live?.MapObject?.Pointer ?? IntPtr.Zero;
                     Last.Map.TransportationInfo riding = null;
@@ -1598,7 +1598,7 @@ namespace WorldsCollide.PR
                 int sx = UnityEngine.Mathf.RoundToInt(ship.Position.x);
                 int sy = UnityEngine.Mathf.RoundToInt(ship.Position.y);
                 if (sx < 104 || sx > 128 || sy < 48 || sy > 72) return;
-                var fc = UnityEngine.Object.FindObjectOfType<FieldMap>()?.fieldController;
+                var fc = global::PrKit.FieldMaps.Controller;
                 var live = fc?.Last_Map_IEntityAccessor_GetTransportation(BlackjackId);
                 var obj = live?.MapObject;
                 var interactive = obj?.TryCast<Last.Entity.Field.IInteractiveEntity>();
@@ -1667,7 +1667,7 @@ namespace WorldsCollide.PR
         // the party's cell on the field map (the airships' positions are cells)
         internal static UnityEngine.Vector3? PlayerCell()
         {
-            var fc = UnityEngine.Object.FindObjectOfType<FieldMap>()?.fieldController;
+            var fc = global::PrKit.FieldMaps.Controller;
             var p = fc?.player;
             if (p == null) return null;
             var c = fc.ConvertWorldPositionToCellPosition(p.transform.position);
@@ -1693,7 +1693,7 @@ namespace WorldsCollide.PR
             var parts = new List<string>();
             try
             {
-                var fc = UnityEngine.Object.FindObjectOfType<FieldMap>()?.fieldController;
+                var fc = global::PrKit.FieldMaps.Controller;
                 var text = fc?.GetScriptData(name);
                 parts.Add($"field: {(text == null ? "none" : $"{text.Length} chars, WC {(text.Contains("wc_helm") || text.Contains("wc_start") ? "yes" : "no")}")}");
             }
