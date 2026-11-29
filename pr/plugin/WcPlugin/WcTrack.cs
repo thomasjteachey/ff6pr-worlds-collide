@@ -349,7 +349,7 @@ namespace WorldsCollide.PR
     static partial class WcScreen
     {
         internal static bool Track;     // showing the Track pages (from the field menu) instead of the options
-        static readonly string[] TrackPages = { "Checks", "Progress", "Objectives", "Flags" };
+        static readonly string[] TrackPages = { "Checks", "Progress", "Objectives", "Flags", "Timer" };
 
         static List<UiRow> TrackRows()
         {
@@ -358,8 +358,66 @@ namespace WorldsCollide.PR
                 case 0: return TrackChecks();
                 case 1: return TrackProgress();
                 case 2: return TrackObjectives();
-                default: return TrackFlags(objectives: false);
+                case 3: return TrackFlags(objectives: false);
+                default: return TrackTimer();
             }
+        }
+
+        // the run timer (WcTimer): this run's time and splits, then the timer's options
+        static List<UiRow> TrackTimer()
+        {
+            var rows = new List<UiRow>();
+            var c = WcTimer.Clock;
+            var s = WcSeeds.Active;
+            rows.Add(new UiRow { Header = true, Label = s == null ? "No seed." : $"Seed {s.SeedText}  {s.Hash}" });
+            if (s != null)
+            {
+                string help = "Load-free time: map and save loads don't count, so a PC and a Steam Deck can race the same seed. " +
+                              "It starts at a New Game, carries on across saves and restarts, and stops when final Kefka falls.";
+                rows.Add(new UiRow
+                {
+                    Label = c.Finished ? "Final time" : "Time", Indent = 1, Help = help,
+                    Value = !c.Started ? "Starts at a New Game" : RunClock.Format(c.Finished ? c.Final : c.Seconds),
+                });
+                if (c.Best > 0) rows.Add(new UiRow { Label = "Best on this seed", Value = RunClock.Format(c.Best), Indent = 1, Help = help });
+                if (c.Splits.Count > 0)
+                {
+                    rows.Add(new UiRow { Header = true, Label = "Splits" });
+                    double prev = 0;
+                    foreach (var sp in c.Splits)
+                    {
+                        rows.Add(new UiRow { Label = sp.Name, Value = $"{RunClock.Format(sp.Time)}   (+{RunClock.Format(sp.Time - prev)})", Indent = 1 });
+                        prev = sp.Time;
+                    }
+                }
+            }
+            rows.Add(new UiRow { Header = true, Label = "Options" });
+            rows.Add(new UiRow
+            {
+                Label = "Timer on screen", Value = WcTimer.Show ? "On" : "Off", Indent = 1,
+                Help = "The run's time in the screen's top right corner.",
+                Activate = WcTimer.ToggleShow, Step = (d, n) => WcTimer.ToggleShow(),
+            });
+            rows.Add(new UiRow
+            {
+                Label = "Split on", Value = WcTimer.SplitsLabel, Indent = 1,
+                Help = "When a split is taken, here and in LiveSplit. Final Kefka's defeat is always the last split.",
+                Activate = () => WcTimer.StepSplits(1), Step = (d, n) => WcTimer.StepSplits(d),
+            });
+            rows.Add(new UiRow
+            {
+                Label = "LiveSplit", Value = WcTimer.LiveSplitOn ? "On" : "Off", Indent = 1,
+                Help = "Starts LiveSplit's timer at a New Game, splits for you, and sets its Game Time to this load-free time. " +
+                       "In LiveSplit: right-click > Control > Start TCP Server (once per LiveSplit start). Compare against Game Time to see it.",
+                Activate = WcTimer.ToggleLiveSplit, Step = (d, n) => WcTimer.ToggleLiveSplit(),
+            });
+            if (WcTimer.LiveSplitOn)
+                rows.Add(new UiRow
+                {
+                    Label = "LiveSplit server", Value = WcTimer.LiveSplitStatus, Indent = 2, Disabled = true,
+                    Help = $"Port {WcTimer.Port} (BepInEx/config/ff6mod.worldscollide.cfg, [LiveSplit] Port).",
+                });
+            return rows;
         }
 
         static UiRow CheckRow(WcTrack.TrackCheck c, int indent)

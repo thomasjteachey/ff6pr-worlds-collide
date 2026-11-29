@@ -5,7 +5,7 @@ using System.Linq;
 using PrKit.Seeds;
 using PrKit.Ff6;   // the SNES status clock is the kit's (PrKit/Ff6/SnesStatusClock.cs, was WcStatusClock.cs)   // the flag model is the kit's (PrKit/Seeds/Flags.cs, was WcFlags.cs)
 
-static class Program
+static partial class Program
 {
     static int failures;
 
@@ -78,6 +78,7 @@ static class Program
         Check(q.Serialize().Contains("-nm1 \"\""), "empty value serialize: " + q.Serialize());
 
         StatusClockChecks();
+        TimerChecks();
 
         File.WriteAllLines(outPath, cases.Select(c => c.Name + "\t" + c.Flags));
         Console.WriteLine($"{cases.Count} flag strings -> {outPath}; {failures} failures");

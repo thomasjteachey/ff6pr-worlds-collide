@@ -702,6 +702,18 @@ namespace WorldsCollide.PR
             sClick = new GUIStyle();
             sEdit = Style(24, Color.white);
             sEditBox = Window(new Color(0.06f, 0.08f, 0.26f, 1f), new Color(0.02f, 0.03f, 0.14f, 1f), edge, 0.8f);
+            sCorner = Style(24, Color.white, TextAnchor.MiddleRight);
+        }
+
+        static GUIStyle sCorner;
+        static float cornerFontTry;
+
+        // the run timer in the corner (WcTimer, [Timer] Show) needs this screen's drawing on
+        internal static void KeepDrawing()
+        {
+            if (WcScreenState.Active) return;
+            WcScreenState.Active = true;
+            Init(Defs);
         }
 
         static GUIStyle sEditBox, sSelDim;
@@ -766,6 +778,16 @@ namespace WorldsCollide.PR
                 FindFont();
                 GUI.Box(R((w - 900) / 2, 30, 900, 48), C(""), sPanel);
                 Label((w - 900) / 2 + 20, 30, 860, 48, toast, Style2(sValue));
+            }
+            if (!Open)
+            {
+                var corner = WcTimer.CornerText();
+                if (corner != null)
+                {
+                    if (!fontFound && Time.unscaledTime >= cornerFontTry) { cornerFontTry = Time.unscaledTime + 2; FindFont(); Styles(); }
+                    GUI.Box(R(w - 250, 10, 236, 40), C(""), sPanel);
+                    Label(w - 244, 10, 218, 40, corner, sCorner);
+                }
             }
             if (!Open) return;
             if (editing != null && e != null) EditKeys(e);
