@@ -2310,6 +2310,7 @@ if (name == "doma_start") return Plan_doma_start(name);
             if (name == "encounters") return Plan_encounters(name);
             if (name == "atb") return Plan_atb(name);
             if (name == "snes_rules") return Plan_snes_rules(name);
+            if (name == "mp_numbers") return Plan_mp_numbers(name);
             if (name == "status_ticks")
                 return StatusTicksPlan();
             if (name == "turn_cycle")
