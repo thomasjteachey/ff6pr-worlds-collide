@@ -76,8 +76,14 @@ VANILLA_GLOBS = ["map_*/**/entity_default.json"]
 LIB_SKIP = {"site-packages", "test", "tests", "tkinter", "idlelib", "turtledemo", "ensurepip", "lib2to3",
             "pydoc_data", "__pycache__", "venv", "unittest", "distutils"}
 # CPython's own test extensions (_testcapi, _ctypes_test, ...): nothing imports them outside its test suite
-DLL_SKIP = ["_tkinter*", "tcl*", "tk*", "*.ico", "*.cat", "_test*", "_ctypes_test*"]
-# the plugin starts python.exe with no window (WcGenerator.cs, WcGameData.cs): pythonw.exe is unused
+DLL_SKIP = ["_tkinter*", "tcl*", "tk*", "*.ico", "*.cat", "_test*", "_ctypes_test*",
+            # offline, standard-library-only scripts: no TLS/OpenSSL (hashlib falls back to its built-in
+            # sha1/md5/sha2), databases, installers, sound, WMI or asyncio (2026-11-29: fewer binaries
+            # in the player zip; the loaded set of a seed + setup is _ctypes, _bz2, _lzma, _socket, select)
+            "_ssl*", "libssl*", "libcrypto*", "_hashlib*", "_sqlite3*", "sqlite3*", "_msi*", "winsound*",
+            "_wmi*", "_asyncio*", "_overlapped*"]
+# the plugin runs the scripts in the game's process (PrKit EmbeddedPython, 2026-11-29): python.exe stays
+# in the build for build() and check(), but the player zip leaves it out (modkit.json package_leave_out)
 EXE_SKIP = {"pythonw.exe"}
 # the scripts the plugin runs (WcGenerator.cs: wc_seed.py; WcGameData.cs: wc_gamedata.py) and the
 # ones build() runs in the bundle; generator_tools() adds everything they import or start, so dev

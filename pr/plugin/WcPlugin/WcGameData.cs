@@ -42,62 +42,21 @@ namespace WorldsCollide.PR
                 if (File.Exists(mark) && File.ReadAllText(mark).Trim() == id) return;
             }
             catch { }
-            var (py, _, err) = WcGenerator.Resolve();
             var script = Path.Combine(gen, "tools", "wc_gamedata.py");
-            if (err != null || !File.Exists(script))
+            if (!File.Exists(script))
             {
-                Error = err ?? $"no {script}";
+                Error = $"no {script}";
                 Plugin.L.LogError("[wc] game data can't be made: " + Error);
                 return;
             }
             Plugin.L.LogInfo("[wc] game data: making Worlds Collide's copies of the game's files from this game (once, about ten seconds)");
-            var psi = new ProcessStartInfo
-            {
-                FileName = py,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                StandardOutputEncoding = Encoding.UTF8,
-                StandardErrorEncoding = Encoding.UTF8,
-                WorkingDirectory = Path.GetDirectoryName(script),
-            };
-            psi.ArgumentList.Add("-u");
-            psi.ArgumentList.Add(script);
-            psi.ArgumentList.Add("setup");
-            psi.ArgumentList.Add("--game");
-            psi.ArgumentList.Add(BepInEx.Paths.GameRootPath);
-            psi.ArgumentList.Add("--magicite");
-            psi.ArgumentList.Add(MagiciteDir.FolderPath("WorldsCollide"));
-            psi.Environment["PYTHONIOENCODING"] = "utf-8";
-            psi.Environment["PYTHONNOUSERSITE"] = "1";
-            psi.Environment.Remove("PYTHONHOME");
-            psi.Environment.Remove("PYTHONPATH");
             var output = new StringBuilder();
             var sw = Stopwatch.StartNew();
-            try
-            {
-                using var p = new Process { StartInfo = psi };
-                p.OutputDataReceived += (_, e) => { if (e.Data != null) lock (output) output.AppendLine(e.Data); };
-                p.ErrorDataReceived += (_, e) => { if (e.Data != null) lock (output) output.AppendLine(e.Data); };
-                p.Start();
-                p.BeginOutputReadLine();
-                p.BeginErrorReadLine();
-                if (!p.WaitForExit(TimeoutMs))
-                {
-                    try { p.Kill(true); } catch { }
-                    Error = $"the setup took over {TimeoutMs / 60000} minutes";
-                }
-                else
-                {
-                    p.WaitForExit();    // the output's last lines
-                    if (p.ExitCode != 0) Error = $"the setup failed (exit {p.ExitCode})";
-                }
-            }
-            catch (Exception e)
-            {
-                Error = "couldn't start the setup: " + e.Message;
-            }
+            // in the game's process when the bundle's Python allows (SeedGenerator.InProcess), else python.exe
+            var code = WcGenerator.Gen.RunScript(script, new[] { "setup", "--game", BepInEx.Paths.GameRootPath, "--magicite", MagiciteDir.FolderPath("WorldsCollide") },
+                                       TimeoutMs, line => { lock (output) output.AppendLine(line); }, out var runError);
+            if (runError != null) Error = "the setup didn't run: " + runError;
+            else if (code != 0) Error = $"the setup failed (exit {code})";
             string text;
             lock (output) text = output.ToString().TrimEnd();
             if (Error == null && File.Exists(mark))
