@@ -25,8 +25,8 @@ namespace WorldsCollide.PR
                 {
                     var report = PrKit.Ff6.SnesMpNumbers.Report();
                     Plugin.L.LogInfo("[wc test] " + report);
-                    Check(Regex.IsMatch(report, @"MP damage popup: [1-9]\d* of \d+ images coloured") &&
-                          Regex.IsMatch(report, @"MP healing popup: [1-9]\d* of \d+ images coloured"), "mp_numbers: " + report);
+                    Check(Regex.IsMatch(report, @"MP damage popup: [1-9]\d* of \d+ digit materials coloured") &&
+                          Regex.IsMatch(report, @"MP healing popup: [1-9]\d* of \d+ digit materials coloured"), "mp_numbers: " + report);
                     return true;
                 }),
             };
