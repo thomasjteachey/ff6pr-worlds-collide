@@ -18,7 +18,7 @@ namespace WorldsCollide.PR
     public class Plugin : BasePlugin
     {
         public const string Guid = "ff6mod.worldscollide";
-        public const string Version = "0.6.14";
+        public const string Version = "0.6.15";
         internal static ManualLogSource L;
         internal static string Folder;
         internal static bool WcMode;
@@ -111,6 +111,8 @@ namespace WorldsCollide.PR
             Defer("steal", () => WcSteal.Patch(harmony));
             Defer("scaling", () => WcScaling.Patch(harmony));
             Defer("track", () => WcTrack.Patch(harmony));
+            // MP damage violet, MP healing light blue in the battle numbers (the kit's SnesMpNumbers; all mods, 2026-11-28)
+            Defer("mp numbers", () => SnesMpNumbers.Apply(harmony, new SnesMpNumbersMod { Name = "Worlds Collide", Enabled = () => WcMode }));
             // the option hooks: one that fails (a game update, an ambiguous method) only turns its own
             // options off, not the whole plugin
             WcParity.Setup();   // the kit's SNES battle rules (PrKit/Ff6): on in a WC game
@@ -191,6 +193,7 @@ namespace WorldsCollide.PR
                 WcEnemyAi.Update(); t = WcPerf.Lap(11, "enemy-ai", t);
                 SnesStatusTicks.Track();
                 SnesAutobattle.Watch();
+                SnesMpNumbers.Update();
                 if (WcTestState.Running) WcTest.Update(); WcPerf.Lap(7, "test", t);
                 LiveData.UpdateSelfTest();
                 WcPerf.Frame();
