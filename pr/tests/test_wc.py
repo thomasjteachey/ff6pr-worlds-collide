@@ -2702,6 +2702,32 @@ class WcPort(unittest.TestCase):
                        and m["operands"]["iValues"][:2] == [9, 1]]
             self.assertTrue(signals, f"Chadarnook form {enemy} never signals sc_b_2016")
 
+    def test_reported_coliseum_wager(self):
+        """Moogle Cup seed r8spo3v65wxh: X-Potion fights Wyvern for Ragnarok."""
+        import csv as _csv
+        import idmap
+        import prdata as P
+        import seed_info
+        import subprocess
+
+        rom = os.path.join(self.tmp, "reported-coliseum.sfc")
+        events = os.path.join(self.tmp, "reported-coliseum-events.json")
+        flags = json.load(open(os.path.join(PR, "..", "mods", "worlds-collide-presets.json"), encoding="utf-8"))["moogle cup"]
+        p = subprocess.run([sys.executable, os.path.join(PR, "tools", "wc_run.py"), events,
+                            "-i", P.VANILLA_ROM, "-o", rom, "-s", "r8spo3v65wxh"] + flags.split(),
+                           cwd=os.path.join(PR, "..", "mods", "worlds-collide"),
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
+        self.assertEqual(p.returncode, 0, (p.stderr or p.stdout)[-500:])
+        rows = seed_info.coliseum(self.van, rom)
+        wager = idmap.item_content(234)  # SNES X-Potion, PR content 4
+        hi_potion = idmap.item_content(233)
+        prize = idmap.item_content(27)  # Ragnarok sword, PR content 121
+        self.assertEqual((wager, hi_potion, prize), (4, 3, 121))
+        row = next(r for r in rows if r[0] == wager)
+        self.assertEqual((row[3], row[4], row[6]), (0, prize, 130))
+        monsters = {int(r["id"]): r for r in _csv.DictReader(open(os.path.join(P.MASTER, "monster.csv"), encoding="utf-8"))}
+        self.assertEqual(int(monsters[130]["drop_rate"]), 0, "Wyvern's ordinary drop cannot pay Ragnarok")
+
 
 class EventLooks(unittest.TestCase):
     def test_nelapa_pr_opening_is_skipped_in_wc(self):
