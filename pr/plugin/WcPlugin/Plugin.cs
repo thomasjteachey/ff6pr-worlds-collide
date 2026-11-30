@@ -18,7 +18,7 @@ namespace WorldsCollide.PR
     public class Plugin : BasePlugin
     {
         public const string Guid = "ff6mod.worldscollide";
-        public const string Version = "0.6.21";
+        public const string Version = "0.6.22";
         internal static ManualLogSource L;
         internal static string Folder;
         internal static bool WcMode;
@@ -63,6 +63,7 @@ namespace WorldsCollide.PR
             WcTracker.Init(Config); // the autotracker's file and web server ([Tracker])
             WcSoftReset.Init(Config);
             WcRaceSeeds.Init(Config);
+            WcArchipelago.Init(Config);   // multiworld games ([Archipelago])
             InputDiag.Enabled = Config.Bind("Input", "LogPresses", false,
                 "Log controller/keyboard presses frame by frame ([press] lines, at most 600 a session) to track down double presses.").Value;
 
@@ -193,6 +194,7 @@ namespace WorldsCollide.PR
                 WcTimer.Update(onTitle);
                 WcSoftReset.Update(onTitle);
                 WcTracker.Update(onTitle);
+                WcArchipelago.Update(onTitle);
                 WcPractice.Update();
                 WcRecruits.Update();
                 if (WcScreenState.Active) WcScreen.Poll(); t = WcPerf.Lap(3, "screen-poll", t);

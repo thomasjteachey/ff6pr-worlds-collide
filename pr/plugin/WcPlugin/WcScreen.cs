@@ -360,6 +360,7 @@ namespace WorldsCollide.PR
                 Activate = Generate,
             });
             rows.AddRange(RaceRows(title));
+            rows.AddRange(ArchipelagoRows(title));
             rows.Add(new UiRow { Header = true, Label = "Pages marked * work partly in the Pixel Remaster port; dimmed ones not yet (WC's events)." });
             var active = WcSeeds.Active;
             rows.Add(new UiRow { Header = true, Label = "Current seed" });
@@ -577,6 +578,7 @@ namespace WorldsCollide.PR
             var what = editing;
             editing = null;
             if (what == "seed") seedText = new string(editBuffer.Trim().Where(c => char.IsLetterOrDigit(c) || c == '-' || c == '_').ToArray());
+            else if (what.StartsWith("ap_", StringComparison.Ordinal)) WcArchipelago.Edited(what, editBuffer);
             else if (what == "flags") { values.Parse(editBuffer); presetName = ""; Say($"{values.Count} flags set."); }
             else if (Defs.Flags.TryGetValue(what, out var d)) { values.SetText(d, editBuffer); presetName = ""; }
         }

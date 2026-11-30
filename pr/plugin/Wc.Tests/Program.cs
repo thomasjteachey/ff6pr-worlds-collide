@@ -79,6 +79,7 @@ static partial class Program
 
         StatusClockChecks();
         TimerChecks();
+        if (!args.Contains("--no-ap")) ApChecks();
 
         File.WriteAllLines(outPath, cases.Select(c => c.Name + "\t" + c.Flags));
         Console.WriteLine($"{cases.Count} flag strings -> {outPath}; {failures} failures");

@@ -88,7 +88,7 @@ EXE_SKIP = {"pythonw.exe"}
 # the scripts the plugin runs (WcGenerator.cs: wc_seed.py; WcGameData.cs: wc_gamedata.py) and the
 # ones build() runs in the bundle; generator_tools() adds everything they import or start, so dev
 # tools (the game harness, the publish and SNES test scripts) stay out of the player zip
-ENTRY_TOOLS = ["wc_seed", "wc_gamedata", "pr_script", "port_chests", "wc_live"]
+ENTRY_TOOLS = ["wc_seed", "wc_gamedata", "pr_script", "port_chests", "wc_live", "wc_ap"]   # wc_ap: wc_seed --ap (lazy import)
 # Other mods' own modules (repo_publish's BNW / BC / T-Edition lists): WC never runs them, but lazy or guarded
 # imports in shared tools name them (port_ai -> port_boss_events for BNW's profile only, item_identity's CLI ->
 # profile_tedition, ted_maps -> ted_events...), so the import walk skips them: no other mod's code in WC's

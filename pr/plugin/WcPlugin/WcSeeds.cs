@@ -55,6 +55,18 @@ namespace WorldsCollide.PR
             public Dictionary<int, int[]> Coliseum = new Dictionary<int, int[]>();
             public AbilityScaling Scaling;   // -ase / -asr: WC's spell tiers, picked as monsters act (WcAbilityScaling)
             public SnesAiData SnesAi;        // every monster's WC script (the kit's SnesAiData), run by WcEnemyAi
+            public ApSeed Archipelago;       // a multiworld seed (tools/wc_ap.py, WcArchipelago): null for a normal one
+        }
+
+        // an Archipelago seed's "archipelago" section: the slot, its server (the patch's), each AP location's
+        // check reward (module, reward index), our own items our checks give, and item names -> rewards
+        public sealed class ApSeed
+        {
+            public string Slot = "", Server = "", Patch = "";
+            public int Player;
+            public Dictionary<string, (string Module, int N)> Locations = new Dictionary<string, (string, int)>();
+            public Dictionary<string, string> Local = new Dictionary<string, string>();
+            public Dictionary<string, (string Kind, int Id)> Items = new Dictionary<string, (string, int)>();
         }
 
         // the seed's ability_scaling (tools/ai_compile.py plugin_table): placeholder ability Base + k
@@ -153,6 +165,16 @@ namespace WorldsCollide.PR
                         if (c.TryGetProperty("prices", out var pr)) k.Prices = pr.EnumerateArray().Select(x => x.GetInt32()).ToArray();
                         s.Checks[k.Module] = k;
                     }
+                if (r.TryGetProperty("archipelago", out var ap) && ap.ValueKind == JsonValueKind.Object)
+                {
+                    string Str(string k) => ap.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : "";
+                    var a = new ApSeed { Slot = Str("slot"), Server = Str("server"), Patch = Str("patch") };
+                    if (ap.TryGetProperty("player", out var pl) && pl.ValueKind == JsonValueKind.Number) a.Player = pl.GetInt32();
+                    foreach (var kv in ap.GetProperty("locations").EnumerateObject()) a.Locations[kv.Name] = (kv.Value[0].GetString(), kv.Value[1].GetInt32());
+                    foreach (var kv in ap.GetProperty("local").EnumerateObject()) a.Local[kv.Name] = kv.Value.GetString();
+                    foreach (var kv in ap.GetProperty("items").EnumerateObject()) a.Items[kv.Name] = (kv.Value[0].GetString(), kv.Value[1].GetInt32());
+                    s.Archipelago = a;
+                }
                 if (r.TryGetProperty("coliseum", out var col))
                     foreach (var x in col.EnumerateArray())
                         s.Coliseum[x[0].GetInt32()] = new[] { x[1].GetInt32(), x[2].GetInt32(), x[3].GetInt32(), x[4].GetInt32(), x[5].GetInt32(),

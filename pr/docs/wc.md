@@ -4,6 +4,73 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
 
 ## Live progress (newest first)
 
+- 2026-11-29 (night): **0.6.22: Archipelago (multiworld)**. The FF6 Worlds Collide apworld ("Final Fantasy 6 Worlds
+  Collide"; bigmalletman / Rosalie-A's Archipelago fork, https://bigmalletman.com/dl/ff6wc.apworld, SNI client) is used
+  unchanged. What it gives a player: no slot_data; the patch `.apff6wc` (zip) = `archipelago.json` (player_name, server)
+  + `gen_data.json` {flag_string, locations: AP location -> item name or "Archipelago Item"}. Its SNES client runs the
+  apworld's modified WC (`-ap`: local items placed in the ROM, others' as item 231 "ArchplgoItem"), reads event bits ->
+  LocationChecks, items_handling 7, gives our own items found by our checks only once (characters/espers idempotent),
+  keeps the received count in SRAM, goal = the victory bit; ids = 6000 + table index (we use the data package by name);
+  bosses/dragon statuses are events (no id); no DeathLink in the apworld (so none here).
+  PR side: `tools/wc_ap.py` + `wc_seed.py --ap PATCH` (SeedGenerator extra arg `ap`): the patch's flags (its `-sen`,
+  the apworld's own starting-espers flag, becomes start espers) through our WC 1.4.3, then every check's rewards
+  replaced from the placements by the apworld's location_equivalences (WC event -> AP names by reward index; the port's
+  45 reward events and their counts match it exactly), someone else's item = `["ap", 0]`, plus an `archipelago` section
+  in wc_seed.json (slot, server, location -> module/index, our local items, every placeable name -> reward). A
+  Treasuresanity patch (chest ids as keys) is refused with a message. Game side: `ApClient.cs` (game-free:
+  ClientWebSocket, RoomInfo -> GetDataPackage of every game in the room -> Connect -> Connected / ReceivedItems (index 0
+  = all, a gap -> Sync) / RoomUpdate / LocationInfo / PrintJSON; checks kept until the server lists them, the goal
+  resent, reconnects 5..30 s, a refusal stops; `host` alone tries wss then ws, local addresses ws first) and
+  `WcArchipelago.cs`: Seed page rows (patch file from BepInEx/WorldsCollide/archipelago, Downloads, Desktop; Generate
+  from the patch; server, port, slot, password (not saved); Connect/Disconnect with its status), config
+  `[Archipelago] Host/Port/Slot/AutoConnect` (connects by itself once per seed when its game is loaded); a check =
+  `WcEvents.Reward` -> its AP location (offline ones in the seed's `archipelago_checks.json`, tests `-test`); an "ap"
+  reward's line names the item and its owner (LocationScouts at connect); items received are given on the field
+  (state Player, no event, not during the moogle defense: ScenarioFlag4 130) a few a frame with a toast, characters by
+  `WcEvents.Join` (not if recruited), espers / items as WC's checks give them; the count applied lives in the save,
+  ScenarioFlag4 115-126 (12 bits; free in WC's 0-131), so an older save gets the later items again, as on the SNES;
+  goal at the ending's first call (not in practice); Track > Checks shows the connection, last item in and out.
+  Gates: Wc.Tests ApChecks (offline parsing + a real ArchipelagoServer.exe, no window, on the fixture
+  `pr/tests/archipelago` = PRPlayer FF6WC + Finder ChecksFinder: both connect, scout, checks both ways, own-item echo,
+  reconnect with an offline check, goal seen, wrong slot refused) 0 failures; in game `build/batches/wc-archipelago.json`
+  (WcTest check=archipelago, spec `ap=<patch>`): seed from the patch in 14 s, Lete River's line "Found Finder's Map
+  Bombs!" and Finder got it, Whelk gave ZoneSeek here and isn't given twice, 25 items from Finder given (11 espers, 4
+  characters, 7 items), a reconnect gives nothing twice, the goal reached the other player, then the server's collect
+  gave the rest; saves unchanged. Not verified: archipelago.gg over wss, the Deck (Proton) websocket, the newer
+  apworld (Aug 2026) generating (the fixture came from the user's installed 2025 copy; names and the patch format
+  are the same), a full playthrough. Follow-ups: Treasuresanity (chests as locations), DeathLink if the apworld adds it.
+
+- 2026-11-29 (night): **0.6.21: tools for runners** (the user's five picks after the timer). All in `pr/plugin/WcPlugin`:
+  **autotracker** `WcTracker.cs` (game side: once a second builds the JSON from what the Track pages compute, writes
+  `BepInEx/WorldsCollide/tracker.json` via .tmp + File.Replace only when it changed; tests write `tracker-test.json`) +
+  `TrackerServer.cs` (game-free: a plain TcpListener on 127.0.0.1, no HttpListener/http.sys so it behaves the same under
+  Wine; GET /tracker.json, GET / an OBS overlay page, CORS *, OPTIONS 204), config `[Tracker] File/Server/Port` (16840),
+  toggles on the Timer page. **Summary**: `RunClock` (still game-free) records Events (objective/check/character/esper/boss,
+  once per kind+key, with the time), Battles, Deaths, Practice, in its JSON (0.6.20 files still read); WcTimer's 1 s poll
+  feeds it (a New Game's first poll records the starting party/espers at ~0:00; a loaded save's already-done ones are not
+  recorded), battles = entering SubSceneManagerMainGame Battle, KOs = a player unit's HP going >0 -> 0 (0.25 s poll in
+  battle). Track > Summary page, Copy for Discord (`Summary(maxChars 1900)`: a code block, lists cut to fit), and
+  `run_summary.txt` beside run_timer.json at the finish (not in tests). Track > Spoilers shows the seed's wc_log.txt only
+  once the clock is finished. **Soft reset** `WcSoftReset.cs`: L1+R1+Start+Select (Input System Gamepad.current, so the
+  Deck's Steam Input pad works) or F8, held 0.5 s ([SoftReset]); the game's input is blocked while L+R+Start/Select are
+  down (L+R alone stays the battle's escape); refused unless the state at the hold's start was Player/Transport/Message/
+  Event/Battle/... (never Menu, Shop, ChangeName, loads); then BC's/the harness's way: fade, MainGame.ChangeState(GotoTitle),
+  MainGame.GotoTitle() after 3 s. From a battle it reached the title in 1.9 s with ChangeState alone. The timer keeps
+  counting on that title (as after a game over). **Race seeds** (`RaceSeeds` in RunClock.cs, `WcRaceSeeds` in
+  WcRunPages.cs): Seed page rows "Seed of the day: daily-YYYY-MM-DD" / "Seed of the week: weekly-YYYY-Www" (UTC, ISO
+  weeks), preset `[RaceSeeds] Preset` (default moogle cup), the normal Generate; an already-made one is applied and shows
+  its hash. **Practice** (Track > Practice, `WcPractice`): turning it on (A twice) sets RunClock.Practice for the run (no
+  LiveSplit: Idle + disabled, no best time, corner "practice", summary "PRACTICE RUN"); warps to WcTest.TourWob/TourWor
+  places, World of Ruin on/off (ScenarioFlag2 41 + 97), any ported check done / not done, boss refights
+  (WcBattles.Queue(seed boss party)); warps and fights wait until the menus are closed and the state is Player.
+  Gates: Wc.Tests (RunnerChecks in TimerTests.cs: record, JSON back-compat, summary + Discord cut, practice best, ISO
+  weeks, the HTTP server) 0 failures; `build/batches/wc-runner.json` (WcTest check=tracker / summary (flags -sl) /
+  softreset / daily / practice in WcTestChecks/runner.cs) all 5 passed (daily: two generations of daily-2026-11-29 gave the
+  same hash). Not verified: a real OBS browser source or community tracker, a real LiveSplit with practice, the combo on a
+  real pad / the Deck (headless runs have no pad; TestHold stands in), soft reset from the field or a cutscene (the battle
+  case was tested). Released as 0.6.21: WC repo 6a588d9 (kit pin left at fbe6946, the DLL's kit), DLL clone-built, zip =
+  0.6.20's + DLL (sha256 2071dc1c...604396, verified by curl), Nexus workflow run 46317130486 success.
+
 - 2026-11-29 (evening): **0.6.20: a run timer for racers** (the user picked "Timer + LiveSplit" from a list of runner
   features). `WcTimer.cs` (game side), `RunClock.cs` + `LiveSplitClient.cs` (game-free, tested by Wc.Tests/TimerTests.cs).
   One run per seed in the seed's folder (`run_timer.json`; test runs never write it): starts when the title is left by a

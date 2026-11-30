@@ -33,6 +33,16 @@ and of the week on the Seed page (`daily-YYYY-MM-DD` / `weekly-YYYY-Www` with a 
 so anyone can race them and compare the hash); and a practice mode (Track > Practice: warps,
 World of Ruin, checks done / not done, boss refights; it marks the run as practice).
 
+Archipelago (multiworld): the FF6 Worlds Collide apworld works as it is. Make your player YAML
+for "Final Fantasy 6 Worlds Collide" as for the SNES (Treasuresanity off: chests as locations
+aren't ported yet); after the host generates, download your `.apff6wc` patch from the room page
+into `BepInEx/WorldsCollide/archipelago` (Downloads and Desktop are looked in too). On the Seed
+page: **Generate from the patch**, then the server, port, slot name (the patch's by default) and
+password, New Game, and **Connect** (it reconnects by itself and connects at load next time).
+Your checks go out as you make them (offline ones wait), other players' items arrive on the
+field (characters join, espers and items are added), and final Kefka's defeat is your goal.
+Track > Checks shows the connection. No ROM or emulator is needed.
+
 ## How it works
 
 - `pr/plugin/WcPlugin`: the BepInEx plugin (the in-game seed screen, live data apply, WC's

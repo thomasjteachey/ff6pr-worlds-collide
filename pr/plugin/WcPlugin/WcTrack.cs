@@ -458,6 +458,7 @@ namespace WorldsCollide.PR
             if (all.Count == 0) { rows.Add(new UiRow { Header = true, Label = "The check list (baseline/wc_track.json) is missing." }); return rows; }
             int done = all.Count(WcTrack.Done);
             rows.Add(new UiRow { Header = true, Label = $"{done} of {all.Count} checks done ({WcTrack.Ported} in the Pixel Remaster port so far)" });
+            rows.AddRange(ArchipelagoTrackRows());
             if (!WcTrack.Gating)
             {
                 // open world: every check, by name (as WC)
