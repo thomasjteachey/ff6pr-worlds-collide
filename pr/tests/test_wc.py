@@ -1667,6 +1667,16 @@ class WcScripts(unittest.TestCase):
         self.assertEqual((released["mnemonic"], released["operands"]["sValues"][0], released["operands"]["iValues"][0]),
                          ("SetFlag", "TreasureFlag4", 135), "the visible Blackjack still has its boarding prompt")
 
+    def test_baren_falls_brings_the_blackjack_to_the_landing(self):
+        # GitHub issue 3: WC's baren_falls.py moves the airship to the riverside's world exit on
+        # every jump; PR's riverside (map 376) leaves by WoB point 37 at (192, 106).
+        st, _ = self.new_game()
+        r = Run(self.script("sc_e_0218_2"), st)
+        self.assertIn([E.BLACKJACK, E.WOB_MAP, *E.BAREN_LANDING, 1, 3],
+                      [t[2][:6] for t in r.did("SetVehicle")])
+        self.assertEqual(st.flag(BLACKJACK_RELEASED), 1)
+        self.assertEqual(Run(self.script("sc_e_0218_2"), State()).did("SetVehicle"), [], "vanilla leaves the airship")
+
     def test_serpent_trench_jump_appears_after_finding_helmet(self):
         st, _ = self.new_game()
         before = Run(self.script("sc_map_30490"), st)

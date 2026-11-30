@@ -26,12 +26,15 @@ namespace WorldsCollide.PR
                 // (monsters get HP no early party takes in a hit, topped up), its turns, counters and
                 // entries/exits logged; then "Nk" lets the party kill the monster, "No" its partners, and 15 s
                 // more show what the deaths bring in; the battle is then ended as the PR's BattleForceExit
-                // ends one. A fight whose monsters took no turn fails.
+                // ends one. "Nr" kills the monster only after it returns from hiding and checks Whelk's
+                // head death, shell death, and natural victory. A fight whose monsters took no turn fails.
                 var list = name.Substring(14).Split('+', ' ').Where(x => x.Trim().Length > 0).Select(x => x.Trim()).ToList();
                 var steps = new List<(float, Func<bool>)>();
                 int turnsAt = 0, countersAt = 0, entriesAt = 0, finalsAt = 0, party = 0;
                 var exposed = new HashSet<int>();   // unique ids no longer kept alive
                 var low = new HashSet<int>();       // unique ids held at 2000 HP (their low-HP branches)
+                int returnMonster = 0;
+                bool loweredAfterReturn = false;
                 string Enemies(BattlePlugManager b)
                 {
                     var l = new List<string>();
@@ -55,6 +58,23 @@ namespace WorldsCollide.PR
                         var pr = u?.BattleUnitDataInfo?.Parameter;
                         if (pr != null && pr.CurrentHP > 0 && pr.CurrentHP < 9999) { if (pr.BaseMaxHp < 9999) pr.BaseMaxHp = 9999; pr.CurrentHP = 9999; }
                     }
+                    if (returnMonster != 0 && !loweredAfterReturn && WcEnemyAi.Entries > entriesAt &&
+                        WcEnemyAi.LastEntry.Contains(":back"))
+                    {
+                        foreach (var u in b.GetEnemyUnits())
+                        {
+                            var ed = u?.TryCast<BattleEnemyData>();
+                            if (ed?.GetMonster()?.Id != returnMonster ||
+                                !(Integrator.Instance?.IsBattleAICoreAlive(ed.UniqueId) ?? false)) continue;
+                            var hp = ed.BattleUnitDataInfo?.Parameter;
+                            if (hp == null || hp.CurrentHP <= 1) continue;
+                            exposed.Add(ed.UniqueId);
+                            hp.CurrentHP = 1;
+                            loweredAfterReturn = true;
+                            Plugin.L.LogInfo($"[wc test] enemy_ai_each@{returnMonster}: returned head core alive; lowered to 1 HP: {Enemies(b)}");
+                            break;
+                        }
+                    }
                     foreach (var u in b.GetEnemyUnits())
                     {
                         var ed = u?.TryCast<BattleEnemyData>();
@@ -71,9 +91,12 @@ namespace WorldsCollide.PR
                     int monster = int.Parse(mode == ' ' ? item : item.Substring(0, item.Length - 1));
                     steps.Add((1f, () =>
                     {
+                        returnMonster = mode == 'r' ? monster : 0;
                         party = 0;
                         exposed.Clear();
                         low.Clear();
+                        loweredAfterReturn = false;
+                        if (mode == 'r') WcRewards.LastResultGil = -1;
                         foreach (var kv in MasterManager.Instance.GetList<global::Last.Data.Master.MonsterParty>())
                         {
                             var p = kv.Value;
@@ -106,7 +129,7 @@ namespace WorldsCollide.PR
                             if (ui != null && !ui.IsAuto()) ui.SetIsAuto(true);
                             if (b == null || !b.IsBattle()) return true;
                             Plugin.L.LogInfo($"[wc test] enemy_ai_each@{monster}: {5 * (round + 1)} s: {Enemies(b)}");
-                            if (round == 5 && mode != ' ')
+                            if (round == 5 && mode != ' ' && mode != 'r')
                             {
                                 // the deaths: the monster itself (k) or its partners (o), at 1 HP for the party to finish
                                 foreach (var u in b.GetEnemyUnits())
@@ -127,6 +150,30 @@ namespace WorldsCollide.PR
                             int t = WcEnemyAi.Turns - turnsAt;
                             Check(t > 0, $"enemy_ai_each@{monster}: its fight's monsters took WC turns ({t}; {WcEnemyAi.Counters - countersAt} counters, " +
                                          $"{WcEnemyAi.Entries - entriesAt} entries/exits, last {WcEnemyAi.LastEntry}; {WcEnemyAi.Finals - finalsAt} deaths)");
+                            if (mode == 'r')
+                            {
+                                Check(loweredAfterReturn, $"enemy_ai_each@{monster}: head returned with a live AI core and was exposed at 1 HP");
+                                Check(WcEnemyAi.Finals > finalsAt && WcEnemyAi.LastFinal.Contains("monster 309"),
+                                      $"enemy_ai_each@{monster}: head death script ran ({WcEnemyAi.Finals - finalsAt} deaths; {WcEnemyAi.LastFinal})");
+                                bool foundHead = false, foundShell = false;
+                                foreach (var u in b.GetEnemyUnits())
+                                {
+                                    var ed = u?.TryCast<BattleEnemyData>();
+                                    if (ed?.GetMonster()?.Id != 310 && ed?.GetMonster()?.Id != 258) continue;
+                                    if (ed.GetMonster().Id == 310) foundHead = true;
+                                    if (ed.GetMonster().Id == 258) foundShell = true;
+                                    var hp = ed.BattleUnitDataInfo?.Parameter;
+                                    bool unable = false;
+                                    if (hp?.CurrentConditionList != null)
+                                        foreach (var c in hp.CurrentConditionList)
+                                            if (c != null && (int)c.ConditionType == 5) unable = true;
+                                    bool dead = hp != null && hp.CurrentHP == 0 && unable;
+                                    Check(dead, $"enemy_ai_each@{monster}: monster {ed.GetMonster()?.Id} dead, HP {hp?.CurrentHP} ({Enemies(b)})");
+                                }
+                                Check(foundHead && foundShell, $"enemy_ai_each@{monster}: both Whelk monsters were found ({Enemies(b)})");
+                                Check(WcRewards.LastResultGil >= 0,
+                                      $"enemy_ai_each@{monster}: natural victory reached reward result before forced end (gil {WcRewards.LastResultGil})");
+                            }
                             var j = b.BattleEndJugment;
                             if (j != null) { j.SetEnabled(true); j.CurrentEndJugmentType = BattleEndJugment.EndJugmentType.Normal; j.isForce = true; }
                             return true;
