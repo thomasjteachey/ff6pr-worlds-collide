@@ -8,6 +8,12 @@ namespace WorldsCollide.PR
     // opponent and reward for each wagered item (wc_seed.py coliseum: the matches WC changed). The PR
     // builds its table in code (Serial.FF6.Management.ColosseumInfomationData, by wager content id):
     // its GetMonsterId / GetRewardItemId / IsRewardNameUnknown answer from the seed instead.
+    // Those lookups only feed the menu (the opponent, the prize's name). The prize itself is the
+    // opponent's drop: the PR's Coliseum copies (monsters 500+) drop their vanilla prize at 100%,
+    // and the win result (BattleController.StartWinResult -> BattleItemDropPlug.LotGilIndividualDropItem
+    // -> Lot(monster)) never reads the table. So a changed match paid the copy's vanilla prize, or a
+    // regular monster's own chance drop, not the seed's (player report 2026-11-30: X-Potion wager,
+    // Ragnarok shown for a Wyvern, no Ragnarok). Drop_Postfix makes the drop the seed's prize.
     static class WcColiseum
     {
         public static void Patch(Harmony h)
@@ -22,7 +28,37 @@ namespace WorldsCollide.PR
                 h.Patch(m, postfix: new HarmonyMethod(typeof(WcColiseum), post));
                 n++;
             }
-            Plugin.L.LogInfo($"[wc] coliseum: {n} of 3 lookups hooked");
+            if (PrKit.Hooks.Patch(h, typeof(global::Last.Battle.BattleItemDropPlug), "LotGilIndividualDropItem", typeof(WcColiseum),
+                                  postfix: nameof(Drop_Postfix))) n++;
+            Plugin.L.LogInfo($"[wc] coliseum: {n} of 4 hooked (3 lookups, the prize drop)");
+        }
+
+        internal static string LastDrop = "";   // tests: the last Coliseum win's drop, the game's and ours
+
+        // A won Coliseum match of a wager WC changed: the drop list is the seed's prize alone (a match
+        // WC left as it was keeps the copy's own drop, which is its prize).
+        public static void Drop_Postfix(global::Last.Battle.BattleItemDropPlug __instance)
+        {
+            try
+            {
+                var b = global::Last.Battle.BattlePlugManager.Instance();
+                if (b == null || __instance == null || !b.IsColosseumBattle()) return;
+                int wager = b.ColosseumBetItemId;
+                var m = Match(wager);
+                if (m == null) return;
+                var list = __instance.dropItemList;
+                if (list == null)
+                {
+                    list = new Il2CppSystem.Collections.Generic.List<global::Last.Data.DropItemData>();
+                    __instance.dropItemList = list;
+                }
+                var game = string.Join(",", Enumerable.Range(0, list.Count).Select(i => list[i] == null ? "-" : $"{list[i].ContentId}x{list[i].DropValue}"));
+                list.Clear();
+                if (m[3] > 0) list.Add(new global::Last.Data.DropItemData(m[3], 1));
+                LastDrop = $"wager {wager}: drop game [{game}] -> {m[3]}";
+                Plugin.L.LogInfo("[wc] coliseum " + LastDrop);
+            }
+            catch (Exception e) { WcRunner.WarnOnce("coliseum-drop", e); }
         }
 
         internal static int MatchParty;   // the last match's party ("Win A Coliseum Match")
