@@ -2317,6 +2317,7 @@ if (name == "doma_start") return Plan_doma_start(name);
             if (name == "softreset") return Plan_softreset(name);
             if (name == "daily") return Plan_daily(name);
             if (name == "practice") return Plan_practice(name);
+            if (name == "archipelago") return Plan_archipelago(name);
             if (name == "status_ticks")
                 return StatusTicksPlan();
             if (name == "turn_cycle")
@@ -3290,7 +3291,10 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
             var seed = req[key];
             var id = WcSeeds.NewId(seed) + "-test";
             made.Add(id);
-            var err = WcGenerator.Start(seed, Flags(key), WcSeeds.DirFor(id));
+            // ap=<.apff6wc>: an Archipelago seed from that patch (tools/wc_ap.py; relative to the project's pr/)
+            var err = req.TryGetValue("ap", out var patch) && key == "seed"
+                ? WcGenerator.Gen.Start(seed, "", WcSeeds.DirFor(id), ("ap", ApTestPath(patch)))
+                : WcGenerator.Start(seed, Flags(key), WcSeeds.DirFor(id));
             Check(err == null, $"generator started for {seed}: {err ?? "ok"}");
             stepAt = Time.realtimeSinceStartup;
         }

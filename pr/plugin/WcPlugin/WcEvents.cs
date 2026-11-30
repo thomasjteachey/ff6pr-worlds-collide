@@ -391,7 +391,7 @@ namespace WorldsCollide.PR
                 GrantVeldtBattleReward(mc);
                 return false;
             }
-            if (name == WcTimer.EndingCall) WcTimer.Finish();   // final Kefka is down: the run's time stops
+            if (name == WcTimer.EndingCall) { WcTimer.Finish(); WcArchipelago.Goal(); }   // final Kefka is down: the run's time stops, a multiworld's goal
             if (name == null || !name.StartsWith("WC:")) return true;
             __result = 0;
             // the VM sometimes runs an instruction twice in a row (traced "ran 2x"; a reward
@@ -898,15 +898,15 @@ namespace WorldsCollide.PR
             var c = CheckOf(module);
             if (c == null || c.Rewards.Count <= n) return;
             var (kind, id) = c.Rewards[n];
-            SetText(key, kind == "esper" ? $"...a piece of {ContentName(id)} magicite!" : $"...the {ContentName(id)}!");
+            SetText(key, kind == "ap" ? $"...{WcArchipelago.RemoteName(c, n)}!" : kind == "esper" ? $"...a piece of {ContentName(id)} magicite!" : $"...the {ContentName(id)}!");
         }
 
         static void LoneWolfTaunt(string key)
         {
             var c = CheckOf("lone_wolf");
             if (c == null || c.Rewards.Count <= 1) return;
-            var (_, id) = c.Rewards[1];
-            SetText(key, $"Grrrr...\nYou'll never get this\n\u201c{ContentName(id)}\u201d!");
+            var (lwKind, id) = c.Rewards[1];
+            SetText(key, $"Grrrr...\nYou'll never get this\n\u201c{(lwKind == "ap" ? WcArchipelago.RemoteName(c, 1) : ContentName(id))}\u201d!");
         }
 
         // WC's -adeh (auction door esper hint): the auction's greeting says whether an esper is
@@ -976,7 +976,12 @@ namespace WorldsCollide.PR
             var (kind, id) = c.Rewards[n];
             var client = new OwnedItemClient();
             string text;
-            if (kind == "character")
+            if (kind == "ap")
+            {
+                // someone else's item (an Archipelago seed): the server gets the check, its owner the item
+                text = WcArchipelago.RemoteText(c, n);
+            }
+            else if (kind == "character")
             {
                 Join(id);
                 text = $"<CT>{NameTags[id]} joined the party!";
@@ -1001,7 +1006,10 @@ namespace WorldsCollide.PR
             SetText("WC_REWARD", text);
             LastReward = $"{module}: {kind} {id} ({text})";
             Plugin.L.LogInfo($"[wc] check {LastReward}");
+            WcArchipelago.Rewarded(c, n);
         }
+
+        internal static void TestReward(string module, int n) => Reward(module, n, null);   // tests: a check's reward line
 
         internal const int Recruited = 100, Scratch = 131;   // ScenarioFlag4 (tools/wc_events.py)
         internal const int PickParty = 99;                    // ScenarioFlag4: a character reward (the party pick follows)

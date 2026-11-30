@@ -19,6 +19,7 @@
     <Compile Include="..\WcPlugin\RunClock.cs" />
     <Compile Include="..\WcPlugin\LiveSplitClient.cs" />
     <Compile Include="..\WcPlugin\TrackerServer.cs" />
+    <Compile Include="..\WcPlugin\ApClient.cs" />
     <Compile Include="..\..\..\kit\pr\plugin\PrKit\Ff6\SnesStatusClock.cs" Condition="!Exists('..\PrKit\Ff6\SnesStatusClock.cs')" />
   </ItemGroup>
 </Project>

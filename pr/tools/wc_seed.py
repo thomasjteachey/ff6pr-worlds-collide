@@ -334,14 +334,32 @@ def main():
     ap.add_argument("--flags", default="")
     ap.add_argument("--preset", default="")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--ap", default="", help="an Archipelago .apff6wc patch: its flags and placements (tools/wc_ap.py)")
     a = ap.parse_args()
     flags = a.flags
     if a.preset:
         flags = json.load(open(PRESETS, encoding="utf-8"))[a.preset] + " " + flags
+    multi = None
+    if a.ap:
+        import wc_ap
+        try:
+            manifest, ap_flags, locations = wc_ap.read_patch(a.ap)
+            wc_ap.check_supported(locations)
+        except wc_ap.ApError as e:
+            say(f"error: {e}")
+            raise SystemExit(1)
+        flags, sen = wc_ap.split_flags(ap_flags)
+        multi = (manifest, locations, sen)
+        say(f"Archipelago: slot {manifest.get('player_name')} ({len(locations)} locations in the patch)")
     out = os.path.abspath(a.out)
     lock = lock_seed(out)
     try:
         generate(a, flags, out)
+        if multi:
+            import wc_ap
+            where, missing = wc_ap.finish(out, a.ap, multi[0], multi[1], multi[2], WC)
+            say(f"Archipelago: {len(where)} check rewards from the multiworld"
+                + (f" ({len(missing)} not in the patch: {', '.join(missing[:4])})" if missing else ""))
     finally:
         import port
         port.unlock_out(lock)
