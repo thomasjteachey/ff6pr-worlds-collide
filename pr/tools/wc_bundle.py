@@ -15,7 +15,6 @@ OUT_DIR/plugin/    -> BepInEx/plugins/WorldsCollide/ (deploy.sh adds the DLL + w
                               (wc_gamedata.py setup; the zip leaves vanilla/, cache/,
                               baseline/files, baseline/vanilla_data and the Magicite folder out)
   generator/wc_presets.json
-  generator/data/vwf.tbl the SNES menu font's text table (from BNW's source)
   baseline/files/        the vanilla copy of every file a seed can change (wc_live.managed_files)
   baseline/vanilla_data/ vanilla master tables + text a seed can change ("play without a seed")
 OUT_DIR/magicite/WorldsCollide/ -> StreamingAssets/Magicite/WorldsCollide (wc_live.write_baseline)
@@ -713,9 +712,7 @@ def build(out):
     with open(os.path.join(tools, idmap.PARTY_FILE), "w", encoding="utf-8") as fh:
         json.dump({str(f): idmap.party(f) for f in range(576)}, fh)
     shutil.copy2(PRESETS, os.path.join(gen, "wc_presets.json"))
-    import bnw_text  # the menu font's text table (item/spell text decoding)
     os.makedirs(os.path.join(gen, "data"))
-    shutil.copy2(bnw_text.VWF_TBL, os.path.join(gen, "data", "vwf.tbl"))
     # no SNES ROM in the bundle: the generator is ROM-free (wc_seed.py ROMFREE), WC's input the
     # ROM's data tables only (tools/wc_basedata.py), made here from the ROM on this machine
     import wc_basedata

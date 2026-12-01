@@ -17,19 +17,18 @@ namespace WorldsCollide.PR
 
         public static void Patch(Harmony h)
         {
+            PrKit.Ff6.SnesEsperEquip.Apply(h, new PrKit.Ff6.SnesEsperEquipMod
+            {
+                Name = "seed esper restrictions",
+                On = () => Plugin.WcMode,
+                CanEquip = CanEquip,
+                Rejected = EquipRejected,
+            });
             var t = typeof(Serial.FF6.Management.MagicStoneData);
-            int n = 0;
+            var hooks = new PrKit.HookGroup(h, typeof(WcEspers), "esper bonuses and equip UI");
             foreach (var (name, post) in new[] { ("GetParameterType", nameof(Type_Postfix)), ("GetParameterValue", nameof(Value_Postfix)),
                                                  ("GetBonusBaseValue", nameof(Base_Postfix)), ("GetMagicBonusMessageId", nameof(Message_Postfix)) })
-            {
-                var m = AccessTools.Method(t, name);
-                if (m == null) continue;
-                h.Patch(m, postfix: new HarmonyMethod(typeof(WcEspers), post));
-                n++;
-            }
-            Plugin.L.LogInfo($"[wc] esper bonuses: {n} of 4 lookups hooked");
-            var set = AccessTools.Method(typeof(global::Last.Management.OwnedCharacterClient), "SetMagicStone");
-            if (set != null) h.Patch(set, prefix: new HarmonyMethod(typeof(WcEspers), nameof(SetMagicStone_Prefix)));
+                hooks.Add(t, name, postfix: post);
             // The Magic command: WC randomizes only a character's second command (data/commands.py
             // sets commands[1]); Fight, Magic and Item stay, so every character but Gogo and Umaro
             // has Magic in the SNES and casts (and summons) once they know a spell or hold an
@@ -41,14 +40,12 @@ namespace WorldsCollide.PR
             // The PR also treats the Magic command as permission to display an esper's learnable
             // spells, so before a character's first equip the list would be empty. Let only this
             // calculation see a temporary Magic command; it is never saved or used in battle.
-            var learning = AccessTools.Method(typeof(Serial.FF6.UI.MagicStoneDetailsControllerBase), "CreateLearnigAbilitys");
-            if (learning != null)
-                h.Patch(learning,
-                    prefix: new HarmonyMethod(typeof(WcEspers), nameof(CreateLearning_Prefix)),
-                    postfix: new HarmonyMethod(typeof(WcEspers), nameof(CreateLearning_Postfix)));
-            Plugin.L.LogInfo($"[wc] esper equip UI: learning {(learning == null ? "not found" : "hooked")}");
-            var used = AccessTools.Method(typeof(global::Last.Battle.BattlePlugManager), "IsUsedMagicStoneAbilityInBattle");
-            if (used != null) h.Patch(used, postfix: new HarmonyMethod(typeof(WcEspers), nameof(Used_Postfix)));
+            hooks.Add(typeof(Serial.FF6.UI.MagicStoneDetailsControllerBase), "CreateLearnigAbilitys",
+                prefix: nameof(CreateLearning_Prefix), postfix: nameof(CreateLearning_Postfix));
+            hooks.Add(typeof(global::Last.Battle.BattlePlugManager), "IsUsedMagicStoneAbilityInBattle",
+                postfix: nameof(Used_Postfix));
+            var report = hooks.Apply();
+            if (!report.Success) Plugin.L.LogWarning($"[wc] {report.RequiredFailed} esper hooks unavailable");
         }
 
         internal static bool HasCommand(global::Last.Data.User.OwnedCharacterData c, int id)
@@ -125,21 +122,20 @@ namespace WorldsCollide.PR
 
         // WC's -eer / -eebr (esper restrictions): only the seed's characters may equip an esper
         // (data/espers.py equipable_*); others get a note instead (WcScreen.Toast)
-        public static bool SetMagicStone_Prefix(int characterId, int contentId)
+        static bool CanEquip(global::Last.Data.User.OwnedCharacterData c, int contentId)
         {
-            try
-            {
-                var s = WcSeeds.Active;
-                if (!Plugin.WcMode || s == null || s.EsperEquip.Count == 0 || !s.EsperEquip.TryGetValue(contentId, out var who)) return true;
-                var owned = global::Last.Management.UserDataManager.Instance()?.OwnedCharacterList;
-                global::Last.Data.User.OwnedCharacterData c = null;
-                if (owned != null) foreach (var x in owned) if (x != null && x.Id == characterId) c = x;
-                if (c == null || c.characterStatusId > 14 || who.Contains(c.characterStatusId)) return true;
-                WcScreen.Toast($"{c.Name} can't equip {WcEvents.ContentName(contentId)} in this seed");
+            var s = WcSeeds.Active;
+            return s == null || s.EsperEquip.Count == 0 ||
+                   !s.EsperEquip.TryGetValue(contentId, out var who) ||
+                   c.characterStatusId > 14 || who.Contains(c.characterStatusId);
+        }
+
+        static void EquipRejected(global::Last.Data.User.OwnedCharacterData c, int contentId)
+        {
+            WcScreen.Toast($"{c.Name} can't equip {WcEvents.ContentName(contentId)} in this seed");
+            var s = WcSeeds.Active;
+            if (s != null && s.EsperEquip.TryGetValue(contentId, out var who))
                 Plugin.L.LogInfo($"[wc] -eer: {c.characterStatusId} can't equip {contentId} (only {string.Join(",", who)})");
-                return false;
-            }
-            catch (Exception e) { WcRunner.WarnOnce("esper-equip", e); return true; }
         }
 
         // WC's -ems (esper multi-summon): a character may summon again in the same battle

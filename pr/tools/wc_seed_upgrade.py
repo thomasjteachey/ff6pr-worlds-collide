@@ -55,7 +55,7 @@ AI_TABLES = ("ability", "monster", "monster_ai_script")
 JSON_PARTS = ("ability_scaling", "snes_ai")
 MONSTER_PARTY = MASTER + "monster_party.csv"
 CHADARNOOK_AI = tuple(
-    f"{AI_DIR}/Assets/GameAssets/Serial/Res/Battle/MonsterAI/sc_ai_bnw_{enemy}.json"
+    f"{AI_DIR}/Assets/GameAssets/Serial/Res/Battle/MonsterAI/sc_ai_mod_{enemy}.json"
     for enemy in (286, 328)
 )
 
