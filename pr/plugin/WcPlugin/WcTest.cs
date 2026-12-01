@@ -2342,6 +2342,7 @@ if (name == "doma_start") return Plan_doma_start(name);
             if (name == "atb") return Plan_atb(name);
             if (name == "snes_rules") return Plan_snes_rules(name);
             if (name == "mp_numbers") return Plan_mp_numbers(name);
+            if (name == "equipment_max") return Plan_equipment_max(name);
             if (name == "timer") return Plan_timer(name);
             if (name == "tracker") return Plan_tracker(name);
             if (name == "summary") return Plan_summary(name);

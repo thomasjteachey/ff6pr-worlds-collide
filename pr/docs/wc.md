@@ -4,6 +4,12 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
 
 ## Live progress (newest first)
 
+- 2026-12-01: **0.6.29: equipment percentage HP/MP bonuses.** The shared FF6 kit restores the
+  strongest equipped wear-function bonus when the PR's passive scan misses it. WC reuses vanilla's
+  HP/MP bonus function groups for six pieces of equipment. In a control run without the hook, Cyan's
+  MP hat left 14 MP unchanged; the release DLL raised Mog's MP from 26 to 29 with that hat. The
+  release changes only the plugin DLL from 0.6.28; existing seeds and saves need no conversion.
+
 - 2026-11-29 (night): **0.6.22: Archipelago (multiworld)**. The FF6 Worlds Collide apworld ("Final Fantasy 6 Worlds
   Collide"; bigmalletman / Rosalie-A's Archipelago fork, https://bigmalletman.com/dl/ff6wc.apworld, SNI client) is used
   unchanged. What it gives a player: no slot_data; the patch `.apff6wc` (zip) = `archipelago.json` (player_name, server)
