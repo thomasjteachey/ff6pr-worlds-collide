@@ -1664,6 +1664,24 @@ namespace WorldsCollide.PR
             return plan;
         }
 
+        static void CheckRestrictedEsper(WcSeeds.Seed seed, Last.Data.User.OwnedCharacterData character)
+        {
+            int stone = character == null ? 0 : seed.EsperEquip
+                .FirstOrDefault(kv => !kv.Value.Contains(character.characterStatusId)).Key;
+            Check(stone > 0, "-eer: seed has a restricted esper for this character");
+            if (stone <= 0) return;
+
+            var user = UserDataManager.Instance();
+            if (!user.OwnedMagicStoneList.Contains(stone))
+            {
+                new Last.Management.OwnedItemClient().AddMagicStone(stone);
+                if (!user.OwnedMagicStoneList.Contains(stone)) user.OwnedMagicStoneList.Add(stone);
+            }
+            new Last.Management.OwnedCharacterClient().SetMagicStone(character.Id, stone);
+            Check(character.MagicStoneId != stone,
+                $"-eer: character {character.characterStatusId} can't equip magicite {stone} (equipped {character.MagicStoneId})");
+        }
+
         // the option batch of 2026-11-06 (needs a seed with -sal -srr/-slr/-sdr -rnl -eer -eu -stra
         // -dda -ari -scan -frw): each in place, as the game would call it
         static List<(float, Func<bool>)> FeaturePlan()
@@ -1711,16 +1729,7 @@ namespace WorldsCollide.PR
                 var rager = WcSkills.Holder(23);
                 if (rager != null) Check(WcSkills.Knows(rager, 801) && WcSkills.Knows(rager, 802), $"-rnl: rages 801/802 learned by {rager.characterStatusId}; {WcRages.LastRage}");
                 // -eer: an esper the seed keeps from someone
-                if (s.EsperEquip.Count > 0)
-                {
-                    var c = lead;
-                    var stone = s.EsperEquip.FirstOrDefault(kv => !kv.Value.Contains(c.characterStatusId)).Key;
-                    if (stone > 0)
-                    {
-                        new Last.Management.OwnedCharacterClient().SetMagicStone(c.Id, stone);
-                        Check(c.MagicStoneId != stone, $"-eer: character {c.characterStatusId} can't equip magicite {stone} (equipped {c.MagicStoneId})");
-                    }
-                }
+                if (s.EsperEquip.Count > 0) CheckRestrictedEsper(s, lead);
                 // Magic, as in WC's SNES (everyone but Gogo/Umaro keeps it): nobody gets it for
                 // nothing, a character who knows a spell (or holds magicite) has it; the PR's own
                 // EquipMagicStone adds it on an equip and is no longer hooked
@@ -3880,13 +3889,18 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                                         var colParty = MasterManager.Instance.GetData<MonsterParty>(mon);
                                         fights = colParty != null && new[] { colParty.Monster1, colParty.Monster2, colParty.Monster3, colParty.Monster4, colParty.Monster5, colParty.Monster6 }.Contains(kv.Value[5]);
                                     }
-                                    if ((kv.Value[2] > 0 ? mon == kv.Value[2] : mon == kv.Value[0] && fights) && rew == kv.Value[3]) ours++;
+                                    // With no dedicated party, the hook retargets the party that the current game returned.
+                                    // Some game matches use a different party than the seed's vanilla reference table.
+                                    if ((kv.Value[2] > 0 ? mon == kv.Value[2] : mon == WcColiseum.GameMonster && fights) && rew == kv.Value[3]) ours++;
+                                    else Plugin.L.LogWarning($"[wc test] coliseum mismatch at wager {kv.Key}: {WcColiseum.Last}");
                                     if (WcColiseum.GameMonster == kv.Value[0] && WcColiseum.GameReward == kv.Value[1]) same++;
                                     else Plugin.L.LogInfo($"[wc test] coliseum: the game's own differs from the vanilla table at wager {kv.Key}: {WcColiseum.Last}");
                                     if (n <= 3) Plugin.L.LogInfo("[wc test] coliseum " + WcColiseum.Last);
                                 }
                                 Check(n > 0 && ours == n, $"coliseum: {ours} of {n} wagers answered from the seed");
                                 Check(n > 0 && same >= n - 2, $"coliseum: the game's own {same} of {n} match the vanilla table (ids line up; the PR has its own special matches)");
+                                if (req.GetValueOrDefault("esper_equip", "0") == "1")
+                                    CheckRestrictedEsper(seed, udm.GetPartyMemberData().ToArray().FirstOrDefault());
                                 Finish();
                                 return;
                             }
