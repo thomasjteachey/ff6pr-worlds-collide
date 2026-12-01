@@ -1462,7 +1462,7 @@ namespace WorldsCollide.PR
             Plugin.L.LogInfo($"[wc] WC start party: characters {string.Join(" ", joined)} joined");
         }
 
-        static Last.Data.User.OwnedTransportationData Vehicle(int id)
+        internal static Last.Data.User.OwnedTransportationData Vehicle(int id)
         {
             var ts = UserDataManager.Instance()?.OwnedTransportationList;
             if (ts != null) foreach (var t in ts) if (t.Id == id) return t;
@@ -1471,6 +1471,24 @@ namespace WorldsCollide.PR
 
         internal static string LastMove = "";
         internal static string LastClock = "";
+
+        // Seeds generated before 0.6.24 lack the riverside's SetVehicle instruction.
+        // Repair the ship before the world map loads, including when leaving from a riverside save.
+        internal static void RepairBarenBlackjack()
+        {
+            var ship = Vehicle(BlackjackId);
+            if (ship == null) return;
+            var landing = new UnityEngine.Vector3(192, 105, 349); // world point 37, native layer 1
+            if (ship.MapId == WobMap && ship.Position == landing && ship.Enable &&
+                Flag(DataStorage.Category.kTreasureFlag4, 135) == 1) return;
+            ship.MapId = WobMap;
+            ship.Position = landing;
+            ship.Direction = 3;
+            ship.SetDataStorageFlag(true);
+            DataStorage.Instance.Set(DataStorage.Category.kTreasureFlag4, 135, 1);
+            UserDataManager.Instance().SetTransportationData(ship);
+            Plugin.L.LogInfo("[wc] Baren Falls: moved the Blackjack to the Veldt exit");
+        }
 
         // In a WC game the world map you're on decides the merged towns' state: "after the
         // collapse" (ScenarioFlag2 41: Narshe, Figaro... in their WoR state, and their exits to the

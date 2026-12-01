@@ -2941,6 +2941,53 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                 plan.Add((6, Run(script)));
                 plan.Add((2, Expect(true)));
                 plan.Add((5, NotBlack()));
+                if (name == "baren_falls")
+                    plan.Add((0f, () =>
+                    {
+                        var ship = WcEvents.Vehicle(WcEvents.BlackjackId);
+                        int released = WcEvents.Flag(DataStorage.Category.kTreasureFlag4, 135);
+                        Check(ship != null && ship.Enable && ship.MapId == WcEvents.WobMap &&
+                              Math.Abs(ship.Position.x - 192) < 0.1f && Math.Abs(ship.Position.y - 105) < 0.1f && released == 1,
+                              $"baren_falls: Blackjack follows to WoB 192,105 and is boardable ({WcEvents.Report()}, released {released})");
+                        if (ship == null) return false;
+                        // Recreate the riverside state from an older seed after it awarded the check.
+                        ship.Position = new Vector3(84, 34, ship.Position.z);
+                        UserDataManager.Instance().SetTransportationData(ship);
+                        IdleInterpreter();
+                        return Warp(WcEvents.WobMap, 37)();
+                    }));
+                if (name == "serpent_trench")
+                    plan.Add((0f, () => { IdleInterpreter(); return Warp(WcEvents.WobMap, 17)(); }));
+                if (name == "baren_falls" || name == "serpent_trench")
+                {
+                    var landing = name == "baren_falls" ? new Vector2(192, 105) : new Vector2(116, 61);
+                    plan.Add((7f, () =>
+                    {
+                        var player = WcEvents.PlayerCell();
+                        var ship = WcEvents.Vehicle(WcEvents.BlackjackId);
+                        bool onShip = player.HasValue && ship != null &&
+                            UserDataManager.Instance()?.CurrentMapId == WcEvents.WobMap && ship.MapId == WcEvents.WobMap &&
+                            (Vector2)player.Value == landing && (Vector2)ship.Position == landing;
+                        var field = Field();
+                        var liveShip = field?.Last_Map_IEntityAccessor_GetTransportation(WcEvents.BlackjackId)?.MapObject;
+                        field?.interactiveTargetObserver?.SearchInteractiveArea();
+                        var target = field?.Last_Map_IEntityAccessor_GetNearestInteractiveTargetEntity();
+                        Check(onShip && liveShip != null && target?.Pointer == liveShip.Pointer,
+                              $"{name}: Blackjack is the Action target on the landing tile (player {player}, " +
+                              $"player local {field?.player?.transform.localPosition}, ship local {liveShip?.transform.localPosition}, " +
+                              $"target {target?.Pointer}, ship {liveShip?.Pointer}; {WcEvents.Report()})");
+                        var controllers = field?.FieldPlayerControllerList;
+                        if (controllers != null)
+                            foreach (var controller in controllers)
+                                controller?.TryCast<Last.Map.FieldPlayerKeyController>()?.OnKeyDown(FieldInputKey.Action);
+                        return true;
+                    }));
+                    plan.Add((7f, () =>
+                    {
+                        Check(Riding()?.Id == WcEvents.BlackjackId, $"{name}: party boarded the Blackjack");
+                        return true;
+                    }));
+                }
                 if (name == "opera_house_wob")
                     plan.Insert(plan.Count - 1, (0f, (Func<bool>)(() =>
                     {
