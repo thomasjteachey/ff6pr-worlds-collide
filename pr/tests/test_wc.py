@@ -27,6 +27,9 @@ import warnings
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PR = os.path.dirname(HERE)
+KIT_PLUGIN = os.path.join(PR, "plugin", "PrKit")
+if not os.path.isdir(KIT_PLUGIN):
+    KIT_PLUGIN = os.path.join(PR, "..", "kit", "pr", "plugin", "PrKit")
 
 def wc_test_source():
     """WcTest.cs plus the checks split out of it into WcTestChecks/ (2026-11-21)."""
@@ -2677,7 +2680,7 @@ class WcPort(unittest.TestCase):
             self.assertIn(7600 + k, ab.rows, f"placeholder row {7600 + k}")
         # the Sandhorse (SNES 95): WC's Wind Slash became WIND1 (0x43) -> 7613 in its compiled script
         main, counter = A.script(self.wc, 95)
-        doc = load(os.path.join(out, "monster_ai", *port_ai.AI_PATH.split("/"), "sc_ai_bnw_095.json"))
+        doc = load(os.path.join(out, "monster_ai", *port_ai.AI_PATH.split("/"), "sc_ai_mod_095.json"))
         acts = [i for m in doc["Mnemonics"] if m["mnemonic"].endswith("Act") for i in m["operands"]["iValues"]]
         self.assertIn(7613, acts)
         self.assertNotIn(172, acts, "no fixed Wind Slash left")
@@ -2909,7 +2912,7 @@ class WcAtbModel(unittest.TestCase):
             self.assertIn(text, src, f"{key}: {text}")
         self.assertIn(f"{round(self.rate(50, k=126), 4):g}", src)
         self.assertIn(f"{round(self.rate(50, k=48), 4):g}", src)
-        plugin = (open(os.path.join(PR, "plugin", "PrKit", "Ff6", "SnesAtb.cs"), encoding="utf-8").read() + open(os.path.join(PR, "plugin", "PrKit", "Ff6", "SnesAtbRules.cs"), encoding="utf-8").read())
+        plugin = (open(os.path.join(KIT_PLUGIN, "Ff6", "SnesAtb.cs"), encoding="utf-8").read() + open(os.path.join(KIT_PLUGIN, "Ff6", "SnesAtbRules.cs"), encoding="utf-8").read())
         self.assertIn("{ 5, 4, 2, 1, 0 }", plugin, "the PR's battle speeds 0-4 -> SNES Bat.Speed 6, 5, 3, 2, 1")
 
 
@@ -2928,8 +2931,8 @@ class WcStatusTickModel(unittest.TestCase):
             raise unittest.SkipTest("no vanilla ROM")
         d = open(P.VANILLA_ROM, "rb").read()
         cls.rom = d[0x200:] if len(d) % 0x8000 == 0x200 else d
-        cls.src = open(os.path.join(PR, "plugin", "PrKit", "Ff6", "SnesStatusClock.cs"), encoding="utf-8").read()
-        cls.hooks = open(os.path.join(PR, "plugin", "PrKit", "Ff6", "SnesStatusTicks.cs"), encoding="utf-8").read()
+        cls.src = open(os.path.join(KIT_PLUGIN, "Ff6", "SnesStatusClock.cs"), encoding="utf-8").read()
+        cls.hooks = open(os.path.join(KIT_PLUGIN, "Ff6", "SnesStatusTicks.cs"), encoding="utf-8").read()
 
     def code(self, addr, n):
         return self.rom[addr - 0xC00000:addr - 0xC00000 + n].hex()
@@ -3012,7 +3015,7 @@ class WcStatusTickModel(unittest.TestCase):
         self.assertEqual(self.code(0xC20B7A, 8), "9eb53aa9e09d2c32")
         # C2/1193: REP #$20 / LDA $3AC8 (the ATB's add) / LSR / CLC / ADC $3AB4 / STA $3AB4: half the ATB's add a move
         self.assertEqual(self.code(0xC21193, 13), "c220bdc83a4a187db43a9db43a")
-        atb = (open(os.path.join(PR, "plugin", "PrKit", "Ff6", "SnesAtb.cs"), encoding="utf-8").read() + open(os.path.join(PR, "plugin", "PrKit", "Ff6", "SnesAtbRules.cs"), encoding="utf-8").read())
+        atb = (open(os.path.join(KIT_PLUGIN, "Ff6", "SnesAtb.cs"), encoding="utf-8").read() + open(os.path.join(KIT_PLUGIN, "Ff6", "SnesAtbRules.cs"), encoding="utf-8").read())
         self.assertIn("JumpWait = 224 * 256", atb)
         self.assertIn("int perTick = Math.Max(1, AtbAdd(speed, monster, battleSpeed, haste, slow) >> 1);", atb)  # kit SnesAtbRules since 11-20
         self.assertIn("int moves = (wait * 256 + perTick - 1) / perTick;", atb)
@@ -3035,7 +3038,7 @@ class WcStatusTickModel(unittest.TestCase):
         import port
         table = bytes.fromhex(self.code(0xC2067B, 30))
         self.assertEqual((table[0], table[2], table[3], table[22]), (16, 32, 0, 224))
-        atb = (open(os.path.join(PR, "plugin", "PrKit", "Ff6", "SnesAtb.cs"), encoding="utf-8").read() + open(os.path.join(PR, "plugin", "PrKit", "Ff6", "SnesAtbRules.cs"), encoding="utf-8").read())
+        atb = (open(os.path.join(KIT_PLUGIN, "Ff6", "SnesAtb.cs"), encoding="utf-8").read() + open(os.path.join(KIT_PLUGIN, "Ff6", "SnesAtbRules.cs"), encoding="utf-8").read())
         block = atb[atb.index("CommandWait = new"):]  # kit SnesAtbRules.CommandWait since 11-20
         block = block[:block.index("};")]
         plugin = {int(k): int(v) for k, v in re.findall(r"\[(\d+)\] = (\d+)", block)}
