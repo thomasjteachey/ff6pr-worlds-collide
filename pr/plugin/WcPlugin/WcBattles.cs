@@ -72,50 +72,7 @@ namespace WorldsCollide.PR
             catch (Exception e) { WcRunner.WarnOnce("tower-status", e); }
         }
 
-        // a battle to start when the field is free (WC's -chrm boxes): EncountBoss, as a script
-        // would run it (the same call the headless battle test makes)
-        static int queued;
-        static float queuedAt;
-        static bool direct;    // a battle the plugin starts with the seed's own party (no event remap)
-
-        internal static void Queue(int party)
-        {
-            queued = party;
-            queuedAt = UnityEngine.Time.realtimeSinceStartup;
-        }
-
-        // every second (WcObjectives.Poll): the queued battle once no event or battle runs
-        internal static string StartQueued()
-        {
-            if (queued <= 0) return "";
-            var t = UnityEngine.Time.realtimeSinceStartup;
-            if (t - queuedAt > 60) { queued = 0; return "queued battle dropped (the field stayed busy)"; }
-            var b = global::Last.Battle.BattlePlugManager.Instance();
-            if ((b != null && b.IsBattle()) || WcEvents.EventBusy() || global::PrKit.FieldMaps.Current == null || t - queuedAt < 1.5f)
-                return "";
-            int party = queued;
-            queued = 0;
-            var mc = new MainCore();
-            var op = new global::Last.Interpreter.Instructions.Format.Operands();
-            op.iValues = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int>(8);
-            op.rValues = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<double>(8);
-            op.sValues = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStringArray(8);
-            for (int k = 0; k < 8; k++) op.sValues[k] = "";
-            op.iValues[0] = party;
-            var mn = new global::Last.Interpreter.Instructions.Format.Mnemonic();
-            mn.mnemonic = "EncountBoss";
-            mn.operands = op;
-            mc.currentInstruction = mn;
-            // the box's party is the seed's own: not an event's to remap (a box whose party a
-            // shuffled event battle also names fought that event's replacement, with no monsters:
-            // the features test, 2026-11-06)
-            direct = true;
-            try { global::Last.Interpreter.Instructions.External.Misc.EncountBoss(mc); }
-            finally { direct = false; }
-            var what = $"monster-in-a-box: party {party}";
-            Plugin.L.LogInfo("[wc] " + what);
-            return what;
-        }
+        internal static void Queue(int party) => PrKit.Seeds.ChestBattles.Queue(party);
 
         // WC's "Suplex A Train" (battle/suplex_train_check.py): Sabin's Suplex (the PR's Meteor
         // Strike, ability 134) on the Phantom Train (monster 263), wherever WC put it
@@ -228,7 +185,7 @@ namespace WorldsCollide.PR
         static int[] Swap(MainCore mc, int count)
         {
             towerPending = false;
-            if (!Active() || direct) return null;
+            if (!Active() || PrKit.Seeds.ChestBattles.Starting) return null;
             // a monster-in-a-box: the port gave its script the seed's battle (port_chests), which
             // the remap (by party) could only make wrong
             var script = global::Last.Interpreter.Integrator.Instance?.scriptName;

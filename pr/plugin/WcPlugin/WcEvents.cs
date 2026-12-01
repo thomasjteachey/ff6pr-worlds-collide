@@ -53,9 +53,13 @@ namespace WorldsCollide.PR
         {
             var timer = AccessTools.Method(typeof(External.Timer), "SetTimer");
             if (timer != null) h.Patch(timer, prefix: new HarmonyMethod(typeof(WcEvents), nameof(Timer_Prefix)));
-            var m = AccessTools.Method(typeof(External.Misc), "SystemCall");
-            if (m == null) { Plugin.L.LogWarning("[wc] no External.Misc.SystemCall: WC's events are off"); return; }
-            h.Patch(m, prefix: new HarmonyMethod(typeof(WcEvents), nameof(SystemCall_Prefix)));
+            if (!PrKit.EventSystemCalls.RegisterNamespace(h, "WC", RunSystemCall))
+            {
+                Plugin.L.LogWarning("[wc] no External.Misc.SystemCall: WC's events are off");
+                return;
+            }
+            PrKit.EventSystemCalls.RegisterExact(h, "バトル加入：ガウ", VeldtJoinCall);
+            PrKit.EventSystemCalls.RegisterExact(h, WcTimer.EndingCall, EndingCall);
             // trace (tests): instruction handlers returning int (MainCore.Execute returns a
             // Nullable<int>, and hooking it broke the VM)
             foreach (var (t, n) in new (Type, string)[]
@@ -77,10 +81,6 @@ namespace WorldsCollide.PR
             if (organize != null) h.Patch(organize, prefix: new HarmonyMethod(typeof(WcEvents), nameof(Organize_Prefix)));
             if (!PrKit.Ff6.SnesCharacterJoin.Apply(h, Join_Postfix))
                 Plugin.L.LogWarning("[wc] no Current.JoinCharacter: recruited flags are off");
-            var joinGauBattle = AccessTools.Method(typeof(Last.Interpreter.Instructions.SystemCall.Current), "JoinGauInBattle");
-            if (joinGauBattle != null)
-                h.Patch(joinGauBattle, prefix: new HarmonyMethod(typeof(WcEvents), nameof(JoinGauInBattle_Prefix)));
-            else Plugin.L.LogWarning("[wc] no Current.JoinGauInBattle: Veldt reward still uses Gau's scene");
             var lotShadow = AccessTools.Method(typeof(Last.Interpreter.Instructions.SystemCall.Current), "LotSecedeShadow");
             if (lotShadow != null) h.Patch(lotShadow, prefix: new HarmonyMethod(typeof(WcEvents), nameof(LotSecedeShadow_Prefix)));
             else Plugin.L.LogWarning("[wc] no Current.LotSecedeShadow: Shadow may leave after a battle");
@@ -371,40 +371,39 @@ namespace WorldsCollide.PR
         static string lastCallKey = "";
         static float lastCallAt = -10;
 
-        public static bool SystemCall_Prefix(MainCore mc, ref int __result)
+        internal static int? VeldtJoinCall(MainCore mc)
         {
-            string name = null;
-            try
-            {
-                var sv = mc?.op?.sValues;
-                if (sv != null && sv.Length > 0) name = sv[0];
-            }
-            catch { return true; }
             // WC's Veldt reward is completed in the battle itself. Suppress the vanilla
             // BattleJoin(Gau), which queues sc_e_0239_b (the Gau scene map), moves the party to
             // a fixed coordinate, and eventually deletes the Blackjack. The battle controller
             // exits normally afterward, returning to the exact world position where it began.
-            if (name == "バトル加入：ガウ" && VeldtRewardEncounter())
-            {
-                __result = 0;
-                GrantVeldtBattleReward(mc);
-                return false;
-            }
-            if (name == WcTimer.EndingCall) { WcTimer.Finish(); WcArchipelago.Goal(); }   // final Kefka is down: the run's time stops, a multiworld's goal
-            if (name == null || !name.StartsWith("WC:")) return true;
-            __result = 0;
+            if (!VeldtRewardEncounter()) return null;
+            try { GrantVeldtBattleReward(mc); }
+            catch (Exception e) { WcRunner.WarnOnce("veldt-battle-reward", e); }
+            return 0;
+        }
+
+        static int? EndingCall(MainCore mc)
+        {
+            WcTimer.Finish();
+            WcArchipelago.Goal();
+            return null; // the ending's native instruction still runs
+        }
+
+        static int RunSystemCall(MainCore mc, string command)
+        {
             // the VM sometimes runs an instruction twice in a row (traced "ran 2x"; a reward
             // joined a character twice and the game hung): one call per script line
             int addr = -1;
             try { addr = mc.programCounter?.currentAddress ?? -1; } catch { }
-            var key = $"{mc.Pointer}:{addr}:{name}";
+            var key = $"{mc.Pointer}:{addr}:{command}";
             float t = UnityEngine.Time.realtimeSinceStartup;
-            if (key == lastCallKey && t - lastCallAt < 1f) return false;
+            if (key == lastCallKey && t - lastCallAt < 1f) return 0;
             lastCallKey = key;
             lastCallAt = t;
-            try { Run(name.Substring(3), mc); }
-            catch (Exception e) { Plugin.L.LogWarning($"[wc] event call {name}: {e}"); }
-            return false;
+            try { Run(command, mc); }
+            catch (Exception e) { Plugin.L.LogWarning($"[wc] event call WC:{command}: {e}"); }
+            return 0;
         }
 
         // The dried meat has two branches in the Veldt's battle script (sc_b_0239): event 00
@@ -429,15 +428,6 @@ namespace WorldsCollide.PR
             var party = UserDataManager.Instance()?.GetPartyMemberData();
             if (party == null) return false;
             foreach (var c in party) if (c != null && c.characterStatusId == 12) return true;
-            return false;
-        }
-
-        public static bool JoinGauInBattle_Prefix(MainCore __0, ref int __result)
-        {
-            if (!VeldtRewardEncounter()) return true;   // Gau back from a Leap: the game's own rejoin
-            __result = 0;
-            try { GrantVeldtBattleReward(__0); }
-            catch (Exception e) { WcRunner.WarnOnce("veldt-battle-reward", e); }
             return false;
         }
 
@@ -477,7 +467,7 @@ namespace WorldsCollide.PR
             DataStorage.Instance?.Set(DataStorage.Category.kScenarioFlag1, 126, 1);
             // the battle script's Gau mode back to 1 (it exits right after); a script's locals
             // throw outside a running script (the headless test calls this directly)
-            try { DataStorage.Instance?.Set(DataStorage.Category.kScriptLocalVariable, 2, 1); } catch (Exception) { }
+            try { PrKit.Ff6.SnesVeldtReturn.SetMode(1); } catch (Exception) { }
             // its line goes in the battle's own notice window: the battle script shows WC_REWARD
             // right after this call when RewardLine is set (tools/wc_events.py veldt_battle; the
             // field's centring tag doesn't belong in that window)

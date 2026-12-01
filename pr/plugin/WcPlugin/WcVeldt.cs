@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using HarmonyLib;
 using Last.Interpreter;
+using PrKit.Ff6;
 
 namespace WorldsCollide.PR
 {
@@ -22,12 +23,10 @@ namespace WorldsCollide.PR
 
         public static void Patch(Harmony h)
         {
+            SnesVeldtReturn.Apply(h, OnModeSet, WcEvents.VeldtJoinCall);
             var m = AccessTools.Method(typeof(global::Last.Map.Encount.BeastFieldEncount), "EncounterMonsterParty");
             if (m == null) { Plugin.L.LogWarning("[wc] veldt: no BeastFieldEncount.EncounterMonsterParty"); return; }
             h.Patch(m, prefix: new HarmonyMethod(typeof(WcVeldt), nameof(Encounter_Prefix)));
-            var gau = AccessTools.Method(typeof(global::Last.Interpreter.Instructions.SystemCall.Current), "SetGauMode");
-            if (gau != null) h.Patch(gau, postfix: new HarmonyMethod(typeof(WcVeldt), nameof(SetGauMode_Postfix)));
-            else Plugin.L.LogWarning("[wc] veldt: no Current.SetGauMode; active-Gau reward encounters are off");
             var actor = AccessTools.Method(typeof(global::Last.Interpreter.Instructions.SystemCall.Current), "ChangeEnemyPartyGau");
             if (actor != null) h.Patch(actor, prefix: new HarmonyMethod(typeof(WcVeldt), nameof(ChangeEnemyPartyGau_Prefix)));
             else Plugin.L.LogWarning("[wc] veldt: no Current.ChangeEnemyPartyGau; reward appearance stays Gau");
@@ -97,7 +96,7 @@ namespace WorldsCollide.PR
         // SetGauMode's value 2 means "Gau appears after this battle is won"; the battle script
         // itself changes it to 3 when that post-victory scene begins. Setting 3 here starts the
         // scene at battle start, removes the enemies, and leaves later Veldt fights poisoned.
-        public static void SetGauMode_Postfix()
+        static void OnModeSet(int _)
         {
             try
             {
@@ -106,16 +105,13 @@ namespace WorldsCollide.PR
                 if (beast == null || !beast.IsBeastField()) return;
                 var party = global::Last.Management.UserDataManager.Instance()?.GetPartyMemberData();
                 if (party == null || party.Count >= 4 || !party.ToArray().Any(c => c?.characterStatusId == 12)) return;
-                var storage = DataStorage.Instance;
-                if (storage == null) return;
-
                 // Vanilla returns early when Gau is already in the active party, so it does not
                 // initialize this mode. Normalize it on every such battle, including old saves
                 // left at 3 by the previous patch.
-                storage.Set(DataStorage.Category.kScriptLocalVariable, 2, 1);
+                SnesVeldtReturn.SetMode(1);
                 if (WcEvents.Flag(DataStorage.Category.kScenarioFlag4, 31) == 1) return;
                 if (UnityEngine.Random.Range(0, 256) >= 160) return;
-                storage.Set(DataStorage.Category.kScriptLocalVariable, 2, 2);
+                SnesVeldtReturn.SetMode(2);
                 Plugin.L.LogInfo($"[wc] veldt: Gau reward encounter queued ({party.Count} members)");
             }
             catch (Exception e) { WcRunner.WarnOnce("veldt-gau-mode", e); }
