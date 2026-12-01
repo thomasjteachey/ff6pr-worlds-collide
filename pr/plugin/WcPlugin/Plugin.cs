@@ -115,7 +115,6 @@ namespace WorldsCollide.PR
             Defer("events", () => WcEvents.Patch(harmony));
             Defer("rewards", () => WcRewards.Patch(harmony));
             Defer("steal", () => WcSteal.Patch(harmony));
-            Defer("scaling", () => WcScaling.Patch(harmony));
             Defer("track", () => WcTrack.Patch(harmony));
             // MP damage violet, MP healing light blue in the battle numbers (the kit's SnesMpNumbers; all mods, 2026-11-28)
             Defer("mp numbers", () => SnesMpNumbers.Apply(harmony, new SnesMpNumbersMod { Name = "Worlds Collide", Enabled = () => WcMode }));

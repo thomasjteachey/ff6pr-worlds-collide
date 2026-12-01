@@ -1724,10 +1724,23 @@ namespace WorldsCollide.PR
                     Check(known == list.Count, $"start {kind}: character {holder.characterStatusId} knows {known} of {list.Count}");
                 }
                 // -rnl: a won battle's enemies become rages (a holder, or later)
-                WcRages.BattleStart(new[] { 2, 3 });
-                WcRages.BattleWon();
+                PrKit.Ff6.SnesRages.BattleStart(new[] { 2, 3 });
+                PrKit.Ff6.SnesRages.BattleWon();
                 var rager = WcSkills.Holder(23);
                 if (rager != null) Check(WcSkills.Knows(rager, 801) && WcSkills.Knows(rager, 802), $"-rnl: rages 801/802 learned by {rager.characterStatusId}; {WcRages.LastRage}");
+                if (s.Flags.Split(' ').Contains("-lel"))
+                {
+                    var holder = WcSkills.Holder(PrKit.Ff6.StartSkills.Lore);
+                    int lore = Enumerable.Range(140, 24).FirstOrDefault(id => holder == null || !WcSkills.Knows(holder, id));
+                    if (lore > 0)
+                    {
+                        SnesRages.BattleStart(Array.Empty<int>());
+                        SnesRages.SeenLore(lore);
+                        SnesRages.BattleWon();
+                        bool learned = holder != null ? WcSkills.Knows(holder, lore) : PrKit.Ff6.StartSkills.Pending(PrKit.Ff6.StartSkills.Lore) > 0;
+                        Check(learned, $"-lel: observed Lore {lore} was learned or queued at victory");
+                    }
+                }
                 // -eer: an esper the seed keeps from someone
                 if (s.EsperEquip.Count > 0) CheckRestrictedEsper(s, lead);
                 // Magic, as in WC's SNES (everyone but Gogo/Umaro keeps it): nobody gets it for
@@ -1771,6 +1784,15 @@ namespace WorldsCollide.PR
                 Check(scanBlocked == !s.Flags.Split(' ').Contains("-scan"), $"-scan: group 1's can't-scan flag reads {scanBlocked}");
                 // esper bonuses: the seed's
                 Check(s.EsperBonusVanilla.Count == 27, $"esper bonuses: {s.EsperBonus.Count} changed of {s.EsperBonusVanilla.Count}");
+                if (s.EsperBonus.Count > 0)
+                {
+                    var bonus = s.EsperBonus.FirstOrDefault(kv => SnesEsperBonus.Donor(kv.Key).HasValue);
+                    var game = new Serial.FF6.Management.MagicStoneData();
+                    int value = game.GetParameterValue(bonus.Key, 100);
+                    Check(SnesEsperBonus.LastBonus.StartsWith($"esper {bonus.Key}: bonus code {bonus.Value} as esper ") &&
+                          SnesEsperBonus.LastBonus.EndsWith($"= {value} (base 100)"),
+                          $"esper bonuses: the game's stat lookup applied bonus code {bonus.Value} to magicite {bonus.Key}");
+                }
                 Check(s.Flags.Contains("-csb") ? s.CursedShieldBattles < 256 : s.CursedShieldBattles == 256, $"-csb: the cursed shield uncurses after {s.CursedShieldBattles} battles");
                 if (s.MonsterChests.Count == 0) return false;
                 // -chrm: every box's party exists with monsters (2026-11-21: ~10% of WC's packs had no PR party;

@@ -130,7 +130,7 @@ namespace WorldsCollide.PR
                 int ability = battleActData.abilityList[0]?.Id ?? 0;
                 // -lel: a lore an enemy uses (Lore abilities 140-163) is learned after the battle
                 if (ability >= 140 && ability <= 163 && battleActData.AttackUnitData?.TryCast<global::BattlePlayerData>() == null)
-                    WcRages.SeenLore(ability);
+                    PrKit.Ff6.SnesRages.SeenLore(ability);
                 if (ability != Suplex) return;
                 var b = global::Last.Battle.BattlePlugManager.Instance();
                 var enemies = b?.GetEnemyUnits();

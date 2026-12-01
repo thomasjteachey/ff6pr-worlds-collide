@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using HarmonyLib;
 using Last.Battle;
 using Last.Data.Master;
 using Last.Management;
@@ -40,14 +39,6 @@ namespace WorldsCollide.PR
         static int xpScaleLevel;   // for this battle's rewards (0 = not scaled)
         static int lastParty = -1; // this battle's monster party (boss objectives)
         public static string LastReport = "";
-
-        public static void Patch(Harmony h)
-        {
-            var exp = AccessTools.Method(typeof(BattleAddExpPlug), "GetExp");
-            var gil = AccessTools.Method(typeof(BattleAddExpPlug), "GetGil");
-            if (exp != null) h.Patch(exp, postfix: new HarmonyMethod(typeof(WcScaling), nameof(Exp_Postfix)));
-            if (gil != null) h.Patch(gil, postfix: new HarmonyMethod(typeof(WcScaling), nameof(Gil_Postfix)));
-        }
 
         static void Refresh()
         {
@@ -172,7 +163,7 @@ namespace WorldsCollide.PR
                 int party = battle.MonsterParty?.Id ?? started;
                 lastParty = party;
                 var ids = enemies.Select(e => e?.GetMonster()?.Id ?? 0).Where(i => i > 0).ToList();
-                WcRages.BattleStart(ids);
+                PrKit.Ff6.SnesRages.BattleStart(ids);
                 bool dragon = Dragons.Contains(party) || (ids.Count > 0 && ids.All(i => MonstersOf(Dragons).Contains(i)));
                 bool final = Finals.Contains(party) || ids.Any(i => MonstersOf(Finals).Contains(i));
                 bool boss = WcSeeds.Active?.Bosses.Any(b => b.Party == party) == true;
@@ -242,19 +233,15 @@ namespace WorldsCollide.PR
 
         internal static int Victories;   // battles won this session (the self-test's "the battle ended")
 
-        public static void Exp_Postfix(ref int __result)
+        internal static int AdjustExperience(int experience)
         {
             Victories++;
-            if (!Plugin.WcMode) return;
-            // the battle was won: WC's boss objectives (the party as it was at the battle's start)
-            try { WcTrack.BattleWon(BattlePlugManager.Instance()?.MonsterParty?.Id ?? lastParty); } catch (Exception e) { WcRunner.WarnOnce("boss-won", e); }
-            try { __result = ScaleReward(m => m.Exp, __result); } catch (Exception e) { WcRunner.WarnOnce("scale-exp", e); }
+            if (!Plugin.WcMode) return experience;
+            try { WcTrack.BattleWon(BattlePlugManager.Instance()?.MonsterParty?.Id ?? lastParty); }
+            catch (Exception e) { WcRunner.WarnOnce("boss-won", e); }
+            return ScaleReward(m => m.Exp, experience);
         }
 
-        public static void Gil_Postfix(ref int __result)
-        {
-            if (!Plugin.WcMode) return;
-            try { __result = ScaleReward(m => m.Gill, __result); } catch (Exception e) { WcRunner.WarnOnce("scale-gil", e); }
-        }
+        internal static int AdjustGil(int gil) => Plugin.WcMode ? ScaleReward(m => m.Gill, gil) : gil;
     }
 }
