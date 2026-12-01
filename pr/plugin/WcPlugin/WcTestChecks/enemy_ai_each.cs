@@ -28,13 +28,14 @@ namespace WorldsCollide.PR
                 // more show what the deaths bring in; the battle is then ended as the PR's BattleForceExit
                 // ends one. "Nr" kills the monster only after it returns from hiding and checks Whelk's
                 // head death, shell death, and natural victory. A fight whose monsters took no turn fails.
+                // "Nt" and "Nu" use the front Phantom Train chest and kill after return or before the first retreat.
                 var list = name.Substring(14).Split('+', ' ').Where(x => x.Trim().Length > 0).Select(x => x.Trim()).ToList();
                 var steps = new List<(float, Func<bool>)>();
                 int turnsAt = 0, countersAt = 0, entriesAt = 0, finalsAt = 0, party = 0;
                 var exposed = new HashSet<int>();   // unique ids no longer kept alive
                 var low = new HashSet<int>();       // unique ids held at 2000 HP (their low-HP branches)
                 int returnMonster = 0;
-                bool loweredAfterReturn = false;
+                bool loweredAfterReturn = false, initialKill = false;
                 string Enemies(BattlePlugManager b)
                 {
                     var l = new List<string>();
@@ -80,6 +81,7 @@ namespace WorldsCollide.PR
                         var ed = u?.TryCast<BattleEnemyData>();
                         var pr = ed?.BattleUnitDataInfo?.Parameter;
                         if (pr == null || pr.CurrentHP <= 0 || exposed.Contains(ed.UniqueId)) continue;
+                        if (initialKill && ed.GetMonster()?.Id == 310) continue;
                         if (pr.BaseMaxHp < 30000) pr.BaseMaxHp = 30000;
                         int max = low.Contains(ed.UniqueId) ? 2000 : pr.ConfirmedMaxHp();
                         if (pr.CurrentHP < max) pr.CurrentHP = max;
@@ -89,15 +91,26 @@ namespace WorldsCollide.PR
                 {
                     char mode = char.IsLetter(item[item.Length - 1]) ? item[item.Length - 1] : ' ';
                     int monster = int.Parse(mode == ' ' ? item : item.Substring(0, item.Length - 1));
-                    steps.Add((1f, () =>
+                    bool trainBox = mode == 't' || mode == 'u';
+                    bool killAfterReturn = mode == 'r' || mode == 't';
+                    if (trainBox)
+                        steps.Add((0, () =>
+                        {
+                            bool warped = WcEvents.GotoMap(433, 1);
+                            Check(warped, "warped to the front Phantom Train trap chest");
+                            return warped;
+                        }));
+                    steps.Add((trainBox ? 4f : 1f, () =>
                     {
-                        returnMonster = mode == 'r' ? monster : 0;
+                        returnMonster = killAfterReturn ? monster : 0;
+                        initialKill = mode == 'u';
                         party = 0;
                         exposed.Clear();
                         low.Clear();
                         loweredAfterReturn = false;
-                        if (mode == 'r') WcRewards.LastResultGil = -1;
-                        foreach (var kv in MasterManager.Instance.GetList<global::Last.Data.Master.MonsterParty>())
+                        if (killAfterReturn || initialKill) WcRewards.LastResultGil = -1;
+                        if (trainBox) party = 2433;
+                        else foreach (var kv in MasterManager.Instance.GetList<global::Last.Data.Master.MonsterParty>())
                         {
                             var p = kv.Value;
                             if (p == null || p.Id >= 2000) continue;
@@ -106,6 +119,14 @@ namespace WorldsCollide.PR
                         Check(party > 0, $"enemy_ai_each@{monster}: a party with it ({party})");
                         if (party <= 0) return true;
                         turnsAt = WcEnemyAi.Turns; countersAt = WcEnemyAi.Counters; entriesAt = WcEnemyAi.Entries; finalsAt = WcEnemyAi.Finals;
+                        if (trainBox)
+                        {
+                            WcBattles.BuiltParty = -1;
+                            bool opened = WcEvents.RunScript("sc_e_0641");
+                            Check(opened, "opened the front Phantom Train trap chest");
+                            if (opened) WcEvents.Running = false; // The chest script waits for the battle to finish.
+                            return opened;
+                        }
                         WcBattles.Queue(party);
                         return true;
                     }));
@@ -114,6 +135,18 @@ namespace WorldsCollide.PR
                         if (party <= 0) return true;
                         var b = BattlePlugManager.Instance();
                         Check(b != null && b.IsBattle(), $"enemy_ai_each@{monster}: in battle (party {party})");
+                        if (trainBox) Check(WcBattles.BuiltParty == party, $"Phantom Train chest started Presenter party {WcBattles.BuiltParty}");
+                        // The encounter's HP scaling runs during battle setup. Set up the lethal hit after it.
+                        if (initialKill && b != null)
+                        {
+                            foreach (var u in b.GetEnemyUnits())
+                            {
+                                if (u?.GetMonster()?.Id != 310) continue;
+                                u.BattleUnitDataInfo.Parameter.CurrentHP = 1;
+                                Plugin.L.LogInfo("[wc test] Presenter head exposed at 1 HP on its first appearance");
+                                break;
+                            }
+                        }
                         Last.UI.BattleUIManager.Instance?.SetIsAuto(true);
                         if (b != null) Plugin.L.LogInfo($"[wc test] enemy_ai_each@{monster}: start: {Enemies(b)}");
                         return true;
@@ -129,7 +162,7 @@ namespace WorldsCollide.PR
                             if (ui != null && !ui.IsAuto()) ui.SetIsAuto(true);
                             if (b == null || !b.IsBattle()) return true;
                             Plugin.L.LogInfo($"[wc test] enemy_ai_each@{monster}: {5 * (round + 1)} s: {Enemies(b)}");
-                            if (round == 5 && mode != ' ' && mode != 'r')
+                            if (round == 5 && (mode == 'k' || mode == 'o' || mode == 'l'))
                             {
                                 // the deaths: the monster itself (k) or its partners (o), at 1 HP for the party to finish
                                 foreach (var u in b.GetEnemyUnits())
@@ -148,11 +181,15 @@ namespace WorldsCollide.PR
                             }
                             if (round < 10) return true;
                             int t = WcEnemyAi.Turns - turnsAt;
-                            Check(t > 0, $"enemy_ai_each@{monster}: its fight's monsters took WC turns ({t}; {WcEnemyAi.Counters - countersAt} counters, " +
+                            Check(t > 0 || initialKill && WcEnemyAi.Finals > finalsAt, $"enemy_ai_each@{monster}: its fight's monsters took WC turns ({t}; {WcEnemyAi.Counters - countersAt} counters, " +
                                          $"{WcEnemyAi.Entries - entriesAt} entries/exits, last {WcEnemyAi.LastEntry}; {WcEnemyAi.Finals - finalsAt} deaths)");
-                            if (mode == 'r')
+                            if (mode == 't')
+                                Check(WcEnemyAi.Entries >= entriesAt + 2 && WcEnemyAi.LastEntry.Contains(":back"),
+                                      $"Presenter head withdrew and returned ({WcEnemyAi.LastEntry})");
+                            if (killAfterReturn || initialKill)
                             {
-                                Check(loweredAfterReturn, $"enemy_ai_each@{monster}: head returned with a live AI core and was exposed at 1 HP");
+                                if (killAfterReturn) Check(loweredAfterReturn, $"enemy_ai_each@{monster}: head returned with a live AI core and was exposed at 1 HP");
+                                else Check(WcEnemyAi.Entries == entriesAt, "Presenter head died before withdrawing");
                                 Check(WcEnemyAi.Finals > finalsAt && WcEnemyAi.LastFinal.Contains("monster 309"),
                                       $"enemy_ai_each@{monster}: head death script ran ({WcEnemyAi.Finals - finalsAt} deaths; {WcEnemyAi.LastFinal})");
                                 bool foundHead = false, foundShell = false;
