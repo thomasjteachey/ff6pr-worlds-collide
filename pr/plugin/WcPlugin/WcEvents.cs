@@ -75,9 +75,8 @@ namespace WorldsCollide.PR
             if (morph != null) h.Patch(morph, postfix: new HarmonyMethod(typeof(WcEvents), nameof(Morph_Postfix)));
             var organize = AccessTools.Method(typeof(Last.Interpreter.Instructions.SystemCall.Current), "OrganizeOneParty");
             if (organize != null) h.Patch(organize, prefix: new HarmonyMethod(typeof(WcEvents), nameof(Organize_Prefix)));
-            var join = AccessTools.Method(typeof(Last.Interpreter.Instructions.SystemCall.Current), "JoinCharacter");
-            if (join != null) h.Patch(join, postfix: new HarmonyMethod(typeof(WcEvents), nameof(Join_Postfix)));
-            else Plugin.L.LogWarning("[wc] no Current.JoinCharacter: recruited flags are off");
+            if (!PrKit.Ff6.SnesCharacterJoin.Apply(h, Join_Postfix))
+                Plugin.L.LogWarning("[wc] no Current.JoinCharacter: recruited flags are off");
             var joinGauBattle = AccessTools.Method(typeof(Last.Interpreter.Instructions.SystemCall.Current), "JoinGauInBattle");
             if (joinGauBattle != null)
                 h.Patch(joinGauBattle, prefix: new HarmonyMethod(typeof(WcEvents), nameof(JoinGauInBattle_Prefix)));
