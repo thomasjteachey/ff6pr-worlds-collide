@@ -37,7 +37,7 @@ namespace WorldsCollide.PR
             // restored its marker. Several of these first calls force large IL2CPP type graphs.
             if (WcSeeds.Active == null || !Plugin.WcMode || F4(WcEvents.WcGameFlag) != 1) return;
             try { WcItems.Apply(); } catch (Exception e) { WcRunner.WarnOnce("weapons", e); }
-            try { WcBattles.StartQueued(); } catch (Exception e) { WcRunner.WarnOnce("queued-battle", e); }
+            PrKit.Seeds.ChestBattles.Update();
             if (polls % 2 == 0)
                 try { WcEvents.WorldSync(); } catch (Exception e) { WcRunner.WarnOnce("world-sync", e); }
             WcChallenges.EnsureSketchRoll();
