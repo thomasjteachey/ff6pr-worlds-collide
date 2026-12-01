@@ -72,11 +72,6 @@
           "tools/wc_bundle.py"
         ]
       ],
-      "deploy": [
-        "bash",
-        "tools/deploy.sh",
-        "--wc"
-      ],
       "readme_note": "Playing: on the title screen, choose \"Worlds Collide\". Pick a preset or paste flags from the\nwebsite (Ctrl+V), type a seed or leave a random one, then \"Generate and play this seed\" and start a\nNew Game. Saves remember their seed. Seeds match the Worlds Collide website's for the same seed and\nflags. Worlds Collide is by AtmaTek and its contributors (MIT license:\nBepInEx/WorldsCollide/generator/wc/LICENSE.txt).\n\nThis is a mod of its own: don't install it beside the project's other mod (Brave New World and\nWorlds Collide each change the same game data). Start a new game after installing."
     }
   }

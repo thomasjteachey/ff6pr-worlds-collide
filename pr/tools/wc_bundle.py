@@ -88,20 +88,14 @@ EXE_SKIP = {"pythonw.exe"}
 # ones build() runs in the bundle; generator_tools() adds everything they import or start, so dev
 # tools (the game harness, the publish and SNES test scripts) stay out of the player zip
 ENTRY_TOOLS = ["wc_seed", "wc_gamedata", "pr_script", "port_chests", "wc_live", "wc_ap"]   # wc_ap: wc_seed --ap (lazy import)
-# Other mods' own modules (repo_publish's BNW / BC / T-Edition lists): WC never runs them, but lazy or guarded
-# imports in shared tools name them (port_ai -> port_boss_events for BNW's profile only, item_identity's CLI ->
-# profile_tedition, ted_maps -> ted_events...), so the import walk skips them: no other mod's code in WC's
-# player zip, and WC's zip no longer changes when theirs do (kit lead's finding, 2026-11-20)
-OTHER_MODS = {"bnw_plugin_data", "port_bnw", "profile_bnw"}
-_OTHER_PATTERNS = None
+# The import walk also runs in the development checkout, beside other projects' tools.
+# Skip optional modules used only by other porting profiles.
+OTHER_MOD_TOOLS = ("bnw_*.py", "port_bnw*.py", "profile_bnw.py", "port_boss_events.py",
+                   "port_events.py", "bc_*.py", "ted_*.py", "profile_tedition.py")
 
 
 def _other_mod(name):
-    global _OTHER_PATTERNS
-    if _OTHER_PATTERNS is None:
-        import repo_publish as R
-        _OTHER_PATTERNS = [p for p in R.BNW_TOOLS + R.BC_TOOLS + R.TED_TOOLS if p.endswith(".py") and p != "kitpath.py"]
-    return name in OTHER_MODS or any(fnmatch.fnmatch(name + ".py", p) for p in _OTHER_PATTERNS)
+    return any(fnmatch.fnmatch(name + ".py", pattern) for pattern in OTHER_MOD_TOOLS)
 
 
 def copytree(src, dst, skip_dirs=(), skip_files=()):
