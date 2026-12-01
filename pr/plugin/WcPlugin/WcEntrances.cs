@@ -21,6 +21,7 @@ namespace WorldsCollide.PR
     {
         const int DomaMap = 75, DomaEntrance = 1, SiegePoint = 2, SiegeFlag = 72, DomaCheck = 57;   // wc_events CHECK_FLAGS["doma_wob"]
         const string SiegeScene = "sc_e_0099_3";
+        const int BarenRiverside = 376, BarenExit = 37, BarenCheck = 24;
         internal static string Last = "";
 
         public static void Patch(Harmony h)
@@ -42,8 +43,14 @@ namespace WorldsCollide.PR
             try
             {
                 if (!Plugin.WcMode || WcSeeds.Active == null || __0 == null) return;
-                if (__0.MapId != DomaMap || __0.Point != DomaEntrance) return;
                 int from = UserDataManager.Instance()?.CurrentMapId ?? -1;
+                if (from == BarenRiverside && __0.MapId == WcEvents.WobMap && __0.Point == BarenExit &&
+                    Flag(DataStorage.Category.kScenarioFlag4, 0) == 1 && Flag(DataStorage.Category.kScenarioFlag4, BarenCheck) == 1)
+                {
+                    WcEvents.RepairBarenBlackjack();
+                    return;
+                }
+                if (__0.MapId != DomaMap || __0.Point != DomaEntrance) return;
                 if (global::Last.Data.Master.MasterManager.Instance?.GetData<global::Last.Data.Master.Map>(from)?.EncountAreaGridId != 1) return;   // from the World of Balance map
                 if (Flag(DataStorage.Category.kScenarioFlag4, 0) != 1) return;                     // a WC game
                 if (Flag(DataStorage.Category.kScenarioFlag4, DomaCheck) == 1) return;             // done

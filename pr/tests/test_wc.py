@@ -1669,7 +1669,7 @@ class WcScripts(unittest.TestCase):
 
     def test_baren_falls_brings_the_blackjack_to_the_landing(self):
         # GitHub issue 3: WC's baren_falls.py moves the airship to the riverside's world exit on
-        # every jump; PR's riverside (map 376) leaves by WoB point 37 at (192, 106).
+        # every jump; PR's riverside (map 376) leaves by WoB point 37 at (192, 105).
         st, _ = self.new_game()
         r = Run(self.script("sc_e_0218_2"), st)
         self.assertIn([E.BLACKJACK, E.WOB_MAP, *E.BAREN_LANDING, 1, 3],
