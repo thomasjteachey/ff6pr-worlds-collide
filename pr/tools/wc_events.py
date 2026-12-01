@@ -68,7 +68,7 @@ WOB_MAP, WOR_MAP = 1, 2    # Map_10010 / Map_10020
 DECK_MAP = 119             # Map_20170, the Blackjack's deck (Falcon's: 268, Map_20390)
 NARSHE_PARK = (84, 34)     # WC parks the airship here (SNES and PR world tiles agree)
 LETE_WASHUP = (161, 37)    # PR WoB point 35 (SNES WC's corresponding tile is 93, 41)
-BAREN_LANDING = (192, 106)  # PR WoB point 37, Baren Falls after the jump (SNES WC: 192, 105)
+BAREN_LANDING = (192, 105)  # player tile on arrival at PR WoB point 37
 WC_VAR = 6                 # map-local variable the plugin sets to 1 when it ran WC's start
 
 # WC's own flags live in ScenarioFlag4 0-131, which no vanilla script sets or tests (saved with
@@ -1713,9 +1713,8 @@ def baren_falls():
     skip_at(sc, 24)
     # WC ("baren falls gau moving/naming", "gau runs off") has no Gau scene: past the river's
     # flags (9, 10), the reward.  WC's after_battle_mod / already_complete_mod also bring the
-    # airship to the landing (SNES 192, 105) on every jump: PR's riverside exits to WoB point 37,
-    # (192, 106).  Without it the Blackjack stays at the falls and the Veldt side strands the
-    # party (GitHub issue 3).
+    # airship to the landing on every jump. PR places the player at (192, 105) on exit,
+    # and the player must stand on the airship tile to board (GitHub issue 3).
     S.hook(sc, 12, "wc_no_scene", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
         S.op("SetVehicle", i=[BLACKJACK, WOB_MAP, BAREN_LANDING[0], BAREN_LANDING[1], 1, 3]),
