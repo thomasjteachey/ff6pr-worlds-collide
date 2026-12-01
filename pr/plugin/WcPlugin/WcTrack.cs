@@ -299,7 +299,7 @@ namespace WorldsCollide.PR
                 foreach (var q in s.Quests)
                     if (origin > 0 && q.Value.Contains(origin)) SetQuest(q.Key);
                 if (party >= 1000 || (WcColiseum.MatchParty > 0 && party == WcColiseum.MatchParty)) SetQuest("Win A Coliseum Match");
-                WcRages.BattleWon();
+                PrKit.Ff6.SnesRages.BattleWon();
             }
             catch (Exception e) { WcRunner.WarnOnce("quest-won", e); }
             if (party < 0) return;

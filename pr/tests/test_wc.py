@@ -3226,6 +3226,8 @@ class WcHookPlaces(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         d = os.path.join(PR, "plugin", "WcPlugin")
+        with open(os.path.join(KIT_PLUGIN, "Ff6", "SnesBattleRewards.cs"), encoding="utf-8") as f:
+            cls.rewards = "".join(re.sub(r"//.*", "", line) for line in f)
         cls.code = {}
         for p in glob.glob(os.path.join(d, "*.cs")):
             with open(p, encoding="utf-8") as f:
@@ -3242,10 +3244,12 @@ class WcHookPlaces(unittest.TestCase):
 
     def test_gil_multiplied_where_it_is_paid(self):
         rew = self.code["WcRewards.cs"]
-        self.assertRegex(rew, r'AccessTools\.Method\(typeof\(BattleAddExpPlug\), "GetGil"\)')
-        prefix = re.search(r"void Result_Prefix\(([^)]*)\)", rew)
-        self.assertIsNotNone(prefix)
-        self.assertNotIn("gilValue", prefix.group(1), "Genelate's gilValue is only the screen's: multiplying it too doubles nothing paid")
+        self.assertIn("GilTotal = AdjustGil", rew)
+        self.assertIn("gil = WcScaling.AdjustGil(gil);", rew)
+        self.assertIn('typeof(BattleAddExpPlug), "GetGil", postfix: nameof(GilPostfix)', self.rewards)
+        self.assertIn("__result = policy.GilTotal(__result);", self.rewards)
+        self.assertIn("int Gil { get; }", self.rewards)
+        self.assertNotIn("ref int gilValue", self.rewards, "the result's gil input is only the displayed amount")
         self.assertIn('"reward_wallet"', wc_test_source())
         self.assertIn('"eu_equip"', wc_test_source())
 
@@ -3255,13 +3259,16 @@ class WcHookPlaces(unittest.TestCase):
         and by each sharer's StatusUpProvider.Execution (the esper learning). WC multiplies the
         learning's amount (at most 255) and gives the morph gauge that / -mpm."""
         rew = self.code["WcRewards.cs"]
-        self.assertNotIn("GetAp", rew, "the dead GetAp hook")
-        self.assertRegex(rew, r'AccessTools\.Method\(typeof\(StatusUpProvider\), "Execution"\)')
-        self.assertRegex(rew, r"void Result_Prefix\([^)]*BattleSkillUpInformation battleSkillUpInformation\)")
-        self.assertRegex(rew, r"void Learning_Prefix\(BattleSkillUpInformation battleSkillUpInformation, out int __state\)")
-        self.assertRegex(rew, r"void Learning_Postfix\(BattleSkillUpInformation battleSkillUpInformation, int __state\)")
+        self.assertNotIn("GetAp", rew + self.rewards, "the dead GetAp hook")
+        self.assertIn("SeparateMagicPoints = true", rew)
+        self.assertIn("reward.SetMagicPoints(LastMpMorph, paid, paid)", rew)
+        self.assertIn('typeof(BattleResultProvider), "Genelate", prefix: nameof(ResultPrefix)', self.rewards)
+        self.assertIn('typeof(StatusUpProvider), "Execution", prefix: nameof(LearningPrefix)', self.rewards)
+        self.assertIn("battleSkillUpInformation.MagicPoint = plan.Learning;", self.rewards)
+        self.assertIn("finalizer: nameof(LearningCleanup)", self.rewards)
+        self.assertIn("battleSkillUpInformation.MagicPoint = original;", self.rewards)
         self.assertIn("Math.Min(255L", rew)
-        self.assertIn("GetResultMagicProficiency", rew)
+        self.assertIn("GetResultMagicProficiency", self.rewards)
         src = wc_test_source()
         self.assertIn('"reward_mp"', src)
         self.assertIn("Plan_reward_mp(name)", src)

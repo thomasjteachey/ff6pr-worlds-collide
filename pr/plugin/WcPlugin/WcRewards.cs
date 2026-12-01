@@ -1,9 +1,9 @@
 using System;
 using System.Globalization;
 using HarmonyLib;
-using Last.Battle;
+using Last.Data;
 using Last.Management;
-using Last.Systems;
+using PrKit.Ff6;
 using PrKit.Seeds;
 
 namespace WorldsCollide.PR
@@ -14,7 +14,7 @@ namespace WorldsCollide.PR
     // tools/ghidra/callers.py, 2026-11-21):
     //  gil: SaveGil pays the wallet from BattleAddExpPlug.GetGil; StartWinResult calls GetGil again for the
     //       result (BattleResultProvider.Genelate: the screen's number, nothing paid). Those are GetGil's only
-    //       two callers, so -gpm multiplies GetGil's answer (after WcScaling's -xg postfix: Priority.Low) and
+    //       two callers, so -gpm multiplies GetGil's answer (after WcScaling applies -xg) and
     //       the wallet and the screen get the same amount, once. (Genelate's gilValue used to be multiplied:
     //       the screen showed -gpm, the wallet got the plain amount.)
     //  EXP: StartWinResult hands GetExp's answer (its only caller) to Genelate, which pays it (each sharer's
@@ -47,23 +47,14 @@ namespace WorldsCollide.PR
         // (WcTest reward_mp) the battle's magic points, what each esper learning got (and how many times),
         // what the morph gauge's read got, and what the result shows
         internal static int LastMpBase = -1, LastMpPaid = -1, LastMpMorph = -1, LastMpPaidTimes = 0, LastResultMp = -1;
-        // Genelate in progress with this battle's BattleSkillUpInformation (its Execution calls get -mpm)
-        static BattleSkillUpInformation mpInfo;
-        static int mpBase, mpPaid;
-
-        public static void Patch(Harmony h)
+        public static void Patch(Harmony h) => SnesBattleRewards.Apply(h, new BattleRewardMod
         {
-            var gen = AccessTools.Method(typeof(BattleResultProvider), "Genelate");
-            if (gen != null) h.Patch(gen, prefix: new HarmonyMethod(typeof(WcRewards), nameof(Result_Prefix)),
-                                     postfix: new HarmonyMethod(typeof(WcRewards), nameof(Result_Postfix)));
-            var gil = AccessTools.Method(typeof(BattleAddExpPlug), "GetGil");
-            if (gil != null) h.Patch(gil, postfix: new HarmonyMethod(typeof(WcRewards), nameof(Gil_Postfix)) { priority = Priority.Low });
-            var learn = AccessTools.Method(typeof(StatusUpProvider), "Execution");
-            if (learn != null) h.Patch(learn, prefix: new HarmonyMethod(typeof(WcRewards), nameof(Learning_Prefix)),
-                                       postfix: new HarmonyMethod(typeof(WcRewards), nameof(Learning_Postfix)));
-            Plugin.L.LogInfo($"[wc] rewards: result {(gen != null ? "hooked" : "not found")}, gil {(gil != null ? "hooked" : "not found")}, " +
-                             $"esper learning {(learn != null ? "hooked" : "not found")}");
-        }
+            ExperienceTotal = WcScaling.AdjustExperience,
+            GilTotal = AdjustGil,
+            Prepare = Prepare,
+            SeparateMagicPoints = true,
+            ObserveLearning = ObserveLearning,
+        }, gilPriority: Priority.Low);
 
         static void Refresh()
         {
@@ -106,111 +97,57 @@ namespace WorldsCollide.PR
             return n;
         }
 
-        // EXP (Genelate pays it) and -mpm's magic points. Its gilValue is GetGil's answer, already multiplied (Gil_Postfix).
-        public static void Result_Prefix(Il2CppSystem.Collections.Generic.IEnumerable<global::Last.Data.User.OwnedCharacterData> targets, ref int expValue,
-                                         BattleSkillUpInformation battleSkillUpInformation)
+        static Action<BattleResultData> Prepare(BattleRewardContext reward)
         {
-            mpInfo = null;
-            if (!Plugin.WcMode || WcSeeds.Active == null) return;
-            try
+            if (!Plugin.WcMode || WcSeeds.Active == null) return null;
+            Refresh();
+            LastMpBase = LastMpPaid = LastMpMorph = LastResultMp = -1;
+            LastMpPaidTimes = 0;
+            if (reward.MagicPoints is int baseMp)
             {
-                Refresh();
-                LastMpBase = LastMpPaid = LastMpMorph = LastResultMp = -1;
-                LastMpPaidTimes = 0;
-                if (battleSkillUpInformation != null)
-                {
-                    mpBase = battleSkillUpInformation.MagicPoint;
-                    mpPaid = MpPaid(mpBase, mp);
-                    LastMpBase = mpBase;
-                    LastMpMorph = MpMorph(mpBase, mp);
-                    // Genelate's own read (the result's GetMp, the morph gauge): WC's morph amount
-                    if (LastMpMorph != mpBase) battleSkillUpInformation.MagicPoint = LastMpMorph;
-                    mpInfo = battleSkillUpInformation;
-                }
+                LastMpBase = baseMp;
+                LastMpMorph = MpMorph(baseMp, mp);
+                int paid = MpPaid(baseMp, mp);
+                reward.SetMagicPoints(LastMpMorph, paid, paid);
             }
-            catch (Exception e) { mpInfo = null; WcRunner.WarnOnce("rewards-mp", e); }
-            try
+
+            LastExpBase = reward.Experience;
+            LastSharers = -1;
+            if (xp != 1) reward.Experience = (int)Math.Min(int.MaxValue / 2, (long)reward.Experience * xp);
+            if (noDivide)
             {
-                Refresh();
-                LastExpBase = expValue;
-                LastSharers = -1;
-                if (xp != 1) expValue = (int)Math.Min(int.MaxValue / 2, (long)expValue * xp);
-                if (noDivide)
-                {
-                    int n = Sharers(targets);
-                    LastSharers = n;
-                    if (n > 1) expValue = (int)Math.Min(int.MaxValue / 2, (long)expValue * n);
-                    LastSplit = $"EXP x{n} for {n} sharers";
-                }
-                LastExpPaid = expValue;
+                int n = Sharers(reward.Targets);
+                LastSharers = n;
+                if (n > 1) reward.Experience = (int)Math.Min(int.MaxValue / 2, (long)reward.Experience * n);
+                LastSplit = $"EXP x{n} for {n} sharers";
             }
-            catch (Exception e) { WcRunner.WarnOnce("rewards", e); }
+            LastExpPaid = reward.Experience;
+            return ResultFinished;
         }
 
-        public static void Result_Postfix(global::Last.Data.BattleResultData __result)
+        static void ResultFinished(BattleResultData result)
         {
-            var info = mpInfo;
-            mpInfo = null;
-            try
-            {
-                // put the battle's own amount back; the result shows what the espers' learning got
-                if (info != null)
-                {
-                    if (info.MagicPoint != mpBase) info.MagicPoint = mpBase;
-                    if (__result != null && mpPaid != LastMpMorph)
-                    {
-                        var cheat = CheatSettingsClient.Instance();
-                        __result.GetMp = cheat != null ? cheat.GetResultMagicProficiency(mpPaid) : mpPaid;
-                    }
-                }
-            }
-            catch (Exception e) { WcRunner.WarnOnce("rewards-mp-result", e); }
-            if (!Plugin.WcMode || __result == null) return;
-            try
-            {
-                LastResultGil = __result.GetGil;
-                LastResultExp = __result.GetExp;
-                LastResultMp = __result.GetMp;
-            }
-            catch (Exception e) { WcRunner.WarnOnce("rewards-result", e); }
+            if (result == null) return;
+            LastResultGil = result.GetGil;
+            LastResultExp = result.GetExp;
+            LastResultMp = result.GetMp;
         }
 
-        // -mpm: each sharer's esper learning (StatusUpProvider.Execution, called by Genelate for each one,
-        // reads MagicPoint once) gets the multiplied amount; put back after, for the next read
-        public static void Learning_Prefix(BattleSkillUpInformation battleSkillUpInformation, out int __state)
+        static void ObserveLearning(int points)
         {
-            __state = int.MinValue;
-            var info = mpInfo;
-            if (info == null || battleSkillUpInformation == null || battleSkillUpInformation.Pointer != info.Pointer) return;
-            try
-            {
-                __state = battleSkillUpInformation.MagicPoint;
-                if (__state != mpPaid) battleSkillUpInformation.MagicPoint = mpPaid;
-                LastMpPaid = mpPaid;
-                LastMpPaidTimes++;
-            }
-            catch (Exception e) { __state = int.MinValue; WcRunner.WarnOnce("rewards-mp-learning", e); }
+            LastMpPaid = points;
+            LastMpPaidTimes++;
         }
 
-        public static void Learning_Postfix(BattleSkillUpInformation battleSkillUpInformation, int __state)
+        // -gpm uses the total after -xg scaling for both the wallet and the result screen.
+        static int AdjustGil(int gil)
         {
-            if (__state == int.MinValue || battleSkillUpInformation == null) return;
-            try { if (battleSkillUpInformation.MagicPoint != __state) battleSkillUpInformation.MagicPoint = __state; }
-            catch (Exception e) { WcRunner.WarnOnce("rewards-mp-learning-back", e); }
-        }
-
-        // -gpm: the battle's gil as both of GetGil's callers get it (the wallet's SaveGil, the result's)
-        public static void Gil_Postfix(ref int __result)
-        {
-            if (!Plugin.WcMode || WcSeeds.Active == null) return;
-            try
-            {
-                Refresh();
-                LastGilBase = __result;
-                if (gp != 1) __result = (int)Math.Min(int.MaxValue / 2, (long)__result * gp);
-                LastGilPaid = __result;
-            }
-            catch (Exception e) { WcRunner.WarnOnce("gil", e); }
+            gil = WcScaling.AdjustGil(gil);
+            if (!Plugin.WcMode || WcSeeds.Active == null) return gil;
+            Refresh();
+            LastGilBase = gil;
+            if (gp != 1) gil = (int)Math.Min(int.MaxValue / 2, (long)gil * gp);
+            return LastGilPaid = gil;
         }
     }
 }

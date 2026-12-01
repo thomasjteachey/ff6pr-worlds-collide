@@ -1,20 +1,12 @@
 using System;
 using System.Linq;
 using HarmonyLib;
+using PrKit.Ff6;
 
 namespace WorldsCollide.PR
 {
-    // WC's esper level-up bonuses (-ebs shuffled, -ebr random; data/espers.py): the seed's SNES
-    // bonus code per esper (wc_seed.py esper_bonus). The PR builds its bonuses in code
-    // (Serial.FF6.Management.MagicStoneData: type, value, text by magicite content id), so an esper
-    // whose bonus changed answers as a vanilla esper with that bonus does (its "donor"). Two codes
-    // no vanilla esper has: Speed +2 (Speed +1's, doubled; the PR has its text) and HP +100% (HP
-    // +10%'s, x10; text of our own). No bonus: an esper without one.
     static class WcEspers
     {
-        internal static string LastBonus = "";
-        static bool busy;
-
         public static void Patch(Harmony h)
         {
             PrKit.Ff6.SnesEsperEquip.Apply(h, new PrKit.Ff6.SnesEsperEquipMod
@@ -24,11 +16,12 @@ namespace WorldsCollide.PR
                 CanEquip = CanEquip,
                 Rejected = EquipRejected,
             });
-            var t = typeof(Serial.FF6.Management.MagicStoneData);
-            var hooks = new PrKit.HookGroup(h, typeof(WcEspers), "esper bonuses and equip UI");
-            foreach (var (name, post) in new[] { ("GetParameterType", nameof(Type_Postfix)), ("GetParameterValue", nameof(Value_Postfix)),
-                                                 ("GetBonusBaseValue", nameof(Base_Postfix)), ("GetMagicBonusMessageId", nameof(Message_Postfix)) })
-                hooks.Add(t, name, postfix: post);
+            SnesEsperBonus.Seed = () => Plugin.WcMode ? WcSeeds.Active?.EsperBonus : null;
+            SnesEsperBonus.Vanilla = () => Plugin.WcMode ? WcSeeds.Active?.EsperBonusVanilla : null;
+            SnesEsperBonus.SetText = WcEvents.SetText;
+            SnesEsperBonus.Tag = "[wc]";
+            SnesEsperBonus.Patch(h, extendedLevels: false);
+            var hooks = new PrKit.HookGroup(h, typeof(WcEspers), "esper UI and summoning");
             // The Magic command: WC randomizes only a character's second command (data/commands.py
             // sets commands[1]); Fight, Magic and Item stay, so every character but Gogo and Umaro
             // has Magic in the SNES and casts (and summons) once they know a spell or hold an
@@ -144,82 +137,6 @@ namespace WorldsCollide.PR
             if (!__result) return;
             var s = WcSeeds.Active;
             if (Plugin.WcMode && s != null && s.Flags.Split(' ').Contains("-ems")) __result = false;
-        }
-
-        const int Hp10 = 0, Hp100 = 6, Speed1 = 11, Speed2 = 12, None = 0xFF;
-
-        // (donor content id, scale) for an esper whose bonus the seed changed; null = the PR's own
-        internal static (int Donor, int Scale, int Code)? Donor(int contentId)
-        {
-            var s = WcSeeds.Active;
-            if (!Plugin.WcMode || s == null || s.EsperBonus.Count == 0 || !s.EsperBonus.TryGetValue(contentId, out int code)) return null;
-            int scale = 1, want = code;
-            if (code == Speed2 && !s.EsperBonusVanilla.ContainsValue(Speed2)) { want = Speed1; scale = 2; }
-            else if (code == Hp100 && !s.EsperBonusVanilla.ContainsValue(Hp100)) { want = Hp10; scale = 10; }
-            else if (code > 16) want = None;
-            foreach (var kv in s.EsperBonusVanilla)
-                if (kv.Value == want) return (kv.Key, scale, code);
-            return null;
-        }
-
-        public static void Type_Postfix(Serial.FF6.Management.MagicStoneData __instance, int contentId, ref Last.Defaine.ParameterType __result)
-        {
-            if (busy) return;
-            var d = Donor(contentId);
-            if (d == null) return;
-            busy = true;
-            try { __result = __instance.GetParameterType(d.Value.Donor); }
-            catch (Exception e) { WcRunner.WarnOnce("esper-type", e); }
-            finally { busy = false; }
-        }
-
-        public static void Value_Postfix(Serial.FF6.Management.MagicStoneData __instance, int contentId, int value, ref int __result)
-        {
-            if (busy) return;
-            var d = Donor(contentId);
-            if (d == null) return;
-            busy = true;
-            try
-            {
-                __result = __instance.GetParameterValue(d.Value.Donor, value) * d.Value.Scale;
-                LastBonus = $"esper {contentId}: bonus code {d.Value.Code} as esper {d.Value.Donor}'s x{d.Value.Scale} = {__result} (base {value})";
-            }
-            catch (Exception e) { WcRunner.WarnOnce("esper-value", e); }
-            finally { busy = false; }
-        }
-
-        public static void Base_Postfix(Serial.FF6.Management.MagicStoneData __instance, int contentId, ref int __result)
-        {
-            if (busy) return;
-            var d = Donor(contentId);
-            if (d == null) return;
-            busy = true;
-            try { __result = __instance.GetBonusBaseValue(d.Value.Donor) * d.Value.Scale; }
-            catch (Exception e) { WcRunner.WarnOnce("esper-base", e); }
-            finally { busy = false; }
-        }
-
-        public static void Message_Postfix(Serial.FF6.Management.MagicStoneData __instance, int contentId, ref string __result)
-        {
-            if (busy) return;
-            var d = Donor(contentId);
-            if (d == null) return;
-            busy = true;
-            try
-            {
-                var key = __instance.GetMagicBonusMessageId(d.Value.Donor);
-                if (d.Value.Code == Speed2 && d.Value.Scale == 2)
-                    key = key == "MSG_MAG_INF_146" ? "MSG_MAG_INF_166" : key == "MSG_MAG_INF_161" ? "MSG_MAG_INF_167" : key;
-                else if (d.Value.Code == Hp100 && d.Value.Scale == 10)
-                {
-                    bool longText = key == "MSG_MAG_INF_138";
-                    key = longText ? "WC_ESPER_HP100" : "WC_ESPER_HP100_SHORT";
-                    WcEvents.SetText(key, longText ? "+100% bonus to HP increase at next level-up" : "HP +100%");
-                }
-                __result = key;
-            }
-            catch (Exception e) { WcRunner.WarnOnce("esper-text", e); }
-            finally { busy = false; }
         }
     }
 }

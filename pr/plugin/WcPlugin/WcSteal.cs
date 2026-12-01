@@ -1,7 +1,6 @@
-using System;
 using HarmonyLib;
-using Last.Battle;
 using Last.Systems;
+using PrKit.Ff6;
 using Random = System.Random;
 using PrKit.Seeds;
 
@@ -19,12 +18,7 @@ namespace WorldsCollide.PR
         static string flagsFor;
         static int mode;  // 0 off, 1 higher, 2 always
 
-        public static void Patch(Harmony h)
-        {
-            var m = AccessTools.Method(typeof(CalcControllerProvider), "GetStealStatus");
-            if (m != null) h.Patch(m, postfix: new HarmonyMethod(typeof(WcSteal), nameof(Steal_Postfix)));
-            Plugin.L.LogInfo($"[wc] steal: {(m != null ? "hooked" : "not found")}");
-        }
+        public static void Patch(Harmony h) => SnesSteal.Apply(h, Choose);
 
         static void Refresh()
         {
@@ -36,31 +30,20 @@ namespace WorldsCollide.PR
             mode = v.IsOn("-sca") ? 2 : v.IsOn("-sch") ? 1 : 0;
         }
 
-        public static void Steal_Postfix(CalcControllerProvider __instance, ICalcResult __result)
+        static StealOutcome? Choose(StealAttempt attempt)
         {
-            if (!Plugin.WcMode || WcSeeds.Active == null || __result == null || __instance == null) return;
-            try
+            if (!Plugin.WcMode || WcSeeds.Active == null) return null;
+            Refresh();
+            if (mode == 0 || !attempt.HasItemTarget) return null;
+            var calculator = attempt.Calculator;
+            bool success = mode == 2;
+            if (!success)
             {
-                Refresh();
-                if (mode == 0 || __instance.userCharaData == null || __instance.attack == null) return;
-                var monster = __instance.calcInfo?.targetMonster;
-                if (monster == null) return;
-                int common = monster.StealContentId1, rare = monster.StealContentId2;
-                if (common == 0 && rare == 0) return;
-                var res = __result.TryCast<CalcResult>();
-                if (res == null) return;
-                bool success;
-                if (mode == 2) success = true;
-                else
-                {
-                    int value = __instance.attack.ConfirmedLevel() + 90 - (__instance.target?.ConfirmedLevel() ?? 0);
-                    success = value > 0 && (value >= 128 || value > Rng.Next(100));
-                }
-                int slot = rare != 0 && (common == 0 || Rng.Next(256) < 96) ? 2 : 1;
-                __result.SetStatus(__result.GetValue(false), success ? HitType.Hit : HitType.Non, __result.GetHitCount(), __result.GetConditions(), false);
-                res.SetStealContentId(success ? slot : 0);
+                int value = calculator.attack.ConfirmedLevel() + 90 - (calculator.target?.ConfirmedLevel() ?? 0);
+                success = value > 0 && (value >= 128 || value > Rng.Next(100));
             }
-            catch (Exception e) { WcRunner.WarnOnce("steal", e); }
+            int slot = attempt.Rare != 0 && (attempt.Common == 0 || Rng.Next(256) < 96) ? 2 : 1;
+            return new StealOutcome(success ? HitType.Hit : HitType.Non, success ? slot : 0);
         }
     }
 }
