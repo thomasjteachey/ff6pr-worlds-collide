@@ -100,7 +100,7 @@ v1.0 SNES ROM (`rom/vanilla/Final Fantasy III (USA).sfc`, for WC's data tables; 
     git clone --recurse-submodules <this repo>
     cd pr && python -m venv .venv && .venv/Scripts/pip install -r requirements.txt
     .venv/Scripts/python ../kit/pr/tools/extract.py --game "<your FF6 PR folder>"   # pr/vanilla
-    bash ../kit/pr/tools/deploy.sh --wc --pc                                       # build + install
+    .venv/Scripts/python ../kit/pr/tools/kit.py deploy wc --pc                                       # build + install
     .venv/Scripts/python ../kit/pr/tools/package_mod.py wc                         # build/dist zip
     .venv/Scripts/python -m unittest tests.test_wc                                 # offline tests
 
