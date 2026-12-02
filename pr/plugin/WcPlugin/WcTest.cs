@@ -60,6 +60,7 @@ namespace WorldsCollide.PR
         static float deckAt = -1;
         static List<(float, Func<bool>)> plan;
         static SaveSlotData loadedSlotData;
+        static int loadRestoreRevision;
         static bool operaSaveStarted;
         static int operaCheckpointPhase;
 
@@ -3579,6 +3580,7 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                         }
                         if (slotData == null) { Check(false, "no save to load"); Finish(); return; }
                         loadedSlotData = slotData;
+                        loadRestoreRevision = SaveRoster.RestoreRevision;
                         var title = Object.FindObjectOfType<Last.UI.KeyInput.TitleWindowController>();
                         if (title != null)
                         {
@@ -3599,9 +3601,13 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                         return;
                     }
                 case Step.Loading:
-                    if (Object.FindObjectOfType<FieldMap>() != null)
+                    if (SaveRoster.Current is ReadyRoster roster &&
+                        (!req.ContainsKey("roster") || (roster.RestoreRevision > loadRestoreRevision && now - stepAt >= 5f)))
                     {
                         Check(true, $"save loaded to the field after the hook ({now - stepAt:0.0} s)");
+                        if (req.ContainsKey("roster"))
+                            Check(roster.Field.MapId == ModSaves.MapId(loadedSlotData) && !WcEvents.StartRan,
+                                  $"loaded roster revision {roster.RestoreRevision}: map {roster.Field.MapId}, {roster.Characters} owned, no New Game start");
                         if (req.GetValueOrDefault("checkpoint", "") == "opera")
                         {
                             // A native map-112 payload is captured separately from a clean New Game;

@@ -253,6 +253,7 @@ namespace WorldsCollide.PR
             if (Time.unscaledTime < nextRepair) return;
             nextRepair = Time.unscaledTime + 2f;
             RetryUmaroEquip();
+            if (PrKit.SaveRoster.Current == null) return;
             // Old Moogle Defense saves may have let vanilla's temporary-roster cleanup dismiss
             // their already-recruited Mog. The WC recruited flag survives, so restore him once the
             // completed save is safely back on the field. This repair is independent of -sal.

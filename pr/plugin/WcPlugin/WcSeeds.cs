@@ -327,6 +327,7 @@ namespace WorldsCollide.PR
         // (WcEvents). Fallback for a Magicite folder without that script: grant them once the
         // first map is up (leaving the title without loading a save = a New Game).
         static bool loadingSave, wasOnTitle, pendingStart;
+        static int titleRestoreRevision;
         static float startSince = -1;
 
         public static void UpdateNewGame(bool onTitle)
@@ -342,6 +343,7 @@ namespace WorldsCollide.PR
                 {
                     WcEvents.StartRan = false;
                     loadingSave = false;
+                    titleRestoreRevision = SaveRoster.RestoreRevision;
                     pendingStart = false;
                     startSince = -1;
                 }
@@ -351,13 +353,15 @@ namespace WorldsCollide.PR
             if (wasOnTitle)
             {
                 wasOnTitle = false;
-                WcTimer.LeftTitle(newGame: !loadingSave);
-                pendingStart = !loadingSave && Active != null && (Active.Gold > 0 || Active.Items.Count > 0 || Active.Espers.Count > 0);
+                bool newGame = !loadingSave && SaveRoster.RestoreRevision == titleRestoreRevision;
+                WcTimer.LeftTitle(newGame);
+                pendingStart = newGame && Active != null && (Active.Gold > 0 || Active.Items.Count > 0 || Active.Espers.Count > 0);
                 if (pendingStart) Plugin.L.LogInfo($"[wc] New Game with seed {Describe(Active)}: its starting gil/items/espers come once the first map is up");
             }
             if (!pendingStart) return;
             if (WcEvents.StartRan) { pendingStart = false; return; }
-            if (global::PrKit.FieldMaps.Active == null) { startSince = -1; return; }
+            if (SaveRoster.RestoreRevision != titleRestoreRevision) { pendingStart = false; return; }
+            if (SaveRoster.Current == null) { startSince = -1; return; }
             if (startSince < 0) startSince = UnityEngine.Time.realtimeSinceStartup;
             if (UnityEngine.Time.realtimeSinceStartup - startSince < 2f) return;
             pendingStart = false;
@@ -397,7 +401,11 @@ namespace WorldsCollide.PR
         // the kit's save hooks (SeedLibrary.Patch): each save records its seed, loading brings it back;
         // a test run writes nothing but the slots WcTest allows; WC's -nosaves refuses saving
 
-        public static void Patch(Harmony h) => Lib.Patch(h);
+        public static void Patch(Harmony h)
+        {
+            SaveRoster.Install(h);
+            Lib.Patch(h);
+        }
 
         // a headless self-test never writes the player's saves (the airship deck autosaves)
         // WC's -nosaves (Ironmog mode) in a WC game: no saving, autosaves included (save points still
