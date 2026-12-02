@@ -19,6 +19,7 @@ namespace WorldsCollide.PR
     // Headless self-test (tools/wc_test_headless.ps1; no window, no sound): BepInEx/wc_test.request
     //   seed=..., preset=... or flags=..., seed2=... (a second seed: switching undoes the first),
     //   load=1 (then load the latest save through the hooked GotoLoadSaveData)
+    //   savesandbox=<dir> (use an existing test-only save directory)
     //   inspect=21 (load that real save slot and report its completed / unfinished WC checks;
     //   read-only, with no seed generation or save)
     //   delete=1 (with seed2: the seed list's Delete refuses the current seed and one a save
@@ -3336,6 +3337,8 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                 .ToDictionary(l => l.Substring(0, l.IndexOf('=')).Trim(), l => l.Substring(l.IndexOf('=') + 1).Trim());
             try { File.Delete(path); } catch { }
             WcTestState.Running = true;
+            if (req.TryGetValue("savesandbox", out var sandbox) && Directory.Exists(sandbox))
+                ModSaves.Sandbox = Path.GetFullPath(sandbox);
             WcTestState.RealBattleLines = req.GetValueOrDefault("msgs", "0") == "1";
             WcScreenState.Active = true;
             WcScreen.Init(Plugin.FlagDefs);
@@ -3714,7 +3717,7 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                         var udm = UserDataManager.Instance();
                         var report = udm != null && Object.FindObjectOfType<FieldMap>() != null ? WcEvents.Report() : "not in the field";
                         if (report != lastReport) { Plugin.L.LogInfo($"[wc test]   {now - stepAt:0.0} s: {report}"); lastReport = report; }
-                        if (udm != null && udm.CurrentMapId == 119 && now - stepAt > 3 && Object.FindObjectOfType<FieldMap>() != null)
+                        if (udm != null && now - stepAt > 3 && FieldMaps.Active is { MapId: 119 })
                         {
                             if (deckAt < 0) deckAt = now;
                             if (now - deckAt < 4) return;   // let the arrival script finish
