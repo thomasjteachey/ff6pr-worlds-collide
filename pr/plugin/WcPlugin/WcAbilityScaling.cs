@@ -1,9 +1,9 @@
 using System;
-using System.Reflection;
+using System.Collections.Generic;
 using HarmonyLib;
-using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using Last.Battle;
 using Last.Data.Master;
+using PrKit.Ff6;
 
 namespace WorldsCollide.PR
 {
@@ -27,17 +27,13 @@ namespace WorldsCollide.PR
         static readonly Random Rng = new Random();
         static readonly int[] Distortion = { 0x00, 0x19, 0x59, 0xb2, 0xf2 };   // WC's tier_distribution_thresholds
         const int MaxLevelTier = 8, TierCount = 12;
-        static PropertyInfo unitOf;
         internal static int Swaps;
         internal static string LastSwap = "";
 
         public static void Patch(Harmony h)
         {
-            var m = AccessTools.Method(typeof(ActSelectEnemy), "CreateActData");
-            if (m == null) throw new MissingMethodException("ActSelectEnemy.CreateActData");
-            unitOf = AccessTools.Property(typeof(ActSelect), "BattleUnitData");
-            h.Patch(m, prefix: new HarmonyMethod(typeof(WcAbilityScaling), nameof(CreateActData_Prefix)));
-            Plugin.L.LogInfo("[wc] ability scaling: monster acts hooked");
+            if (EnemyActInputs.Register(h, ChooseActInputs))
+                Plugin.L.LogInfo("[wc] ability scaling: monster acts hooked");
         }
 
         // WC's tier for a monster of this level casting placeholder offset `offset` (roll: 0-255)
@@ -62,34 +58,31 @@ namespace WorldsCollide.PR
             return pool.Length == 0 ? 0 : pool[next(pool.Length)];
         }
 
-        public static void CreateActData_Prefix(ActSelectEnemy __instance, ref int __0,
-                                                ref Il2CppReferenceArray<BattleUnitData> __1, BattleActData.ActType __2)
+        static (int AbilityId, bool ReplaceTargets, IReadOnlyList<BattleUnitData> Targets)? ChooseActInputs(
+            ActSelectEnemy selector, int abilityId, IReadOnlyList<BattleUnitData> incomingTargets, BattleActData.ActType actType)
         {
-            try
-            {
-                var s = WcSeeds.Active?.Scaling;
-                if (!Plugin.WcMode || s == null || __0 < s.Base || __0 >= s.Base + s.Count) return;
-                var unit = unitOf?.GetValue(__instance) as BattleUnitData;
-                int level = unit?.BattleUnitDataInfo?.Parameter?.ConfirmedLevel() ?? 1;
-                int spell = Pick(s, __0, level, n => Rng.Next(n));
-                if (spell == 0) return;
-                var mm = MasterManager.Instance;
-                var was = mm?.GetData<Ability>(__0);
-                var now = mm?.GetData<Ability>(spell);
-                if (now == null) return;
-                if (was != null && global::Last.Systems.BattleTargetSelectUtility.IsSelf((global::Last.Defaine.Master.AbilityRangeType)was.RengeId) !=
-                                   global::Last.Systems.BattleTargetSelectUtility.IsSelf((global::Last.Defaine.Master.AbilityRangeType)now.RengeId))
-                {
-                    // the counter's rule for the spell it casts: the attacker, or none (the game's pick)
-                    var attacker = __2 == BattleActData.ActType.Interrupt ? __instance.GetAttackUnitData() : null;
-                    __1 = global::Last.Systems.BattleTargetSelectUtility.IsSelf((global::Last.Defaine.Master.AbilityRangeType)now.RengeId) || attacker == null
-                        ? null : new BattleUnitData[] { attacker };
-                }
-                Swaps++;
-                LastSwap = $"monster {unit?.TryCast<BattleEnemyData>()?.GetMonster()?.Id}: Lv {level}, ability {__0} -> {spell}";
-                __0 = spell;
-            }
-            catch (Exception e) { WcRunner.WarnOnce("ability-scaling", e); }
+            var s = WcSeeds.Active?.Scaling;
+            if (!Plugin.WcMode || s == null || abilityId < s.Base || abilityId >= s.Base + s.Count) return null;
+            var unit = selector.BattleUnitData;
+            int level = unit?.BattleUnitDataInfo?.Parameter?.ConfirmedLevel() ?? 1;
+            int spell = Pick(s, abilityId, level, n => Rng.Next(n));
+            if (spell == 0) return null;
+            var master = MasterManager.Instance;
+            var was = master?.GetData<Ability>(abilityId);
+            var now = master?.GetData<Ability>(spell);
+            if (now == null) return null;
+
+            bool self = IsSelf(now);
+            bool replaceTargets = was != null && IsSelf(was) != self;
+            // Rebuild a counter's original targeting rule for the new ability.
+            var attacker = replaceTargets && !self && actType == BattleActData.ActType.Interrupt
+                ? selector.GetAttackUnitData() : null;
+            Swaps++;
+            LastSwap = $"monster {unit?.TryCast<BattleEnemyData>()?.GetMonster()?.Id}: Lv {level}, ability {abilityId} -> {spell}";
+            return (spell, replaceTargets, attacker == null ? null : new[] { attacker });
         }
+
+        static bool IsSelf(Ability ability) =>
+            global::Last.Systems.BattleTargetSelectUtility.IsSelf((global::Last.Defaine.Master.AbilityRangeType)ability.RengeId);
     }
 }
