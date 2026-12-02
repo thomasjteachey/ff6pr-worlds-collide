@@ -235,7 +235,7 @@ namespace WorldsCollide.PR
             DragonFlags.Values.Count(f => WcEvents.Flag(DataStorage.Category.kScenarioFlag2, f) == 1);
 
         // WC's bosses defeated: TreasureFlag4 0+ (boss list index; vanilla uses only 135/136 there),
-        // set when a battle with that boss's party is won (WcScaling's reward hook)
+        // set when a battle with that boss's party is won (WcScaling's victory callback)
         internal static bool BossDefeated(int index) => index >= 0 && index < 128 && WcEvents.Flag(DataStorage.Category.kTreasureFlag4, index) == 1;
 
         internal static int BossesDefeated()

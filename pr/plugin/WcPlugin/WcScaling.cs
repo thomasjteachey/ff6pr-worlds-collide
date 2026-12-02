@@ -6,6 +6,7 @@ using Last.Battle;
 using Last.Data.Master;
 using Last.Management;
 using Random = System.Random;
+using PrKit;
 using PrKit.Seeds;
 
 namespace WorldsCollide.PR
@@ -34,8 +35,7 @@ namespace WorldsCollide.PR
         static Rule level, hpmp, xpgp;
         static int maxLevel = 99;
         static bool scaleDragons, scaleFinals;
-        static IntPtr battleSeen;
-        static int waitFrames;
+        static bool victoryHook;
         static int xpScaleLevel;   // for this battle's rewards (0 = not scaled)
         static int lastParty = -1; // this battle's monster party (boss objectives)
         public static string LastReport = "";
@@ -141,18 +141,23 @@ namespace WorldsCollide.PR
             return Math.Clamp((int)value, 3, maxLevel);
         }
 
-        public static void Update()
+        public static void Patch(HarmonyLib.Harmony h)
+        {
+            BattleLifecycle.Entered += _ =>
+            {
+                xpScaleLevel = 0;
+                lastParty = -1;
+                WcBattles.CurrentOriginal = -1;
+                PrKit.Ff6.SnesRages.BattleStart(Array.Empty<int>());
+            };
+            BattleLifecycle.FormationReady += FormationReady;
+            victoryHook = BattleLifecycle.ObserveVictory(h, Victory);
+        }
+
+        static void FormationReady(BattlePlugManager battle)
         {
             if (!Plugin.WcMode || WcSeeds.Active == null) return;
-            var battle = BattlePlugManager.Instance();
-            if (battle == null || !battle.IsBattle()) { battleSeen = IntPtr.Zero; return; }
             var enemies = battle.GetEnemyUnits();
-            if (enemies == null || enemies.Length == 0 || battle.Pointer == battleSeen) return;
-            // the formation is set a few frames after the monsters, if at all (battles started by
-            // events/encounter calls can leave it unset): dragons/finals are also told by monster
-            if (battle.MonsterParty == null && ++waitFrames < 30) return;
-            waitFrames = 0;
-            battleSeen = battle.Pointer;
             int started = battle.MonsterParty?.Id ?? -1;
             try { started = WcBattles.BattleStarted(battle); } catch (Exception e) { WcRunner.WarnOnce("battle-origin", e); }
             try { WcObjectives.BattleStart(battle); } catch (Exception e) { WcRunner.WarnOnce("battle-start", e); }
@@ -233,13 +238,19 @@ namespace WorldsCollide.PR
 
         internal static int Victories;   // battles won this session (the self-test's "the battle ended")
 
-        internal static int AdjustExperience(int experience)
+        static void Victory(BattlePlugManager battle)
         {
             Victories++;
-            if (!Plugin.WcMode) return experience;
-            try { WcTrack.BattleWon(BattlePlugManager.Instance()?.MonsterParty?.Id ?? lastParty); }
+            if (!Plugin.WcMode) return;
+            try { WcTrack.BattleWon(battle?.MonsterParty?.Id ?? lastParty); }
             catch (Exception e) { WcRunner.WarnOnce("boss-won", e); }
-            return ScaleReward(m => m.Exp, experience);
+        }
+
+        internal static int AdjustExperience(int experience)
+        {
+            // Older game builds can lack the victory site. Keep the reward-path observer there.
+            if (!victoryHook) Victory(BattlePlugManager.Instance());
+            return Plugin.WcMode ? ScaleReward(m => m.Exp, experience) : experience;
         }
 
         internal static int AdjustGil(int gil) => Plugin.WcMode ? ScaleReward(m => m.Gill, gil) : gil;

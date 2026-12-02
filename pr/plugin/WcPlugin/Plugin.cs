@@ -114,6 +114,7 @@ namespace WorldsCollide.PR
             Defer("title menu", () => WcTitleMenu.Patch(harmony));
             Defer("events", () => WcEvents.Patch(harmony));
             Defer("rewards", () => WcRewards.Patch(harmony));
+            Defer("battle lifecycle", () => WcScaling.Patch(harmony));
             Defer("steal", () => WcSteal.Patch(harmony));
             Defer("track", () => WcTrack.Patch(harmony));
             // MP damage violet, MP healing light blue in the battle numbers (the kit's SnesMpNumbers; all mods, 2026-11-28)
@@ -200,7 +201,7 @@ namespace WorldsCollide.PR
                 if (WcScreenState.Active) WcScreen.Poll(); t = WcPerf.Lap(3, "screen-poll", t);
                 WcObjectives.Poll(); t = WcPerf.Lap(4, "poll", t);
                 if (WcScreenState.Active) WcScreen.Update(); t = WcPerf.Lap(5, "screen", t);
-                WcScaling.Update(); t = WcPerf.Lap(6, "scaling", t);
+                BattleLifecycle.Update(formationWaitFrames: 30); t = WcPerf.Lap(6, "scaling", t);
                 WcEnemyAi.Update(); t = WcPerf.Lap(11, "enemy-ai", t);
                 SnesStatusTicks.Track();
                 SnesAutobattle.Watch();
