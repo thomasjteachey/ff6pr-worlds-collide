@@ -246,10 +246,10 @@ namespace WorldsCollide.PR
         }
 
         // WC's Track menu: the field menu's entry, its pick opening the Track pages, the pages
-        // WC's boss shuffles / -fer (WcBattles): an EncountBoss command, as an event script runs it,
+        // WC's boss shuffles / -fer (WcBattles): an encounter command, as an event script runs it,
         // for a party the seed swaps: the battle that starts is the seed's party, and the command's
         // operands are back to the script's after it
-        static List<(float, Func<bool>)> BattlePlan()
+        static List<(float, Func<bool>)> BattlePlan(bool normal)
         {
             var s = WcSeeds.Active;
             int from = 0, want = 0;
@@ -271,15 +271,35 @@ namespace WorldsCollide.PR
                     op.rValues = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<double>(8);
                     op.sValues = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStringArray(8);
                     for (int k = 0; k < 8; k++) op.sValues[k] = "";
-                    op.iValues[0] = from;
+                    var parties = op.iValues;
+                    int count = normal ? 4 : 1;
+                    for (int k = 0; k < count; k++) parties[k] = from;
+                    parties[7] = from;
                     var mn = new global::Last.Interpreter.Instructions.Format.Mnemonic();
-                    mn.mnemonic = "EncountBoss";
+                    string command = normal ? "Encount" : "EncountBoss";
+                    mn.mnemonic = command;
                     mn.operands = op;
                     mc.currentInstruction = mn;
                     if (mc.op == null || mc.op.iValues[0] != from) { Check(false, "battles: a test MainCore's operands"); return false; }
-                    Plugin.L.LogInfo($"[wc test] EncountBoss party {from}");
-                    var r = global::Last.Interpreter.Instructions.External.Misc.EncountBoss(mc);
-                    Check(op.iValues[0] == from, $"battles: EncountBoss (returned {r}) left the script's party {op.iValues[0]} in place; swap: {WcBattles.LastSwap}");
+                    if (normal)
+                    {
+                        string lastSwap = WcBattles.LastSwap;
+                        PrKit.ScriptedEncounters.BeforeEncounter(mc, out var state);
+                        bool mapped = Enumerable.Range(0, count).All(k => parties[k] == want);
+                        var replacement = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int>(8);
+                        replacement[0] = want;
+                        op.iValues = replacement;
+                        PrKit.ScriptedEncounters.Restore(state, new InvalidOperationException("test encounter failure"), true);
+                        op.iValues = parties;
+                        Check(mapped && Enumerable.Range(0, count).All(k => parties[k] == from) &&
+                              replacement[0] == want && WcBattles.LastSwap == lastSwap,
+                              "battles: failure cleanup restored the captured array and skipped completion");
+                    }
+                    Plugin.L.LogInfo($"[wc test] {command} party {from}");
+                    var r = normal ? global::Last.Interpreter.Instructions.External.Misc.Encount(mc)
+                                   : global::Last.Interpreter.Instructions.External.Misc.EncountBoss(mc);
+                    Check(op.iValues.Pointer == parties.Pointer && Enumerable.Range(0, count).All(k => parties[k] == from) && parties[7] == from,
+                          $"battles: {command} (returned {r}) restored {count} party slots in the original array; swap: {WcBattles.LastSwap}");
                     return true;
                 };
             return new List<(float, Func<bool>)>
@@ -4014,9 +4034,9 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                                 step = Step.Plan;
                                 return;
                             }
-                            if (req.GetValueOrDefault("battles", "0") == "1")
+                            if (req.GetValueOrDefault("battles", "0") is "1" or "normal")
                             {
-                                plan = BattlePlan();
+                                plan = BattlePlan(req["battles"] == "normal");
                                 stepAt = now;
                                 step = Step.Plan;
                                 return;
