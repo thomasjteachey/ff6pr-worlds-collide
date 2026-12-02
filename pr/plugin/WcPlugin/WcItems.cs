@@ -87,34 +87,19 @@ namespace WorldsCollide.PR
             var flag = HarmonyLib.AccessTools.Method(typeof(global::Last.Systems.MonsterFlagGroupUtility), "IsMatcthingFlag");
             if (flag != null) h.Patch(flag, postfix: new HarmonyLib.HarmonyMethod(typeof(WcItems), nameof(Flag_Postfix)));
             PrKit.EventFlashes.Apply(h, FlashOpacity);
-            var m = HarmonyLib.AccessTools.Method(typeof(global::Last.Interpreter.Instructions.External.Item), "GetItem");
-            if (m != null) h.Patch(m, prefix: new HarmonyLib.HarmonyMethod(typeof(WcItems), nameof(GetItem_Prefix)),
-                                   postfix: new HarmonyLib.HarmonyMethod(typeof(WcItems), nameof(GetItem_Postfix)));
+            PrKit.EventOperands.RegisterItemGrant(h, AuctionContent);
         }
 
         static bool WcGame() => Plugin.WcMode && WcSeeds.Active != null &&
                                 WcEvents.Flag(global::Last.Interpreter.DataStorage.Category.kScenarioFlag4, WcEvents.WcGameFlag) == 1;
 
-        public static void GetItem_Prefix(global::Last.Interpreter.MainCore mc, out int __state)
+        static int? AuctionContent(int content, int count)
         {
-            __state = 0;
-            try
-            {
-                var iv = mc?.op?.iValues;
-                if (iv == null || iv.Length == 0 || !WcGame()) return;
-                if (AuctionAnnounce.ContainsKey(iv[0])) WcTrack.SetQuest("Win An Auction");   // WC counts these sales too
-                if (!WcSeeds.Active.AuctionItems.TryGetValue(iv[0], out int to)) return;
-                __state = iv[0];
-                iv[0] = to;
-                Plugin.L.LogInfo($"[wc] -ari: auction item {__state} -> {to}");
-            }
-            catch (Exception e) { WcRunner.WarnOnce("auction-item", e); }
-        }
-
-        public static void GetItem_Postfix(global::Last.Interpreter.MainCore mc, int __state)
-        {
-            if (__state == 0) return;
-            try { mc.op.iValues[0] = __state; } catch (Exception e) { WcRunner.WarnOnce("auction-item-restore", e); }
+            if (!WcGame()) return null;
+            if (AuctionAnnounce.ContainsKey(content)) WcTrack.SetQuest("Win An Auction");
+            if (!WcSeeds.Active.AuctionItems.TryGetValue(content, out int to)) return null;
+            Plugin.L.LogInfo($"[wc] -ari: auction item {content} -> {to}");
+            return to;
         }
 
         static void AuctionTexts(WcSeeds.Seed s)

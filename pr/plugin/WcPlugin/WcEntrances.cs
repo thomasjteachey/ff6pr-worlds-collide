@@ -3,6 +3,7 @@ using HarmonyLib;
 using Last.Interpreter;
 using Last.Management;
 using Last.Map;
+using PrKit;
 
 namespace WorldsCollide.PR
 {
@@ -26,10 +27,8 @@ namespace WorldsCollide.PR
 
         public static void Patch(Harmony h)
         {
-            var m = AccessTools.Method(typeof(EventProcedure), "EventGotoMap");
-            if (m == null) throw new MissingMethodException("EventProcedure.EventGotoMap");
-            h.Patch(m, prefix: new HarmonyMethod(typeof(WcEntrances), nameof(EventGotoMap_Prefix)));
-            Plugin.L.LogInfo("[wc] entrances: world map exits hooked (Doma's siege)");
+            if (MapTransitions.Register(h, Redirect))
+                Plugin.L.LogInfo("[wc] entrances: world map exits hooked (Doma's siege)");
         }
 
         static int Flag(DataStorage.Category c, int i) => DataStorage.Instance?.Get(c, i) ?? -1;
@@ -38,34 +37,41 @@ namespace WorldsCollide.PR
         // interpreter's ChangeMap makes for vanilla's way in (sc_e_0099_2: ChangeMap [75, 2, 0, 0, 1, 0]
         // "sc_e_0099_3"; decompiled Misc.ChangeMap: the script reserved for the arrival, NextMapData(map,
         // point), EventGotoMap(skipFade 0, skipBgm 1))
-        public static void EventGotoMap_Prefix(LoadData __0, ref bool __2)
+        static (LoadData Destination, bool SkipFade, bool SkipBgm, Action Prepare)? Redirect(
+            int from, LoadData incoming, bool skipFade, bool skipBgm)
         {
-            try
+            if (!Plugin.WcMode || WcSeeds.Active == null) return null;
+            if (from == BarenRiverside && incoming.MapId == WcEvents.WobMap && incoming.Point == BarenExit &&
+                Flag(DataStorage.Category.kScenarioFlag4, 0) == 1 && Flag(DataStorage.Category.kScenarioFlag4, BarenCheck) == 1)
             {
-                if (!Plugin.WcMode || WcSeeds.Active == null || __0 == null) return;
-                int from = UserDataManager.Instance()?.CurrentMapId ?? -1;
-                if (from == BarenRiverside && __0.MapId == WcEvents.WobMap && __0.Point == BarenExit &&
-                    Flag(DataStorage.Category.kScenarioFlag4, 0) == 1 && Flag(DataStorage.Category.kScenarioFlag4, BarenCheck) == 1)
-                {
-                    WcEvents.RepairBarenBlackjack();
-                    return;
-                }
-                if (__0.MapId != DomaMap || __0.Point != DomaEntrance) return;
-                if (global::Last.Data.Master.MasterManager.Instance?.GetData<global::Last.Data.Master.Map>(from)?.EncountAreaGridId != 1) return;   // from the World of Balance map
-                if (Flag(DataStorage.Category.kScenarioFlag4, 0) != 1) return;                     // a WC game
-                if (Flag(DataStorage.Category.kScenarioFlag4, DomaCheck) == 1) return;             // done
-                if (Flag(DataStorage.Category.kScenarioFlag1, SiegeFlag) == 1) return;             // the siege already on
-                if (Flag(DataStorage.Category.kScenarioFlag2, WcEvents.CollapseFlag) == 1) return; // the World of Ruin
-                if (!WcEvents.GateOpen("doma_wob")) return;
-                var integ = Integrator.Instance;
-                if (integ == null) return;
+                WcEvents.RepairBarenBlackjack();
+                return null;
+            }
+            if (incoming.MapId != DomaMap || incoming.Point != DomaEntrance || incoming.IsRestoreData()) return null;
+            if (global::Last.Data.Master.MasterManager.Instance?.GetData<global::Last.Data.Master.Map>(from)?.EncountAreaGridId != 1) return null;
+            if (Flag(DataStorage.Category.kScenarioFlag4, 0) != 1) return null;                     // a WC game
+            if (Flag(DataStorage.Category.kScenarioFlag4, DomaCheck) == 1) return null;             // done
+            if (Flag(DataStorage.Category.kScenarioFlag1, SiegeFlag) == 1) return null;             // the siege already on
+            if (Flag(DataStorage.Category.kScenarioFlag2, WcEvents.CollapseFlag) == 1) return null; // the World of Ruin
+            if (!WcEvents.GateOpen("doma_wob")) return null;
+            var integ = Integrator.Instance;
+            if (integ == null) return null;
+
+            // Preserve the fields that NextMapData leaves alone when changing the point on this map.
+            var destination = new LoadData
+            {
+                ScriptName = incoming.ScriptName,
+                TelepoCacheData = incoming.TelepoCacheData,
+                BgmId = incoming.BgmId,
+                IsClearSave = incoming.IsClearSave
+            };
+            destination.NextMapData(DomaMap, SiegePoint, (ViewType)0);
+            return (destination, skipFade, true, () =>
+            {
                 integ.ReserveScript(SiegeScene);
-                __0.NextMapData(DomaMap, SiegePoint, (ViewType)0);
-                __2 = true;   // the siege keeps its own music (skipBgm, as vanilla's ChangeMap)
                 Last = $"Doma from map {from}: map {DomaMap} point {SiegePoint}, {SiegeScene} on arrival";
                 Plugin.L.LogInfo("[wc] entrances: " + Last);
-            }
-            catch (Exception e) { WcRunner.WarnOnce("entrances", e); }
+            });
         }
     }
 }

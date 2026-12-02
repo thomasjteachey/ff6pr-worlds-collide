@@ -14,11 +14,48 @@ using UnityEngine;
 using Object = UnityEngine.Object;
 using PrKit.Ff6;   // SnesAi: the kit's FF6 AI interpreter
 using PrKit.Seeds;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
+using Format = Last.Interpreter.Instructions.Format;
 
 namespace WorldsCollide.PR
 {
     static partial class WcTest
     {
+        static List<(float, Func<bool>)> Plan_auction_operand() => new()
+        {
+            (0, () =>
+            {
+                var sale = WcSeeds.Active.AuctionItems.FirstOrDefault(kv => kv.Key != kv.Value &&
+                    MasterManager.Instance.GetData<Content>(kv.Value)?.TypeId is 1 or 2 or 3);
+                Check(sale.Key > 0, "auction_operand: seed supplies a remapped sale");
+                if (sale.Key <= 0) return false;
+
+                var values = new Il2CppStructArray<int>(8);
+                values[0] = sale.Key;
+                values[1] = 2;
+                var core = new MainCore
+                {
+                    currentInstruction = new Format.Mnemonic
+                    {
+                        mnemonic = "GetItem",
+                        operands = new Format.Operands { iValues = values }
+                    }
+                };
+                var udm = UserDataManager.Instance();
+                int Before(int id) => udm.SearchOwnedItem(id)?.Count ?? 0;
+                int original = Before(sale.Key), remapped = Before(sale.Value);
+                var first = Last.Interpreter.Instructions.External.Item.GetItem(core);
+                Check(values[0] == sale.Key && values[1] == 2, "auction_operand: restored the first call's operands");
+                var second = Last.Interpreter.Instructions.External.Item.GetItem(core);
+                Check(values[0] == sale.Key && values[1] == 2, "auction_operand: restored the reused operands");
+                Check(Before(sale.Value) == remapped + 4 && Before(sale.Key) == original,
+                    $"auction_operand: two grants delivered four copies of content {sale.Value}");
+                Check(first == second, $"auction_operand: repeated interpreter result {first}");
+                Check(WcTrack.QuestDone("Win An Auction"), "auction_operand: auction quest credited");
+                return false;
+            }),
+        };
+
         static List<(float, Func<bool>)> Plan_getitem(string name)
         {
                 // the game's own GetItem op in a script, as vanilla's story pick-ups give gil (the Cave to
