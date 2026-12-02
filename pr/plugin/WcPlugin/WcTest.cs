@@ -2357,10 +2357,11 @@ namespace WorldsCollide.PR
             if (name == "veldt") return Plan_veldt(name);
             if (name == "veldt_reward") return Plan_veldt_reward(name);
             if (name == "doma_play") return Plan_doma_play(name);
-if (name == "doma_start") return Plan_doma_start(name);
+            if (name == "doma_start" || name == "doma_transition") return Plan_doma_start(name);
             if (name == "vargas") return Plan_vargas(name);
             if (name == "fc_trip") return Plan_fc_trip(name);
             if (name == "encounters") return Plan_encounters(name);
+            if (name == "auction_operand") return Plan_auction_operand();
             if (name == "atb") return Plan_atb(name);
             if (name == "snes_rules") return Plan_snes_rules(name);
             if (name == "mp_numbers") return Plan_mp_numbers(name);
