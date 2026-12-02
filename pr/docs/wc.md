@@ -4,6 +4,11 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
 
 ## Live progress (newest first)
 
+- 2026-12-02: **0.6.30: shared FF6 hooks.** Worlds Collide uses the shared kit for
+  enemy spell scaling, battle lifecycle, roster readiness, accessory rules, encounter
+  and map redirects, and auction item grants. Enemy scaling keeps the script's targeting
+  order, including when a replacement spell changes how a counter chooses its target.
+
 - 2026-12-01: **0.6.29: equipment percentage HP/MP bonuses.** The shared FF6 kit restores the
   strongest equipped wear-function bonus when the PR's passive scan misses it. WC reuses vanilla's
   HP/MP bonus function groups for six pieces of equipment. In a control run without the hook, Cyan's
