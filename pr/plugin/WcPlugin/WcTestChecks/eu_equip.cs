@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Last.Data.Master;
 using Last.Management;
+using PrKit.Ff6;
 
 namespace WorldsCollide.PR
 {
@@ -67,6 +68,15 @@ namespace WorldsCollide.PR
                 string keep = seed.Flags;
                 bool seedEu = keep.Split(' ').Contains("-eu");
                 var arRead = new Dictionary<bool, string>();
+                int policyProbe = 0;
+                bool sawNativeRestriction = false;
+                SnesEquipmentAccess.Register((id, native) =>
+                {
+                    if (policyProbe == 0 || id != Umaro) return null;
+                    sawNativeRestriction = native;
+                    return true;
+                });
+                SnesEquipmentAccess.Register((id, _) => policyProbe == 2 && id == Umaro ? false : null, priority: 1);
                 try
                 {
                     foreach (bool eu in new[] { true, false })
@@ -84,8 +94,15 @@ namespace WorldsCollide.PR
                         }
                         arRead[eu] = string.Join(" ", arFlags.Select(f => $"{f}:{(lambdas[1].Call((Last.Defaine.Master.BattleFlagType)f) ? "AR" : "-")}"));
                     }
+                    seed.Flags = seedEu ? keep : keep + " -eu";
+                    policyProbe = 1;
+                    Check(WcRecruits.MenuOnlyRelics(Umaro) == true && sawNativeRestriction,
+                          "eu_equip: equal priority keeps the restriction and policies see the native result");
+                    policyProbe = 2;
+                    Check(WcRecruits.MenuOnlyRelics(Umaro) == false,
+                          "eu_equip: a higher priority policy owns the accessory decision");
                 }
-                finally { seed.Flags = keep; }
+                finally { policyProbe = 0; seed.Flags = keep; }
                 Check(arParty > 0 && arRead[true] == arRead[false] && arRead[true].Contains($"{(int)NoAR}:AR"),
                       $"eu_equip: party {arParty}'s battle flags read the same with -eu on [{arRead[true]}] and off [{arRead[false]}]");
                 Check(WcRecruits.MenuOnlyRelics(Umaro) == !seedEu, $"eu_equip: the seed's flags back (-eu {(seedEu ? "on" : "off")})");

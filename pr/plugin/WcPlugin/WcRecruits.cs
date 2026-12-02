@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.InteropServices;
 using HarmonyLib;
 using Last.Data.Master;
 using Last.Data.User;
 using Last.Interpreter;
 using Last.Management;
+using PrKit.Ff6;
 using UnityEngine;
 
 namespace WorldsCollide.PR
@@ -24,34 +24,21 @@ namespace WorldsCollide.PR
         static float nextRepair;
         static string lastRepairState = "";
 
-        public static void Patch(Harmony h)
+        public static void Patch(Harmony _)
         {
-            try { EquipState = UnlockUmaroEquip(); }
-            catch (Exception e) { EquipState = "error: " + e.Message; WcRunner.WarnOnce("eu-equip", e); }
+            SnesEquipmentAccess.Register(AccessoryPolicy);
             Plugin.L.LogInfo($"[wc] recruits: Umaro's equip menu (-eu): {EquipState}");
         }
 
         static bool On(string flag) => Plugin.WcMode && WcSeeds.Active != null && WcSeeds.Active.Flags.Split(' ').Contains(flag);
 
         // --- -eu: Umaro's equip menu -----------------------------------------------------------------
-        // The PR keeps Umaro to relics in code: Serial.FF6.Management.CharacterInfomationData.
-        // IsChangeEquipmentOnlyAccessory(id) is "return id == 14" (tools/decomp/bnw_menus). Its menu restriction
-        // lists keep him out of Magic only (Equipment's list is the guests 15-32), so the Equip menu opens for
-        // him already, with only the relic slots changeable. That method's machine code (RVA 0x4421B0:
-        // 83 FA 0E 0F 94 C0 C3, 7 bytes) is shared (identical-code folding) with three lambdas
-        // "v == BattleFlagType.NoARBattle" (14): ArBattleTopController.<>c.<InitMonsterPartyList>b__52_3 and the
-        // two LibraryInfoController.<>c.<SetData> ones (Touch b__21_3, KeyInput b__25_3; tools/il2cpp_out/dump.cs),
-        // so a Harmony hook on it (WC up to 0.6.9) answered those for NoARBattle too. Every caller reaches it
-        // through the class's vtable (CharacterInfomationProvider.IsChangeEquipmentOnlyAccessory: mov rax,[rcx] /
-        // jmp [rax+0x1F0]; tools/ghidra/callers.py: no direct calls), so the plugin points that one vtable entry
-        // at its own function, as BNW's MenuRules does: the shared code is never touched. -eu is the seed's,
-        // read on each call (a seed switch needs nothing undone).
-        internal static string EquipState = "not applied";
-        delegate byte OnlyAccessoryFn(IntPtr self, int characterStatusId, IntPtr method);
-        static OnlyAccessoryFn own;   // the function the game calls now: kept here so the GC never frees its thunk
-        static IntPtr gameCode;       // the game's own code (the shared one), for the self-test
+        internal static string EquipState => SnesEquipmentAccess.State;
         static string euFor;
         static bool euOn;
+
+        static bool? AccessoryPolicy(int characterStatusId, bool _) =>
+            characterStatusId == Umaro && EquipableUmaro() ? false : null;
 
         // the seed has -eu (cached per flags string: the equip menu asks this often)
         internal static bool EquipableUmaro()
@@ -61,57 +48,6 @@ namespace WorldsCollide.PR
             if (flags == null) return false;
             if (!ReferenceEquals(flags, euFor)) { euOn = flags.Split(' ').Contains("-eu"); euFor = flags; }
             return euOn;
-        }
-
-        // the vtable entry the game calls: the game's own answer (id == 14) unless the seed has -eu
-        static byte OnlyAccessory(IntPtr self, int characterStatusId, IntPtr method)
-        {
-            try { return (byte)(characterStatusId == Umaro && !EquipableUmaro() ? 1 : 0); }
-            catch (Exception) { return (byte)(characterStatusId == Umaro ? 1 : 0); }
-        }
-
-        [DllImport("kernel32", CharSet = CharSet.Unicode)]
-        static extern IntPtr GetModuleHandle(string name);
-
-        // Il2CppClass then its vtable ({methodPtr, method} pairs): the entry is found by both pointers matching
-        // the method's own (its MethodInfo and code), never by a fixed offset. BNW saw it at class+0x1F0 (slot 12).
-        const int VtableFrom = 0x100, VtableTo = 0x300;
-
-        static unsafe string UnlockUmaroEquip()
-        {
-            if (own != null) return EquipState;
-            var m = AccessTools.Method(typeof(Serial.FF6.Management.CharacterInfomationData), "IsChangeEquipmentOnlyAccessory",
-                new[] { typeof(int) });
-            if (m == null) return "no CharacterInfomationData.IsChangeEquipmentOnlyAccessory: -eu is off";
-            var klass = PrKit.Hooks.ClassPtr<Serial.FF6.Management.CharacterInfomationData>();   // runs the interop type's static ctor
-            var field = Il2CppInterop.Common.Il2CppInteropUtils.GetIl2CppMethodInfoPointerFieldForGeneratedMethod(m);
-            var info = field == null ? IntPtr.Zero : (IntPtr)field.GetValue(null);
-            if (info == IntPtr.Zero || klass == IntPtr.Zero) return "no method info or class pointer: -eu is off";
-            var code = *(IntPtr*)info;   // Il2CppMethodInfo.methodPointer
-            gameCode = code;
-            var dll = GetModuleHandle("GameAssembly.dll");
-            long rva = dll == IntPtr.Zero ? -1 : (long)code - (long)dll;
-            for (int off = VtableFrom; off <= VtableTo; off += 8)
-            {
-                var entry = (IntPtr*)((byte*)klass + off);
-                if (entry[0] != code || entry[1] != info) continue;
-                own = OnlyAccessory;
-                entry[0] = Marshal.GetFunctionPointerForDelegate(own);
-                return $"vtable entry class+0x{off:X} is the plugin's (the game's code at RVA 0x{rva:X} left as it is)";
-            }
-            return $"vtable entry not found (code RVA 0x{rva:X}): -eu is off";
-        }
-
-        // a class the game hadn't set up at load (no vtable entry yet) gets more tries (from Update)
-        static void RetryUmaroEquip()
-        {
-            if (own != null || !EquipState.StartsWith("vtable entry not found")) return;
-            try
-            {
-                EquipState = UnlockUmaroEquip();
-                if (own != null) Plugin.L.LogInfo($"[wc] recruits: Umaro's equip menu (-eu), again: {EquipState}");
-            }
-            catch (Exception e) { WcRunner.WarnOnce("eu-equip", e); }
         }
 
         // for the self-test: the game's question as its menus ask it (the provider's virtual call), the shared
@@ -125,12 +61,13 @@ namespace WorldsCollide.PR
 
         internal static unsafe string SharedCodeBytes()
         {
+            var gameCode = SnesEquipmentAccess.OriginalCode;
             if (gameCode == IntPtr.Zero) return "unknown";
             var p = (byte*)gameCode;
             return string.Join(" ", Enumerable.Range(0, 7).Select(i => p[i].ToString("X2")));
         }
 
-        internal static bool EquipSwapped => own != null;
+        internal static bool EquipSwapped => SnesEquipmentAccess.Installed;
 
         // -eu: the airship unequip NPC's two services (WC:eu_unequip reserve / all, run after the
         // PR's own call; tools/wc_events.py airship_party_npc) also take Umaro's equipment, as WC's
@@ -252,7 +189,8 @@ namespace WorldsCollide.PR
         {
             if (Time.unscaledTime < nextRepair) return;
             nextRepair = Time.unscaledTime + 2f;
-            RetryUmaroEquip();
+            if (SnesEquipmentAccess.RetryWhenReady())
+                Plugin.L.LogInfo($"[wc] recruits: Umaro's equip menu (-eu): {EquipState}");
             if (PrKit.SaveRoster.Current == null) return;
             // Old Moogle Defense saves may have let vanilla's temporary-roster cleanup dismiss
             // their already-recruited Mog. The WC recruited flag survives, so restore him once the
