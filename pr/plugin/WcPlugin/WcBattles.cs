@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using HarmonyLib;
 using Last.Interpreter;
-using Last.Interpreter.Instructions;
 using Last.Management;
+using PrKit;
 
 namespace WorldsCollide.PR
 {
@@ -20,16 +20,8 @@ namespace WorldsCollide.PR
 
         public static void Patch(Harmony h)
         {
-            int n = 0;
-            foreach (var (name, count) in new[] { ("Encount", 4), ("EncountBoss", 1) })
-            {
-                var m = AccessTools.Method(typeof(global::Last.Interpreter.Instructions.External.Misc), name);
-                if (m == null) continue;
-                h.Patch(m, prefix: new HarmonyMethod(typeof(WcBattles), count == 4 ? nameof(Encount_Prefix) : nameof(Boss_Prefix)),
-                        postfix: new HarmonyMethod(typeof(WcBattles), nameof(Restore_Postfix)));
-                n++;
-            }
-            Plugin.L.LogInfo($"[wc] battles: {n} of 2 encounter commands hooked");
+            var encounters = ScriptedEncounters.Register(h, ChooseParties);
+            Plugin.L.LogInfo($"[wc] battles: {encounters.Installed} of 2 encounter commands hooked");
             // the background a battle is built on (the headless monster-box test reads it)
             var create = AccessTools.Method(typeof(global::Last.Battle.InstantiateManager), "Create");
             if (create != null) h.Patch(create, postfix: new HarmonyMethod(typeof(WcBattles), nameof(Create_Postfix)));
@@ -182,7 +174,7 @@ namespace WorldsCollide.PR
         // a battle built with background 0 (a script's Encount) takes its party's: this
         public static void BackgroundId_Postfix(int __result) => PartyBackground = __result;
 
-        static int[] Swap(MainCore mc, int count)
+        static (int[] Parties, Action Completed)? ChooseParties(bool _, IReadOnlyList<int> parties)
         {
             towerPending = false;
             if (!Active() || PrKit.Seeds.ChestBattles.Starting) return null;
@@ -190,60 +182,35 @@ namespace WorldsCollide.PR
             // the remap (by party) could only make wrong
             var script = global::Last.Interpreter.Integrator.Instance?.scriptName;
             if (script != null && WcSeeds.Active.Boxes.Contains(script)) return null;
-            var iv = mc?.op?.iValues;
-            if (iv == null) return null;
-            pending.Clear();
-            int[] saved = null;
+            var mapped = new int[parties.Count];
+            var origins = new Dictionary<int, int>();
+            bool needsTower = false;
             var log = new List<string>();
-            for (int k = 0; k < count && k < iv.Length; k++)
+            for (int k = 0; k < parties.Count; k++)
             {
-                int party = iv[k];
+                int party = parties[k];
+                mapped[k] = party;
                 if (party <= 0) continue;
                 int to = Map(party);
-                pending[to] = party;
+                mapped[k] = to;
+                origins[to] = party;
                 if (to == party) continue;
                 if (ScriptOf(party) == TowerScript && ScriptOf(to) != TowerScript)
-                {
-                    towerPending = true;
-                    towerPendingAt = UnityEngine.Time.realtimeSinceStartup;
-                }
-                if (saved == null)
-                {
-                    saved = new int[count];
-                    for (int j = 0; j < count && j < iv.Length; j++) saved[j] = iv[j];
-                }
-                iv[k] = to;
+                    needsTower = true;
                 log.Add($"{party} -> {to}");
             }
-            if (saved != null)
+            return (mapped, () =>
             {
-                LastSwap = string.Join(", ", log);
-                Plugin.L.LogInfo($"[wc] battle: party {LastSwap}");
-            }
-            return saved;
-        }
-
-        public static void Encount_Prefix(MainCore mc, out int[] __state)
-        {
-            __state = null;
-            try { __state = Swap(mc, 4); } catch (Exception e) { WcRunner.WarnOnce("battle-swap", e); }
-        }
-
-        public static void Boss_Prefix(MainCore mc, out int[] __state)
-        {
-            __state = null;
-            try { __state = Swap(mc, 1); } catch (Exception e) { WcRunner.WarnOnce("battle-swap", e); }
-        }
-
-        public static void Restore_Postfix(MainCore mc, int[] __state)
-        {
-            if (__state == null) return;
-            try
-            {
-                var iv = mc.op.iValues;
-                for (int k = 0; k < __state.Length && k < iv.Length; k++) iv[k] = __state[k];
-            }
-            catch (Exception e) { WcRunner.WarnOnce("battle-restore", e); }
+                pending.Clear();
+                foreach (var (replacement, original) in origins) pending[replacement] = original;
+                towerPending = needsTower;
+                if (needsTower) towerPendingAt = UnityEngine.Time.realtimeSinceStartup;
+                if (log.Count > 0)
+                {
+                    LastSwap = string.Join(", ", log);
+                    Plugin.L.LogInfo($"[wc] battle: party {LastSwap}");
+                }
+            });
         }
     }
 }
