@@ -4,6 +4,10 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
 
 ## Live progress (newest first)
 
+- 2026-12-02: **0.6.31: -saw on the kit's battle calculator phases.** The Atma Weapon rule
+  (-saw) is now a multiplier in the shared kit's battle calculator phases (55.4 average damage
+  without -saw, 109.8 with it). The release changes only the plugin DLL from 0.6.30.
+
 - 2026-12-02: **0.6.30: shared FF6 hooks.** Worlds Collide uses the shared kit for
   enemy spell scaling, battle lifecycle, roster readiness, accessory rules, encounter
   and map redirects, and auction item grants. Enemy scaling keeps the script's targeting
