@@ -161,73 +161,81 @@ static class Program
         Check(d.Count == 1 && d[0].Op == SnesAiOp.EntryExit && d[0].B1 == 0x0C && d[0].B2 == 0x01 && d[0].B3 == 0xFF, "Atma's death: everyone leaves (F5 0C 01 FF): " + Show(d));
     }
 
-    // BNW's engine changes to how scripts run (SnesAiRules.Bnw, c2.asm), each against vanilla's
-    static void BnwRulesTest()
+    // Exercise the interpreter's configurable behavior against the vanilla profile.
+    static void CustomRulesTest()
     {
         // a script: main section, FF, then the counter section
         SnesAiMonster M(string main, string counter, SnesAiRules rules) => SnesAiMonster.FromScript(Hex(main + "ff" + counter + "ff"), rules);
         var van = SnesAiRules.Vanilla;
-        var bnw = SnesAiRules.Bnw;
-        // FC 07 36 02: "if its MP <= 2" (vanilla), "<= 256" (BNW MPLowCounter)
-        foreach (var (rules, want) in new[] { (van, false), (bnw, true) })
+        var custom = new SnesAiRules
+        {
+            Name = "custom test",
+            MpTimes128 = true,
+            CounterRules = true,
+            VindictiveCharactersOnly = true,
+            BossDeathByScript = true,
+            AttackFirst = new[] { 0x60, 0x80 },
+            AttackCmd = new[] { 0x10, 0x20 }
+        };
+        // FC 07 36 02: "if its MP <= 2" (vanilla), "<= 256" (scaled MP)
+        foreach (var (rules, want) in new[] { (van, false), (custom, true) })
         {
             var b = new FakeBattle();
             b.Mps[4] = 200;
             var a = Attacks(SnesAi.RunMain(M("fc073602" + "01", "", rules), 4, b));
             Check(a.SequenceEqual(want ? new[] { 1 } : new int[0]), $"FC 07 with {rules.Name} rules, MP 200 vs 2: {(want ? "low" : "not low")} ({string.Join(" ", a)})");
         }
-        // FC 05 00 01: "if hit by melee" (BNW); vanilla: any hit
-        foreach (var (rules, flags, want) in new[] { (van, 0x00, true), (bnw, 0x00, false), (bnw, 0x01, true), (bnw, 0x03, true), (bnw, 0x02, false), (bnw, 0x81, false) })
+        // FC 05 00 01: "if hit by melee" (custom); vanilla: any hit
+        foreach (var (rules, flags, want) in new[] { (van, 0x00, true), (custom, 0x00, false), (custom, 0x01, true), (custom, 0x03, true), (custom, 0x02, false), (custom, 0x81, false) })
         {
             var b = new FakeBattle { Retal = 0, RetalCmdUnit = 0, RetalFlagBits = flags };
             var a = Attacks(SnesAi.RunCounter(M("", "fc050001" + "02", rules), 4, b, false));
             Check(a.Length == (want ? 1 : 0), $"FC 05 00 01 with {rules.Name} rules, hit flags {flags:x2}: {(want ? "counters" : "no counter")} ({string.Join(" ", a)})");
         }
-        // FC 05 00 02: "if its MP was hit" (BNW)
+        // FC 05 00 02: "if its MP was hit" (custom)
         foreach (var (flags, want) in new[] { (0x00, false), (0x02, true), (0x01, false), (0x82, false) })
         {
             var b = new FakeBattle { Retal = 1, RetalCmdUnit = 1, RetalFlagBits = flags };
-            var a = Attacks(SnesAi.RunCounter(M("", "fc050002" + "03", bnw), 4, b, false));
+            var a = Attacks(SnesAi.RunCounter(M("", "fc050002" + "03", custom), 4, b, false));
             Check(a.Length == (want ? 1 : 0), $"FC 05 00 02 (MP damage), hit flags {flags:x2}: {(want ? "counters" : "no counter")}");
         }
-        // FC 01 00 00 (hit by Fight): a counterattack never sets it off in BNW
-        foreach (var (rules, want) in new[] { (van, true), (bnw, false) })
+        // FC 01 00 00 (hit by Fight): a counterattack never sets it off with the custom profile
+        foreach (var (rules, want) in new[] { (van, true), (custom, false) })
         {
             var b = new FakeBattle { Retal = 0, RetalCmdUnit = 0, RetalFlagBits = 0x81 };
             var a = Attacks(SnesAi.RunCounter(M("", "fc010000" + "04", rules), 4, b, false));
             Check(a.Length == (want ? 1 : 0), $"FC 01 hit by a counterattack, {rules.Name} rules: {(want ? "counters" : "no counter")}");
         }
-        // F1 45: the last attacker, a monster (unit 5): vanilla targets it, BNW only characters
-        foreach (var (rules, want) in new[] { (van, SnesAi.MaskOf(5)), (bnw, 0) })
+        // F1 45: the last attacker, a monster (unit 5): vanilla targets it, the custom profile only targets characters
+        foreach (var (rules, want) in new[] { (van, SnesAi.MaskOf(5)), (custom, 0) })
         {
             var b = new FakeBattle { Prev = 5 };
             b.Monsters[1] = true;
             var acts = SnesAi.RunMain(M("f145" + "05", "", rules), 4, b);
             Check(acts.Count == 1 && acts[0].Targets == want, $"F1 45 at a monster, {rules.Name} rules: targets {want:x4} ({Show(acts)})");
         }
-        // GetCmdForAI: BNW's Lore from $84, $65-$7C Lore too
-        Check(SnesAi.CommandFor(0x84, van) == 0x1D && SnesAi.CommandFor(0x84, bnw) == 0x0C, "attack 84: Magitek (vanilla), Lore (BNW)");
-        Check(SnesAi.CommandFor(0x70, van) == 0x02 && SnesAi.CommandFor(0x70, bnw) == 0x0C, "attack 70: Magic (vanilla), Lore (BNW)");
-        Check(SnesAi.CommandFor(0x8B, bnw) == 0x0C && SnesAi.CommandFor(0x83, bnw) == 0x1D, "attacks 83/8B with BNW rules: Magitek / Lore");
-        // a BNW boss at 0 HP (the host holds it at 1 and reports 0): "if 06 36 00" in its counter fires; its
+        // The configured attack ranges supply the script's command.
+        Check(SnesAi.CommandFor(0x70, van) == 0x02 && SnesAi.CommandFor(0x70, custom) == 0x10, "attack 70 uses the first custom range");
+        Check(SnesAi.CommandFor(0x80, custom) == 0x20, "attack 80 uses the second custom range");
+        // a scripted boss at 0 HP (the host holds it at 1 and reports 0): "if 06 36 00" in its counter fires; its
         // first life: it restores itself and counts the life (the life counter's check reads it before the
         // change), and the failed check moves on to its next block: the usual counterattack
         {
             var b = new FakeBattle { Retal = 0, RetalCmdUnit = 0, RetalFlagBits = 0x01 };
             b.Hps[4] = 0;
-            var m = M("", "fc063600" + "f5000001" + "f82481" + "fc0d2401" + "f50c05ff" + "fe" + "fc050000" + "ef", bnw);
+            var m = M("", "fc063600" + "f5000001" + "f82481" + "fc0d2401" + "f50c05ff" + "fe" + "fc050000" + "ef", custom);
             var first = SnesAi.RunCounter(m, 4, b, false);
             b.Apply(m, first);
             Check(first.Count == 3 && first[0].Op == SnesAiOp.EntryExit && first[0].B2 == 0 && first[1].Op == SnesAiOp.ChangeVar && first[2].Attack == 0xEF,
-                  "BNW boss at 0 HP, first life: restores itself, counts the life, counters: " + Show(first));
+                  "scripted boss at 0 HP, first life: restores itself, counts the life, counters: " + Show(first));
             var second = SnesAi.RunCounter(m, 4, b, false);
             Check(second.Count == 3 && second[2].Op == SnesAiOp.EntryExit && second[2].B2 == 5 && second[2].B3 == 0xFF,
-                  "BNW boss at 0 HP again: everyone dies like a boss: " + Show(second));
+                  "scripted boss at 0 HP again: everyone dies like a boss: " + Show(second));
         }
     }
 
     // every monster of a seed (wc_ai_bytes.json: SNES id -> hex of its main + counter sections), or of a
-    // mod's data file (bnw_data.json's snes_ai, with its rules), under random battle states: no
+    // mod's data file (snes_ai, with its rules), under random battle states: no
     // exception, every turn ends, queued actions stay sane
     static void FuzzAll(string path)
     {
@@ -289,7 +297,7 @@ static class Program
     static int Main(string[] args)
     {
         AtmaTest();
-        BnwRulesTest();
+        CustomRulesTest();
         foreach (var a in args) FuzzAll(a);
         Console.WriteLine($"{checks - failures} of {checks} checks passed");
         return failures == 0 ? 0 : 1;
