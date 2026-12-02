@@ -42,9 +42,9 @@ namespace WorldsCollide.PR
             // SystemCall.Current.CursedShield, decompiled tools/decomp/wc)
             // -saw: the Atma Weapon's term divides by 32, not 64 (the PR's CalcExecuteFF6.PhysicalExecution:
             // ((T4 x T3 / 256) >> 6) + 1, decompiled tools/decomp/physical): the fight result of a
-            // hand holding it (CalcControllerProvider.GetFightStatus, a CalcResult) doubles
-            var fight = AccessTools.Method(typeof(global::Last.Systems.CalcControllerProvider), "GetFightStatus");
-            if (fight != null) h.Patch(fight, postfix: new HarmonyMethod(typeof(WcChallenges), nameof(Fight_Postfix)));
+            // hand holding it (CalcControllerProvider.GetFightStatus, a CalcResult) doubles: a multiplier in the
+            // kit's battle calc phases, so it composes with other mods' factors
+            PrKit.Ff6.BattleCalcs.RegisterMultiplier(h, "wc -saw atma", AtmaFactor);
             var shield = AccessTools.Method(typeof(global::Last.Interpreter.Instructions.SystemCall.Current), "CursedShield");
             if (shield != null) h.Patch(shield, prefix: new HarmonyMethod(typeof(WcChallenges), nameof(CursedShield_Prefix)));
         }
@@ -91,21 +91,23 @@ namespace WorldsCollide.PR
         internal static bool? SawOverride;     // tests: force -saw on / off
         internal static string LastAtma = "";
 
-        public static void Fight_Postfix(global::Last.Systems.CalcControllerProvider __instance, global::Last.Systems.ICalcResult __result)
+        // (2v - 1) / v: alone, the SNES's doubled term exactly
+        static double? AtmaFactor(PrKit.Ff6.BattleCalc calc)
         {
             try
             {
-                if (__result == null || !(SawOverride ?? Flag("-saw"))) return;
-                var info = __instance.GetCalcInfo();
-                if (info?.userWeapon == null || info.userWeapon.Id != AtmaWeapon || info.userCharaData == null) return;
-                if (__result.GetHitType() != global::Last.Systems.HitType.Hit) return;
-                int v = __result.GetValue(false);
-                if (v <= 0) return;
+                var c = calc.Provider;
+                if (c == null || calc.Site != PrKit.Ff6.CalcSite.Fight || !(SawOverride ?? Flag("-saw"))) return null;
+                var info = c.GetCalcInfo();
+                if (info?.userWeapon == null || info.userWeapon.Id != AtmaWeapon || info.userCharaData == null) return null;
+                if (calc.NativeHitType != global::Last.Systems.HitType.Hit) return null;
+                int v = calc.Value;
+                if (v <= 0) return null;
                 int doubled = Math.Min(9999, v * 2 - 1);
-                __result.SetValue(doubled);
                 LastAtma = $"Atma Weapon {v} -> {doubled}";
+                return (double)doubled / v;
             }
-            catch (Exception e) { WcRunner.WarnOnce("atma", e); }
+            catch (Exception e) { WcRunner.WarnOnce("atma", e); return null; }
         }
 
         internal const int ShieldCategory = 8, ShieldCount = 9, ShieldUncurse = 256;
