@@ -357,7 +357,7 @@ namespace WorldsCollide.PR
             }
             if (!pendingStart) return;
             if (WcEvents.StartRan) { pendingStart = false; return; }
-            if (global::PrKit.FieldMaps.Current == null || UserDataManager.Instance() == null) { startSince = -1; return; }
+            if (global::PrKit.FieldMaps.Active == null) { startSince = -1; return; }
             if (startSince < 0) startSince = UnityEngine.Time.realtimeSinceStartup;
             if (UnityEngine.Time.realtimeSinceStartup - startSince < 2f) return;
             pendingStart = false;
