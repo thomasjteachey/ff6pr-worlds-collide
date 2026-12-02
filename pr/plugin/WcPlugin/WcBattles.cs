@@ -27,8 +27,7 @@ namespace WorldsCollide.PR
             if (create != null) h.Patch(create, postfix: new HarmonyMethod(typeof(WcBattles), nameof(Create_Postfix)));
             var bgId = AccessTools.Method(typeof(global::Last.Battle.BattleEnemyInstanceData), "GetBackgroundId");
             if (bgId != null) h.Patch(bgId, postfix: new HarmonyMethod(typeof(WcBattles), nameof(BackgroundId_Postfix)));
-            var act = AccessTools.Method(typeof(Serial.FF6.Calc.FunctionProvider), "CreateActFunction");
-            if (act != null) h.Patch(act, prefix: new HarmonyMethod(typeof(WcBattles), nameof(Act_Prefix)));
+            BattleActCreation.Observe(h, ObserveAct);
         }
 
         // The Cultists' Tower's magic-only status goes with the place, as on the SNES (the tower's
@@ -70,7 +69,7 @@ namespace WorldsCollide.PR
         // Strike, ability 134) on the Phantom Train (monster 263), wherever WC put it
         const int Suplex = 134, PhantomTrain = 263;
 
-        public static void Act_Prefix(global::Last.Battle.BattleActData battleActData)
+        static void ObserveAct(global::Last.Battle.BattleActData battleActData)
         {
             try
             {
