@@ -1,5 +1,6 @@
 // A player's MC seed report (2026-12-02, Discord): the reproductions, one check each.
 //   banon_path      Narshe's snowfield before Kefka at Narshe: past Banon to the cliffs' path (Lone Wolf)
+//   lone_wolf_chase Narshe's cliffs: the Lone Wolf chase starts only with Mog recruited (WC's gate)
 //   narshe_parties  Kefka at Narshe: WC's two parties, and WC's "find another ally" with one recruit
 //   fc_kohlingen_wob / fc_kohlingen_wor   Figaro Castle on the Kohlingen side: out, then back in
 //   kt_skip_go      Kefka's Tower skip taken: from the formation to the final room
@@ -61,6 +62,37 @@ namespace WorldsCollide.PR
                                 Mathf.Abs(end.Value.y - start.Value.y) > Mathf.Abs(banon.Value.y - start.Value.y);
                     Check(Shown(Banon) == "+" && past,
                           $"banon_path: walked south from {start} to {end}, Banon at {banon} ({Shown(Banon)}): {(past ? "past him" : "blocked")}");
+                    return false;
+                }),
+            };
+        }
+
+        // The Lone Wolf chase on Narshe's cliffs (map 20): WC gates the chase itself on Mog (no Mog: no
+        // thief, ScenarioFlag1 213 stays 0); with Mog the chase starts (213 = 1)
+        static List<(float, Func<bool>)> Plan_lone_wolf_chase(string name)
+        {
+            const int Cliffs = 20, Mog = 11;
+            int F1(int i) => Fl(DataStorage.Category.kScenarioFlag1, i);
+            return new List<(float, Func<bool>)>
+            {
+                (0f, () => { Check(WcEvents.GotoMap(Cliffs, 1), "lone_wolf_chase: warp to Narshe's cliffs (map 20)"); return true; }),
+                (8f, () =>
+                {
+                    SetFl(DataStorage.Category.kScenarioFlag4, WcEvents.Recruited + Mog, 0);
+                    Plugin.L.LogInfo($"[wc test] lone_wolf_chase: SF1 212 {F1(212)} 213 {F1(213)}, Mog recruited 0, {ScriptState()}");
+                    return true;
+                }),
+                (0f, RunWith("sc_e_0436", "lone_wolf_chase (no Mog)")),
+                (6f, () =>
+                {
+                    Check(F1(213) == 0, $"lone_wolf_chase: no Mog, no chase (SF1 213 {F1(213)})");
+                    SetFl(DataStorage.Category.kScenarioFlag4, WcEvents.Recruited + Mog, 1);
+                    return true;
+                }),
+                (0f, RunWith("sc_e_0436", "lone_wolf_chase (Mog)")),
+                (10f, () =>
+                {
+                    Check(F1(213) == 1, $"lone_wolf_chase: with Mog the chase starts (SF1 213 {F1(213)}), {ScriptState()}");
                     return false;
                 }),
             };

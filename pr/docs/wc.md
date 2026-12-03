@@ -4,6 +4,13 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
 
 ## Live progress (newest first)
 
+- 2026-12-03: **0.6.33: the Lone Wolf chase waits for Mog.** WC gates the chase itself
+  (lone_wolf.py chase_mod, CD/3D4: ReturnIfAny Mog not recruited); the port gated only the end
+  (sc_e_0438), so without Mog the thief ran and then talking at the cliff did nothing. Now
+  sc_e_0436 (the cliffs' step trigger at (32, 20)) is gated too (wc_events.lone_wolf_chase).
+  Check: build/batches/wc-report-1203.json lone_wolf_chase. Release zip = 0.6.32's + DLL +
+  the sc_e_0436 recipe entry + its line in map_20040's key list.
+
 - 2026-12-03: **0.6.32: playtest fixes + SwdTech charge.** From a Discord playtest (MC seed):
   WoR Figaro Castle left on the Kohlingen side stays enterable (sc_map_10020 keeps the castle while
   SF2 169 = 1 and hides the chocobo blockers 180/181 on the door cells); the KT skip sets the stairway's

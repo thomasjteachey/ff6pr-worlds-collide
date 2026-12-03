@@ -1567,6 +1567,20 @@ def lone_wolf():
                        blocked=[("ScenarioFlag1", 216)])
 
 
+def lone_wolf_chase():
+    """The chase's start: the step trigger at the cliffs' entrance (ev_e_0436, cell (32, 20); sc_e_0436:
+    Lone Wolf seen and running off, then ScenarioFlag1 213). WC gates the chase itself on Mog
+    (lone_wolf.py chase_mod, CD/3D4: ReturnIfAny Mog not recruited): no Mog, no thief. Gated only at
+    sc_e_0438, the chase played and then talking at the cliff did nothing (a player's MC seed,
+    2026-12-02: "wasted a lot of time figuring out how to trigger it")."""
+    sc = S.load("sc_e_0436")
+    ms = sc["Mnemonics"]
+    assert ms[1]["mnemonic"] == "Call" and ms[4]["mnemonic"] == "SetFlag" \
+        and ms[4]["operands"]["iValues"][0] == 213, "Lone Wolf chase changed"
+    gate_at(sc, 1, "lone_wolf")
+    return sc
+
+
 def lone_wolf_hairpin():
     """The Lone Wolf's loot (sc_e_0439): the seed's second reward instead of the Gold Hairpin."""
     sc = S.load("sc_e_0439")
@@ -4981,7 +4995,7 @@ SCRIPTS = [opening, blackjack_helm, falcon_helm, blackjack_party_npc, falcon_par
            esper_mountain_start, esper_mountain, figaro_castle_wor_start, figaro_castle_wor,
            collapsing_house_map, collapsing_house, narshe_wor, magitek_ifrit_shiva,
            doma_wor, doma_wor_throne, mobliz_wor_start, mobliz_wor, mobliz_fenrir, doom_gaze_start, doom_gaze,
-           magitek_tubes, magitek_escape, lone_wolf, lone_wolf_hairpin, lone_wolf_cave, daryl_tomb_entrance, daryl_tomb, baren_falls_jump, baren_falls, south_figaro,
+           magitek_tubes, magitek_escape, lone_wolf_chase, lone_wolf, lone_wolf_hairpin, lone_wolf_cave, daryl_tomb_entrance, daryl_tomb, baren_falls_jump, baren_falls, south_figaro,
            figaro_castle_wob, mt_kolts_start, mt_kolts_map, mt_kolts, magitek_024_start, magitek_024, doma_stooges, doma_stooges_lines, veldt, veldt_world, veldt_battle, ultima_intros, nelapa_battle, wrexsoul_battle, ultros_battles, boss_battle_events,
            fanatics_tower, fanatics_tower_dragon, magimaster, dragons, auction_golem, auction_zona_seeker, kefka_tower_atma, final_kefka,
            fc_airship_trip, fc_arrive, fc_airship_return, fc_beast, fc_statues, fc_escape, veldt_cave_start, veldt_cave_shadow,
@@ -5144,6 +5158,7 @@ def build(out_root):
 
     # WC's ghost merchant in the Phantom Forest (phantom_forest_map places its layer)
     written += [r for r in ghost_shop_files(out_root) if r not in written]
+    S.require_continuations(out_root, S.field_scripts(out_root, written))
     return written
 
 
