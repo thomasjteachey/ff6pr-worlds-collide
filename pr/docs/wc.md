@@ -4,6 +4,12 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
 
 ## Live progress (newest first)
 
+- 2026-12-03: **0.6.34: Phantom Forest merchant and Burning House parity.** Newly generated seeds place
+  the Phantom Train merchant in the room and at the spot selected by SNES Worlds Collide. An existing
+  seed without those coordinates keeps its previous placement. Pay for a night at Thamasa's inn to
+  start Burning House while the check is open. After the reward, the party wakes at the inn in its
+  current world. Later stays return to ordinary inn service.
+
 - 2026-12-03: **0.6.33: the Lone Wolf chase waits for Mog.** WC gates the chase itself
   (lone_wolf.py chase_mod, CD/3D4: ReturnIfAny Mog not recruited); the port gated only the end
   (sc_e_0438), so without Mog the thief ran and then talking at the cliff did nothing. Now

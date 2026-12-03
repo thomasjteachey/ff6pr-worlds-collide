@@ -2709,56 +2709,53 @@ def phantom_train():
 
 # WC's ghost merchant in the Phantom Forest (event/phantom_train.py ghost_shop_forest_mod): a new
 # NPC running the train's ghost shop (CB/AD44), on GHOST_SHOP_PHANTOM_FOREST, which WC's start
-# clears and its end of the train sets. WC puts it at one of nine spots per seed (maps 0x84-0x86,
-# its own random pick, which the seed folder doesn't record); here always one of them: map 0x85
-# (13, 10) = Map_30421_2 (14, 10) (tools/snes_maps.py: +1, 0), the spring's room. It joins the
-# room's entity_default (a game file with our change: what a player's setup can make, while a
-# layer of our own would be neither a game file nor shipped, tools/wc_gamedata.py's recipe) and
-# the room's script hides it unless it's due, as vanilla's Kohlingen does its two old women
-# (sc_map_20130: a Hide on arrival).
-GHOST_SHOP_MAP = ("map_30421", "Map_30421", "Map_30421_2")
-GHOST_SHOP_SPOT = (14, 10)
-GHOST_SHOP_AREA = (12, 9, 8, 3)      # where it wanders (tiles x, y, w, h): the clearing around the spot
+# clears and its end of the train sets. The three rooms and tile offsets are from snes_pr_maps.json.
+# The baseline supplies the old spring-room spot for seeds generated before placement was recorded.
+GHOST_SHOP_ROOMS = {0x84: ("Map_30421_1", 0), 0x85: ("Map_30421_2", 1), 0x86: ("Map_30421_3", 5)}
+GHOST_SHOP_FALLBACK = ("Map_30421_2", 14, 10)
 GHOST_SHOP_ENTITY, GHOST_SHOP_AREA_ENTITY = 30, 31   # field entity ids no layer of the map uses
+GHOST_SHOP_ASSET = 139
 GHOST_SHOP_SCRIPT, GHOST_SHOP_SCRIPT_ID = "sc_e_1112", 1254   # the train's ghost shop (Map_30441_4's shopkeeper)
 GHOST_SHOP_TRAIN = "map_30441/Assets/GameAssets/Serial/Res/Map/Map_30441/Map_30441_4"
 
 
 def phantom_forest_map():
-    """The Phantom Forest's spring room (sc_map_30421_2, SNES map 0x85). WC deletes the walk to the
-    healing spring (phantom_train.py forest_spring_mod: delete_event(0x85, 3, 12)); the PR places it
-    on the first visit (ev_e_0158: sc_e_0158 walks the party to the spring, the recovery line,
-    ScenarioFlag1 106). And once the Phantom Train is done WC's ghost merchant waits in the forest.
-    In a WC game: no walk (the spring itself, sc_e_0159, as ever), and the merchant
-    (GHOST_SHOP_ENTITY, ghost_shop_files) hidden on arrival until the phantom_train check is done;
-    in any other game hidden always, the rest vanilla."""
-    sc = S.load("sc_map_30421_2")
-    ms = sc["Mnemonics"]
-    assert ms[1]["operands"]["iValues"][:3] == [106, 1, 3] and ms[2]["operands"]["sValues"][0] == "ev_e_0158" and         ms[3]["label"] and ms[4]["mnemonic"] == "Exit", "the Phantom Forest's spring room changed"
-    S.hook(sc, 1, "wc_forest", [
-        if_flag(WC_FLAGS, WC_GAME, 0, "@not_wc"),
-        if_flag(WC_FLAGS, CHECK_FLAGS["phantom_train"], 1, 3),     # the merchant there; no walk
-        S.op("Call", i=["@wc_hide_ghost"]),
-        S.op("Jump", i=[3]),                                        # no walk
-        S.label("not_wc"),
-        S.op("Call", i=["@wc_hide_ghost"]),
-        S.op("Jump", i=["@vanilla"]),
-    ] + puppets("wc_hide_ghost", (GHOST_SHOP_ENTITY,), lambda k: [S.op("Hide", kind=2)]))
-    return sc
+    """Hide the merchant until the Phantom Train check clears, and skip the WC spring scene."""
+    out = []
+    for room, _ in GHOST_SHOP_ROOMS.values():
+        name = f"sc_{room.lower()}"
+        sc = S.load(name)
+        spring = room == GHOST_SHOP_FALLBACK[0]
+        if spring:
+            ms = sc["Mnemonics"]
+            assert ms[1]["operands"]["iValues"][:3] == [106, 1, 3] and ms[2]["operands"]["sValues"][0] == "ev_e_0158" and ms[3]["label"] and ms[4]["mnemonic"] == "Exit", "the Phantom Forest's spring room changed"
+        S.hook(sc, 1, "wc_forest", [
+            if_flag(WC_FLAGS, WC_GAME, 0, "@hide_ghost"),
+            if_flag(WC_FLAGS, CHECK_FLAGS["phantom_train"], 1, "@continue"),
+            S.label("hide_ghost"),
+            S.op("SysCall", s=[f"WC:is_asset {GHOST_SHOP_ENTITY} {GHOST_SHOP_ASSET}"]),
+            if_flag(WC_FLAGS, SCRATCH, 0, "@continue"),
+            S.op("Call", i=["@wc_hide_ghost"]),
+            S.label("continue"),
+        ] + ([if_flag(WC_FLAGS, WC_GAME, 1, 3)] if spring else []) + [
+            S.op("Jump", i=["@vanilla"]),
+        ] + puppets("wc_hide_ghost", (GHOST_SHOP_ENTITY,), lambda k: [S.op("Hide", kind=2)]))
+        out.append((sc, S.path(name)))
+    return out
 
 
-def ghost_shop_rel(name):
+def ghost_shop_rel(room, name):
     """A file of the forest merchant's room, relative to a Magicite folder ("/"-separated)."""
-    group, folder, sub = GHOST_SHOP_MAP
-    return f"{group}/Assets/GameAssets/Serial/Res/Map/{folder}/{sub}/{name}"
+    return f"map_30421/Assets/GameAssets/Serial/Res/Map/Map_30421/{room}/{name}"
 
 
-def ghost_shop_files(out_root):
-    """The forest merchant's files under out_root: the room's entity_default with it (the train
-    shopkeeper's entity, asset 139, and the MoveArea it wanders, as on the train), its talk script
-    (a copy of the train's sc_e_1112, whose script id the entity keeps: a map runs only the scripts
-    its package lists) and the map group's package.json listing that. Returns their rels."""
-    group, folder, sub = GHOST_SHOP_MAP
+def ghost_shop_entity_files():
+    return [ghost_shop_rel(room, "entity_default.json") for room, _ in GHOST_SHOP_ROOMS.values()]
+
+
+def place_ghost_shop(out_root, placement):
+    """Put a copy of the train's shopkeeper and its MoveArea in the selected forest room."""
+    room, x, y = placement
     train = json.load(open(os.path.join(P.VANILLA, *GHOST_SHOP_TRAIN.split("/"), "entity_default.json"), encoding="utf-8"))
     ghost = [o for g in train["layers"] for o in g.get("objects") or []
              if any(p["name"] == "script_id" and p["value"] == GHOST_SHOP_SCRIPT_ID for p in o.get("properties", []))]
@@ -2767,7 +2764,7 @@ def ghost_shop_files(out_root):
     ghost, area = copy.deepcopy(ghost[0]), copy.deepcopy(area[0])
     gp, ap = ({p["name"]: p for p in o["properties"]} for o in (ghost, area))
     assert gp["move_type"]["value"] == 2 and gp["link_object_id"]["value"] == ap["object_id"]["value"], "the ghost's walk changed"
-    here = os.path.join(P.VANILLA, *ghost_shop_rel("").split("/"))
+    here = os.path.join(P.VANILLA, ghost_shop_rel(room, ""))
     used, ids, areas = set(), set(), set()
     for f in os.listdir(here):
         if f.endswith(".json") and (f.startswith("ev_") or f == "entity_default.json"):
@@ -2779,27 +2776,56 @@ def ghost_shop_files(out_root):
                     if props.get("object_type") == 13:
                         areas.add(props.get("object_id"))
     assert not used & {GHOST_SHOP_ENTITY, GHOST_SHOP_AREA_ENTITY} and not areas and not ids & {1000, 1001},         "the forest room's entity ids changed"
-    x, y = GHOST_SHOP_SPOT
     ghost.update(id=1000, name=f"{GHOST_SHOP_SCRIPT}: WC's ghost merchant", x=16 * x, y=16 * (y + 1))   # bottom-anchored
     gp["entity_id"]["value"] = GHOST_SHOP_ENTITY
     gp["link_object_id"]["value"] = 1
-    ax, ay, aw, ah = GHOST_SHOP_AREA
+    ax, ay, aw, ah = (12, 9, 8, 3) if placement == GHOST_SHOP_FALLBACK else (x - 1, y - 1, 3, 3)
     area.update(id=1001, x=16 * ax, y=16 * ay, width=16 * aw, height=16 * ah)                       # top-left
     ap["entity_id"]["value"] = GHOST_SHOP_AREA_ENTITY
     ap["object_id"]["value"] = 1
-    room = json.load(open(os.path.join(here, "entity_default.json"), encoding="utf-8"))
-    ground = [g for g in room["layers"] if g.get("name") == "GroundObject"]
+    rel = ghost_shop_rel(room, "entity_default.json")
+    dest = os.path.join(out_root, rel)
+    src = dest if os.path.exists(dest) else os.path.join(P.VANILLA, rel)
+    doc = S.load_path(src)
+    ground = [g for g in doc["layers"] if g.get("name") == "GroundObject"]
     assert len(ground) == 1, "the forest room's entity_default changed"
     ground[0]["objects"] += [ghost, area]
-    out = [ghost_shop_rel("entity_default.json"), ghost_shop_rel(GHOST_SHOP_SCRIPT + ".json")]
-    dest = [os.path.join(out_root, *rel.split("/")) for rel in out]
-    os.makedirs(os.path.dirname(dest[0]), exist_ok=True)
-    with open(dest[0], "w", encoding="utf-8") as f:
-        json.dump(room, f, ensure_ascii=False, separators=(",", ":"))
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    with open(dest, "w", encoding="utf-8") as f:
+        json.dump(doc, f, ensure_ascii=False, separators=(",", ":"))
+    return rel
+
+
+def ghost_shop_seed(npc_dump, out_root):
+    """Write the live seed overlays and return the captured SNES and mapped PR cells."""
     import shutil
-    shutil.copyfile(S.path(GHOST_SHOP_SCRIPT), dest[1])          # the train's, byte for byte
-    S.list_in_map(out_root, group, folder, sub, [GHOST_SHOP_SCRIPT])
-    out.append(f"{group}/Assets/GameAssets/Serial/Res/Map/{folder}/package.json")
+    (npc,) = [r for r in S.load_path(npc_dump)["added"]
+              if r["module"] == "phantom_train" and r["event_address"] == 0x1AD44]
+    room, dx = GHOST_SHOP_ROOMS[npc["map"]]
+    x, y = npc["x"] + dx, npc["y"]
+    place_ghost_shop(out_root, (room, x, y))
+    if room != GHOST_SHOP_FALLBACK[0]:
+        # An overlay of the stock spring room removes the baseline's legacy placement.
+        rel = ghost_shop_rel(GHOST_SHOP_FALLBACK[0], "entity_default.json")
+        dest = os.path.join(out_root, rel)
+        if not os.path.exists(dest):
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            shutil.copyfile(os.path.join(P.VANILLA, rel), dest)
+    return {"snes_map": npc["map"], "snes_cell": [npc["x"], npc["y"]], "pr_room": room, "pr_cell": [x, y]}
+
+
+def ghost_shop_files(out_root):
+    """Register the shared shop script in each forest room and install the baseline fallback."""
+    import shutil
+    out = [place_ghost_shop(out_root, GHOST_SHOP_FALLBACK)]
+    for room, _ in GHOST_SHOP_ROOMS.values():
+        rel = ghost_shop_rel(room, GHOST_SHOP_SCRIPT + ".json")
+        dest = os.path.join(out_root, rel)
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        shutil.copyfile(S.path(GHOST_SHOP_SCRIPT), dest)
+        S.list_in_map(out_root, "map_30421", "Map_30421", room, [GHOST_SHOP_SCRIPT])
+        out.append(rel)
+    out.append("map_30421/Assets/GameAssets/Serial/Res/Map/Map_30421/package.json")
     return out
 
 
@@ -3748,15 +3774,6 @@ def story_scenes():
     wc_jump(sc, 1, 28, "wc_no_scene")
     out.append((sc, S.path("sc_e_0283")))
 
-    # Strago's house the morning after the fire (sc_e_0539_3, map 186): WC cuts the wake-up scene;
-    # its flags (ScenarioFlag2 19: Thamasa after the fire), the recovery, the map title, the save
-    sc = S.load("sc_e_0539_3")
-    ms = sc["Mnemonics"]
-    assert ms[1]["operands"]["sValues"][0] == "ev_e_0539" and ms[6]["mnemonic"] == "FadeIn" and         ms[65]["operands"]["iValues"][0] == 19 and ms[70]["mnemonic"] == "ShowMapTitle", "Strago's house changed"
-    S.hook(sc, 1, "wc_no_scene", [if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla")] + S.copy_ops(sc, 65, 70)
-           + S.copy_ops(sc, 6, 7) + S.copy_ops(sc, 70, 73))
-    out.append((sc, S.path("sc_e_0539_3")))
-
     # Figaro Castle (sc_e_0028, map 27): until it's seen (ScenarioFlag1 16), talking to the priest
     # plays Edgar and Sabin's coin-toss flashback (sc_e_0028_1, map 28). In a WC game: her talk.
     sc = S.load("sc_e_0028")
@@ -4039,21 +4056,16 @@ def figaro_throne_map():
 
 # Leo's grave layer's man and boy (ev_e_0552_2: entities 174, 175), whom the burning house's crowd
 # (ev_e_0523: entities 151, 149, the same NPCs and scripts) duplicates while that check is open
-GRAVE_TOWNSFOLK = (174, 175)
-
-
 def thamasa_burning_map():
-    """Thamasa (sc_Map_20270): the burning house's entrance (ev_e_0523, the burning_house check)
-    while the check is open (vanilla: only during the fire, ScenarioFlag2 16 and not 17).
-    The town itself as WC's start leaves it (event/burning_house.py: DEFEATED_KEFKA_THAMASA,
+    """Thamasa skips the exterior fire scene. The town is as WC's start leaves it
+    (event/burning_house.py: DEFEATED_KEFKA_THAMASA,
     LEO_BURIED_THAMASA, FINISHED_THAMASA_KEFKA and THAMASA_CITIZENS set): Leo's grave with his
     sword and the three townsfolk (SNES map 340's (18,21), (41,24), (30,29)), which is vanilla's
     layer after his burial (ev_e_0552_2 + reo_sword, on ScenarioFlag2 26), without the path's
     blocker before it (ev_e_0552_1); and not the townsfolk vanilla places after Terra's "Father?"
     at Zozo (ev_e_0413 on ScenarioFlag1 203: its man and boy are ev_e_0552_2's). Neither flag is
     set: 203 also arms Blackjack and Narshe scenes (sc_Map_20171_2 ev_e_0414, Map_20011_11), 26 is
-    the Blackjack's breakdown among its 22 tests. While the burning house is open its crowd stands
-    in town too (ev_e_0523): the grave layer's man and boy are hidden then."""
+    the Blackjack's breakdown among its 22 tests."""
     sc = S.load("sc_Map_20270")
     ms = sc["Mnemonics"]
     assert ms[50]["operands"]["iValues"][:3] == [16, 0, 54] and ms[52]["operands"]["sValues"][0] == "ev_e_0523", "Thamasa changed"
@@ -4062,19 +4074,9 @@ def thamasa_burning_map():
     assert ms[72]["operands"]["iValues"][:3] == [26, 1, 75] and ms[73]["operands"]["sValues"][0] == "ev_e_0552_1" and \
         ms[75]["label"] and ms[76]["operands"]["sValues"][0] == "ev_e_0552_2" and \
         ms[77]["mnemonic"] == "Call" and ms[77]["operands"]["iValues"][0] == 167, "Leo's grave changed"
-    S.hook(sc, 50, "wc_fire", [
-        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
-        if_flag(WC_FLAGS, CHECK_FLAGS["burning_house"], 1, 54),
-        S.op("Jump", i=[51]),
-    ])
+    wc_jump(sc, 50, 54, "wc_no_exterior_fire")
     wc_jump(sc, 29, 37, "wc_townsfolk")          # not ev_e_0413
     wc_jump(sc, 72, 75, "wc_leo_grave")          # ev_e_0552_2, not the blocker
-    S.hook(sc, 77, "wc_grave_townsfolk", [
-        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
-        if_flag(WC_FLAGS, CHECK_FLAGS["burning_house"], 1, "@vanilla"),
-        S.op("Call", i=["@wc_hide_townsfolk"]),
-        S.op("Jump", i=["@vanilla"]),
-    ] + puppets("wc_hide_townsfolk", GRAVE_TOWNSFOLK, lambda k: [S.op("Hide", kind=2)]))
     return sc
 
 
@@ -4083,13 +4085,13 @@ def thamasa_inn():
     the SNES innkeeper (map 346, CB/D73F, the one inn of both worlds) asks 1 gil, not a stranger's
     1500; with -cg, until Strago is recruited, WC's own stranger price instead (dialog 1936:
     100000000 GP, more than anyone can hold: "You don't have enough money"), the SNES inn being
-    where WC's burning house starts (sleep, wake to the fire; here the house's door is the check).
+    where WC's burning house starts (sleep, wake to the fire at CB/DCC7).
     The PR keys its WoB innkeeper to ScenarioFlag2 15 (Strago met): before it the stranger's
     (ev_e_0413: sc_e_0429, product group 114 = 1500 gil), after the fire the town's (ev_e_0540:
     sc_sty_20271_4, group 115 = 1 gil). 15 can't be a start flag (on its way it routes the inn to
     the fire's night, ev_e_0521): in a WC game the room takes the after-fire inn. The WoR's inn
-    (sc_sty_20461_4, group 127 = 1 gil) is 1 gil already; both refuse a stranger with -cg while
-    Strago's gate is closed. Returns [(script, vanilla file)]."""
+    (sc_sty_20461_4, group 127 = 1 gil) is 1 gil already. Until the check clears, both require
+    Strago in a gated seed and start the fire after a paid stay."""
     out = []
     sc = S.load("sc_map_20271_4")
     ms = sc["Mnemonics"]
@@ -4108,6 +4110,7 @@ def thamasa_inn():
             ms[7]["mnemonic"] == "RemoveGil" and ms[7]["operands"]["iValues"][0] == group, f"{name}: the inn changed"
         S.hook(sc, 1, "wc_stranger", [
             if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+            if_flag(WC_FLAGS, CHECK_FLAGS["burning_house"], 1, "@vanilla"),
         ] + gate("burning_house", "@stranger") + [
             S.op("Jump", i=["@vanilla"]),
             S.label("stranger"),
@@ -4119,6 +4122,14 @@ def thamasa_inn():
             S.op("Msg", s=[NOT_ENOUGH_GIL]),
             S.op("Exit"),
         ])
+        assert ms[20]["mnemonic"] == "RemoveCondition" and ms[22]["mnemonic"] == "FadeIn", f"{name}: the wake-up changed"
+        S.hook(sc, 21, "wc_burning_house", [
+            if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+            if_flag(WC_FLAGS, CHECK_FLAGS["burning_house"], 1, "@vanilla"),
+            flag("ScenarioFlag2", 17),
+            S.op("ChangeMap", i=[412, 1]),  # SNES 351 (4,11), PR's corresponding front-door PointIn
+            S.op("Exit"),
+        ])
         out.append((sc, S.path(name)))
     return out
 
@@ -4126,6 +4137,49 @@ def thamasa_inn():
 # the PR's Thamasa inns: (innkeeper script, product group = the price; groups 115 and 127: 1 gil)
 THAMASA_INNS = (("sc_sty_20271_4", 115), ("sc_sty_20461_4", 127))
 THAMASA_STRANGER_CHOICES = ("E0429_00_184_c_01", "E0429_00_184_c_02")   # the stranger's (Pay.) / (Don't pay.)
+BURNING_HOUSE_WAKE_SCRIPT = "sc_wc_burning_house_wake"
+BURNING_HOUSE_WAKE_POINT = 2
+THAMASA_INN_MAPS = (184, 309)  # WoB and WoR copies of SNES map 346
+
+
+def burning_house_wake_files(out_root):
+    """The return from the fire wakes the party by the inn beds in either world."""
+    morning = S.load("sc_e_0539_3")
+    assert [op["mnemonic"] for op in morning["Mnemonics"][65:73]] == [
+        "SetFlag", "ResetFlag", "RecoveryHP", "RecoveryMP", "RemoveCondition", "ShowMapTitle", "AutoSave", "Exit",
+    ], "Thamasa's post-fire recovery changed"
+    wake = S.load("sc_map_20461_4")
+    wake.update(Name=BURNING_HOUSE_WAKE_SCRIPT, Mnemonics=[], Segments=[])
+    S.append(wake, "Main", S.copy_ops(morning, 67, 70) + [fade_in()] + S.copy_ops(morning, 70, 73))
+
+    out = []
+    for name, _ in THAMASA_INNS:
+        room_path = os.path.dirname(S.rel(name))
+        group, folder, room = room_path.split("/")[0], *room_path.split("/")[-2:]
+        rel = room_path + "/entity_default.json"
+        doc = S.load_path(os.path.join(P.VANILLA, rel))
+        objects = [o for layer in doc["layers"] for o in layer.get("objects", [])]
+        layer, point_in = next((layer, o) for layer in doc["layers"] for o in layer.get("objects", [])
+                               if o["name"] == "PointIn")
+        point_in = copy.deepcopy(point_in)
+        point_in.update(id=max(o["id"] for o in objects) + 1, x=13 * 16, y=16 * 16)
+        for prop in point_in["properties"]:
+            if prop["name"] == "object_id":
+                prop["value"] = BURNING_HOUSE_WAKE_POINT
+            elif prop["name"] == "direction":
+                prop["value"] = 3  # down, as in the SNES wake-up
+            elif prop["name"] == "entity_id":
+                prop["value"] = 0
+        layer["objects"].append(point_in)
+        wake_rel = f"{room_path}/{BURNING_HOUSE_WAKE_SCRIPT}.json"
+        for path, payload in ((rel, doc), (wake_rel, wake)):
+            dest = os.path.join(out_root, path)
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            with open(dest, "w", encoding="utf-8") as f:
+                json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
+        S.list_in_map(out_root, group, folder, room, [BURNING_HOUSE_WAKE_SCRIPT])
+        out += [rel, wake_rel, f"{room_path.rsplit('/', 1)[0]}/package.json"]
+    return out
 
 
 def esper_mountain_map():
@@ -4396,32 +4450,31 @@ def ebots_rock_evening():
     return sc
 
 
-def burning_house_start():
-    """Thamasa's burning house (WC event/burning_house.py, gate Strago): going in (sc_e_0523, map
-    180) only with the gate met."""
-    sc = S.load("sc_e_0523")
-    ms = sc["Mnemonics"]
-    assert ms[2]["mnemonic"] == "HidePlayer" and ms[116]["mnemonic"] == "FadeOut" and         ms[118]["operands"]["iValues"][0] == 17 and ms[122]["operands"]["iValues"][:2] == [412, 1], "Thamasa's fire changed"
-    gate_at(sc, 1, "burning_house")
-    # WC (burning_house.py "burning house entrance event") skips Strago's plea, the townsfolk's
-    # magic and his join: straight into the house with the fire's flag (ScenarioFlag2 17)
-    S.hook(sc, 2, "wc_no_scene", [if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla")] + S.copy_ops(sc, 116, 117)
-           + S.copy_ops(sc, 118, 119) + S.copy_ops(sc, 122, 124))
-    return sc
-
-
 def burning_house():
     """After the Flame Eater (sc_e_0539_1, map 420): the seed's reward before the scene moves on to
-    Strago's house."""
+    the Thamasa inn."""
     sc = S.load("sc_e_0539_1")
     ms = sc["Mnemonics"]
     assert ms[50]["mnemonic"] == "ChangeMap" and ms[50]["operands"]["iValues"][0] == 186, "Flame Eater changed"
     assert ms[47]["mnemonic"] == "FadeOut", "Flame Eater fade moved"
     assert ms[2]["mnemonic"] == "HidePlayer" and ms[3]["mnemonic"] == "FadeIn", "after the Flame Eater changed"
-    # WC ("flame eater defeated", "burning house wake up") cuts the rescue and the morning after:
-    # the reward on black, then Strago's house (sc_e_0539_3, trimmed too: story_scenes)
-    S.hook(sc, 2, "wc_no_scene", [if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"), S.op("Jump", i=[49])])
-    reward_at(sc, 50, "burning_house", then="keep", dark=True)
+    S.hook(sc, 2, "wc_finish", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        if_flag(WC_FLAGS, CHECK_FLAGS["burning_house"], 1, "@return"),
+        fade_in(),
+    ] + give("burning_house") + [
+        fade_out(),
+        S.label("return"),
+        S.op("StopEnvSe"),
+        flag("ScenarioFlag2", 19),
+        reset("ScenarioFlag4", 179),
+        if_flag("ScenarioFlag2", 41, 1, "@wor"),
+        S.op("ChangeMap", i=[THAMASA_INN_MAPS[0], BURNING_HOUSE_WAKE_POINT, 0, 0, 1], s=[BURNING_HOUSE_WAKE_SCRIPT]),
+        S.op("Exit"),
+        S.label("wor"),
+        S.op("ChangeMap", i=[THAMASA_INN_MAPS[1], BURNING_HOUSE_WAKE_POINT, 0, 0, 1], s=[BURNING_HOUSE_WAKE_SCRIPT]),
+        S.op("Exit"),
+    ])
     return sc
 
 
@@ -5007,7 +5060,7 @@ SCRIPTS = [opening, blackjack_helm, falcon_helm, blackjack_party_npc, falcon_par
            narshe_battle_start, narshe_battle, opera_scripts, camp_scripts, moogle_defense_ask, moogle_defense_party,
            moogle_defense, event_timers, blackjack_deck, narshe_town, figaro_castle_map, figaro_throne_map, figaro_shops, thamasa_burning_map,
            esper_mountain_map, wor_figaro_stuck_map, kt_skip, kt_demon_drop, ebots_rock_fight_a, ebots_rock_fight_b, ebots_rock_a, ebots_rock_b, ebots_rock_evening,
-           burning_house_start, burning_house, mines_1f_map, whelk_start, whelk,
+           burning_house, mines_1f_map, whelk_start, whelk,
            quest_checkpoint_start, quest_checkpoint_south, quest_checkpoint_north, quest_zozo_clock, bum_rush_last,
            opera_performance, narshe_rooms, thamasa_shops, thamasa_strago_house, south_figaro_basement,
            story_music, story_scenes, phantom_train_scenes, doma_dream, tower_scenes, wor_scenes,
@@ -5158,6 +5211,7 @@ def build(out_root):
 
     # WC's ghost merchant in the Phantom Forest (phantom_forest_map places its layer)
     written += [r for r in ghost_shop_files(out_root) if r not in written]
+    written += [r for r in burning_house_wake_files(out_root) if r not in written]
     S.require_continuations(out_root, S.field_scripts(out_root, written))
     return written
 
