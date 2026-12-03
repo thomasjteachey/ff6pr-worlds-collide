@@ -25,24 +25,28 @@ def managed_files():
 
 
 def npc_files():
-    """Map files whose check NPCs a seed re-skins as their reward (tools/wc_npcs.py)."""
+    """Map files whose NPCs a seed re-skins or relocates."""
     import wc_npcs
-    return wc_npcs.files()
+    import wc_events
+    return wc_npcs.files() + wc_events.ghost_shop_entity_files()
 
 
 def write_baseline(out):
     """The WorldsCollide Magicite folder: every file a seed may change, vanilla content, and
     WC's event changes (static scripts; the plugin does each seed's part)."""
+    maps = npc_files()
+
     def events(out, add):
         import wc_events
         for rel in wc_events.build(out):
-            add(rel)
+            if rel not in maps:
+                add(rel)
         msgs = wc_events.write_messages(out, MESSAGE_PATH.split("/", 1)[1])  # group "message", path inside it
         os.makedirs(os.path.join(out, "message", "keys"), exist_ok=True)
         with open(os.path.join(out, "message", "keys", "wc_message.json"), "w", encoding="utf-8") as f:
             json.dump({"keys": list(msgs), "values": list(msgs.values())}, f, indent=1)
 
-    seed_live.write_baseline(out, more_maps=npc_files(), extra=events, baseline_name="wc_baseline.json",
+    seed_live.write_baseline(out, more_maps=maps, extra=events, baseline_name="wc_baseline.json",
                              files=managed_files())
 
 

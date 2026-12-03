@@ -174,6 +174,7 @@ def make_recipe(gen, plugin, magicite):
     """From the build's made files and pr/vanilla: gen/gamedata_recipe.json, gen/gamedata/ (ours) and
     gen/gamedata.json (the game files setup reads). Every entry is checked by making it."""
     import prdata as P
+    from wc_events import BURNING_HOUSE_WAKE_SCRIPT
     van = P.VANILLA
     t0 = time.time()
 
@@ -201,8 +202,9 @@ def make_recipe(gen, plugin, magicite):
             with open(os.path.join(root, *rel.split("/")), "rb") as f:
                 out = f.read()
             sha = _sha1(out)
-            if target == "cache" or "/keys/" in rel or "/" not in rel:
-                entry = {"ship": 1}     # ours: key lists, wc_baseline.json, the cache
+            if (target == "cache" or "/keys/" in rel or "/" not in rel
+                    or (target == "magicite" and rel.endswith(f"/{BURNING_HOUSE_WAKE_SCRIPT}.json"))):
+                entry = {"ship": 1}     # ours: key lists, baseline metadata, cache, and inn continuation
                 dst = os.path.join(shipped, target, *rel.split("/"))
                 os.makedirs(os.path.dirname(dst), exist_ok=True)
                 with open(dst, "wb") as f:

@@ -163,8 +163,8 @@ def main():
 
         def append_npc(self, map_id, new_npc):
             npc_id = append(self, map_id, new_npc)
-            npc_added.append({"map": int(map_id), "npc": int(npc_id), "sprite": int(new_npc.sprite),
-                              "palette": int(new_npc.palette), "module": event_module()})
+            # The forest merchant's event address is assigned after append_npc.
+            npc_added.append((int(map_id), int(npc_id), event_module(), new_npc))
             return npc_id
 
         module.Maps.get_npc, module.Maps.append_npc = get_npc, append_npc
@@ -240,7 +240,10 @@ def main():
         json.dump(out, f, indent=1)
     with open(os.path.splitext(dump)[0] + "_npcs.json", "w", encoding="utf-8") as f:
         json.dump({"set": [dict(v, map=k[0], npc=k[1]) for k, v in sorted(npc_sets.items())],
-                   "added": npc_added}, f, indent=1)
+                   "added": [{"map": m, "npc": i, "module": module, "sprite": int(npc.sprite),
+                              "palette": int(npc.palette), "x": int(npc.x), "y": int(npc.y),
+                              "event_address": int(npc.event_address)}
+                             for m, i, module, npc in npc_added]}, f, indent=1)
 
     # WC's random start skills (-srr / -slr / -sdr): rage ids, lore indexes, dance indexes
     try:
