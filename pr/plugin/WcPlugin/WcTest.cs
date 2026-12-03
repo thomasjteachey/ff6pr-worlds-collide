@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using PrKit;
 using Last.Battle;
 using Last.Data.Master;
@@ -2052,7 +2053,7 @@ namespace WorldsCollide.PR
         // price (WC_THAMASA_INN, then "...You don't have enough money."), nothing paid. The WoR's (map 309) too
         static List<(float, Func<bool>)> ThamasaInnPlan()
         {
-            const int WobInn = 184, WorInn = 309, Strago = 8;
+            const int WobInn = 184, WorInn = 309, House = 412, FlameEater = 420, Fire = 35, Strago = 8;
             bool cg = WcSeeds.Active?.Flags.Split(' ').Contains("-cg") == true;
             int keep = 0, gil = 0;
             int Gil() => UserDataManager.Instance()?.OwendGil ?? -1;
@@ -2062,10 +2063,10 @@ namespace WorldsCollide.PR
                 SetFl(DataStorage.Category.kScenarioFlag4, WcEvents.Recruited + Strago, recruited ? 1 : 0);
                 return RunWith(script, "thamasa_inn", 0)();
             };
-            Func<bool> Paid(string where) => () =>
+            Func<bool> Paid(string where, int map) => () =>
             {
-                Check(gil - Gil() == 1 && Said("S9994_999_a_07") && !Said("WC_THAMASA_INN"),
-                      $"thamasa_inn ({where}): a night for 1 gil: {gil} -> {Gil()}; lines {Lines()}");
+                Check(gil - Gil() == 1 && Said("S9994_999_a_07") && UserDataManager.Instance().CurrentMapId == map,
+                      $"thamasa_inn ({where}): a night for 1 gil: {gil} -> {Gil()}; {OnMap()}, expected {map}; lines {Lines()}");
                 return true;
             };
             Func<bool> Refused(string where) => () =>
@@ -2074,29 +2075,61 @@ namespace WorldsCollide.PR
                       $"thamasa_inn ({where}, -cg, Strago not recruited): the stranger's price, refused: gil {gil} -> {Gil()}; lines {Lines()}");
                 return true;
             };
+            var story = DataStorage.Category.kScenarioFlag2;
+            var wc = DataStorage.Category.kScenarioFlag4;
+            int collapse = 0, falcon = 0;
             var steps = new List<(float, Func<bool>)>
             {
                 (0f, () =>
                 {
-                    keep = Fl(DataStorage.Category.kScenarioFlag4, WcEvents.Recruited + Strago);
+                    keep = Fl(wc, WcEvents.Recruited + Strago);
+                    collapse = Fl(story, WcEvents.CollapseFlag);
+                    falcon = Fl(story, WcEvents.FalconFlag);
                     if (Gil() < 10) UserDataManager.Instance().OwendGil = 1000;
-                    Check(WcEvents.GotoMap(WobInn, 1), "thamasa_inn: warp to Thamasa's inn (map 184)");
                     return true;
                 }),
-                (8f, () =>
-                {
-                    Check(ShownAll(5, 1, 11, 8) == "+---", $"thamasa_inn: the after-fire innkeeper (5), not the stranger's (1) or the fire's (11, 8): {ShownAll(5, 1, 11, 8)} ({OnMap()})");
-                    return true;
-                }),
-                (0f, Ask("sc_sty_20271_4", true)),
-                (12f, Paid("WoB")),
             };
-            if (cg) steps.AddRange(new List<(float, Func<bool>)> { (2f, Ask("sc_sty_20271_4", false)), (6f, Refused("WoB")) });
-            steps.Add((0f, () => { Check(WcEvents.GotoMap(WorInn, 1), "thamasa_inn: warp to the WoR's inn (map 309)"); return true; }));
-            steps.Add((8f, Ask("sc_sty_20461_4", true)));
-            steps.Add((12f, Paid("WoR")));
-            if (cg) steps.AddRange(new List<(float, Func<bool>)> { (2f, Ask("sc_sty_20461_4", false)), (6f, Refused("WoR")) });
-            steps.Add((0f, () => { SetFl(DataStorage.Category.kScenarioFlag4, WcEvents.Recruited + Strago, keep); return true; }));
+            foreach (var (inn, script, world) in new[] { (WobInn, "sc_sty_20271_4", "WoB"), (WorInn, "sc_sty_20461_4", "WoR") })
+            {
+                steps.Add((0f, () =>
+                {
+                    SetFl(wc, Fire, 0);
+                    // WorldSync treats collapse without the Falcon flag as a damaged WoB save.
+                    SetFl(story, WcEvents.CollapseFlag, inn == WorInn ? 1 : 0);
+                    SetFl(story, WcEvents.FalconFlag, inn == WorInn ? 1 : 0);
+                    Check(WcEvents.GotoMap(inn, 1), $"thamasa_inn ({world}): warp to the inn");
+                    return true;
+                }));
+                if (cg)
+                {
+                    steps.Add((8f, Ask(script, false)));
+                    steps.Add((6f, Refused(world)));
+                }
+                steps.Add((cg ? 0f : 8f, Ask(script, true)));
+                steps.Add((12f, Paid(world, House)));
+                steps.Add((0f, () =>
+                {
+                    Check(Fl(story, 17) == 1, $"thamasa_inn ({world}): the house entrance flag");
+                    Check(WcEvents.GotoMap(FlameEater, 1), $"thamasa_inn ({world}): warp to the Flame Eater's room");
+                    return true;
+                }));
+                steps.Add((8f, RunWith("sc_e_0539_1", "thamasa_inn")));
+                steps.Add((10f, () =>
+                {
+                    Check(UserDataManager.Instance().CurrentMapId == inn && Fl(wc, Fire) == 1 && Fl(story, 19) == 1 &&
+                          Fl(wc, 179) == 0 && Said("WC_REWARD"), $"thamasa_inn ({world}): reward and wake at the inn ({OnMap()})");
+                    return true;
+                }));
+                steps.Add((0f, Ask(script, false)));
+                steps.Add((12f, Paid(world, inn)));
+            }
+            steps.Add((0f, () =>
+            {
+                SetFl(wc, WcEvents.Recruited + Strago, keep);
+                SetFl(story, WcEvents.CollapseFlag, collapse);
+                SetFl(story, WcEvents.FalconFlag, falcon);
+                return true;
+            }));
             return steps;
         }
 
@@ -2169,7 +2202,17 @@ namespace WorldsCollide.PR
         // talking gives the train ghost's offer (E1049_00_360_a_01, (Shop.) / (Don't shop.))
         static List<(float, Func<bool>)> GhostShopPlan()
         {
-            const int Forest = 352, Forest1 = 351, Train = 55, Ghost = 30, ShopScript = 1254;
+            const int Train = 55, Ghost = 30, ShopScript = 1254;
+            using var seed = JsonDocument.Parse(File.ReadAllText(Path.Combine(WcSeeds.Active.Dir, "wc_seed.json")));
+            int forest = seed.RootElement.TryGetProperty("ghost_shop", out var placement)
+                ? placement.GetProperty("pr_room").GetString() switch
+                {
+                    "Map_30421_1" => 351,
+                    "Map_30421_3" => 353,
+                    _ => 352,
+                }
+                : 352;
+            int other = forest == 352 ? 351 : 352;
             int keep = 0;
             int ScriptOf(int id)
             {
@@ -2182,7 +2225,7 @@ namespace WorldsCollide.PR
                 {
                     keep = Fl(DataStorage.Category.kScenarioFlag4, Train);
                     SetFl(DataStorage.Category.kScenarioFlag4, Train, 1);
-                    Check(WcEvents.GotoMap(Forest, 1), "ghost_shop: warp to the Phantom Forest's spring room (map 352), the train done");
+                    Check(WcEvents.GotoMap(forest, 1), $"ghost_shop: warp to the seed's forest room (map {forest}), the train done");
                     return true;
                 }),
                 (8f, () =>
@@ -2196,11 +2239,16 @@ namespace WorldsCollide.PR
                 {
                     Check(Said("E1049_00_360_a_01") && WcEvents.TestSelects.Any(s => s.Contains("N000_C07_360_c_01")),
                           $"ghost_shop: the train ghost's offer: lines {Lines()}; menus [{string.Join(" ", WcEvents.TestSelects)}]");
-                    SetFl(DataStorage.Category.kScenarioFlag4, Train, 0);
-                    Check(WcEvents.GotoMap(Forest1, 1), "ghost_shop: out to the forest's first map (351)");
+                    Check(WcEvents.GotoMap(other, 1), $"ghost_shop: warp to another forest room (map {other})");
                     return true;
                 }),
-                (6f, () => { Check(WcEvents.GotoMap(Forest, 1), "ghost_shop: back to the spring room, the train not done"); return true; }),
+                (6f, () =>
+                {
+                    Check(Shown(Ghost) == "-", $"ghost_shop: no duplicate merchant in the other room ({OnMap()})");
+                    SetFl(DataStorage.Category.kScenarioFlag4, Train, 0);
+                    Check(WcEvents.GotoMap(forest, 1), "ghost_shop: back to the seed's room, the train not done");
+                    return true;
+                }),
                 (8f, () =>
                 {
                     Check(Shown(Ghost) != "+", $"ghost_shop: no merchant before the train (hidden): {Shown(Ghost)}");

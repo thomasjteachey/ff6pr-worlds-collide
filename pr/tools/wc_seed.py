@@ -429,9 +429,11 @@ def generate(a, flags, out):
     import port_ai
     snes_ai = getattr(port_ai.port, "snes_ai", None)
     # WC's check NPCs show their reward (tools/wc_npcs.py), in the port's copies of their maps
+    import wc_events
     import wc_npcs
-    wc_npcs.apply(os.path.splitext(dump)[0] + "_npcs.json", shlex.split(flags), port_dir,
-                  lambda m: log.write(m + "\n"))
+    npc_dump = os.path.splitext(dump)[0] + "_npcs.json"
+    wc_npcs.apply(npc_dump, shlex.split(flags), port_dir, lambda m: log.write(m + "\n"))
+    info["ghost_shop"] = wc_events.ghost_shop_seed(npc_dump, port_dir)
 
     say("packing the seed")
     shutil.rmtree(out, ignore_errors=True)

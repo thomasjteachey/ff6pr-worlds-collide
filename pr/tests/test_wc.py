@@ -821,8 +821,7 @@ class WcScripts(unittest.TestCase):
         # WC event/burning_house.py sets DEFEATED_KEFKA_THAMASA, LEO_BURIED_THAMASA,
         # FINISHED_THAMASA_KEFKA and THAMASA_CITIZENS: Leo's grave and sword with the three
         # townsfolk (ev_e_0552_2 + reo_sword), not the blocker before it (ev_e_0552_1), not the
-        # townsfolk after Zozo (ev_e_0413: its man and boy are ev_e_0552_2's). While the burning
-        # house is open its crowd (ev_e_0523) is there too: the grave layer's man and boy hidden
+        # townsfolk after Zozo (ev_e_0413: its man and boy are ev_e_0552_2's).
         sc = self.script("sc_map_20270")
         for done in (1, 0):
             for zozo in (0, 1):
@@ -832,23 +831,11 @@ class WcScripts(unittest.TestCase):
                 r = Run(sc, st)
                 layers = [t[3][0] for t in r.did("SetEntities")]
                 self.assertIn("ev_e_0552_2", layers, (done, zozo))
-                self.assertFalse({"ev_e_0552_1", "ev_e_0413"} & set(layers), (done, zozo, layers))
-                self.assertEqual("ev_e_0523" in layers, not done, "the burning house's door while its check is open")
+                self.assertFalse({"ev_e_0552_1", "ev_e_0413", "ev_e_0523"} & set(layers), (done, zozo, layers))
                 self.assertIn(167, [t[2][0] for t in r.did("Call")], "reo_sword: the grave and sword shown")
-                hidden = sorted(t[2][1] for t in r.did("SetPuppet") if t[2][1] in E.GRAVE_TOWNSFOLK)
-                self.assertEqual(hidden, [] if done else sorted(E.GRAVE_TOWNSFOLK), (done, zozo))
         st, _ = self.new_game()
         self.assertEqual((st.get("ScenarioFlag1", 203), st.get("ScenarioFlag2", 26)), (0, 0),
                          "neither flag is a start flag (203 arms Blackjack/Narshe scenes, 26 the Blackjack's breakdown)")
-        # the hidden ids: the grave layer's man and boy, the burning-house crowd's (the same scripts)
-        town = os.path.dirname(S.path("sc_map_20270"))
-
-        def scripts(layer, ids):
-            props = [{p["name"]: p["value"] for p in o["properties"]}
-                     for g in load(os.path.join(town, layer + ".json"))["layers"] for o in g["objects"]]
-            return sorted(p["script_id"] for p in props if p.get("entity_id") in ids)
-        self.assertEqual(scripts("ev_e_0552_2", E.GRAVE_TOWNSFOLK), [6105, 6106])
-        self.assertEqual(scripts("ev_e_0523", (149, 151)), [6105, 6106])
         vanilla = [t[3][0] for t in Run(sc, State()).did("SetEntities")]
         self.assertIn("ev_e_0552_1", vanilla, "vanilla before Leo's burial: the path blocked")
         self.assertNotIn("ev_e_0552_2", vanilla)
@@ -882,6 +869,60 @@ class WcScripts(unittest.TestCase):
             self.assertFalse(r.did("SysCall"))
         self.assertIn("100,000,000 gil", E.MESSAGES["WC_THAMASA_INN"])
 
+    def test_burning_house_starts_and_finishes_in_the_inn(self):
+        from pathlib import Path
+        import prdata as P
+
+        out = Path(self.tmp)
+        done = E.CHECK_FLAGS["burning_house"]
+        rooms = ("Map_20271_4", "Map_20461_4")
+        destinations = (184, 309)
+        for world, (inn, _), room, map_id, innkeeper_id in zip(
+                (0, 1), E.THAMASA_INNS, rooms, destinations, (4010, 4018)):
+            with self.subTest(room=room):
+                st, _ = self.new_game()
+                st.set("ScenarioFlag2", 41, world)
+                room_path = Path(S.rel(inn)).parent
+                innkeeper_layer = room_path / ("entity_default.json" if world else "ev_e_0540.json")
+                bound = [{p["name"]: p["value"] for p in o["properties"]} for layer in
+                         load(Path(P.VANILLA) / innkeeper_layer)["layers"] for o in layer.get("objects", [])]
+                self.assertIn(innkeeper_id, [o.get("script_id") for o in bound])
+                self.assertEqual(P.Table("script").rows[innkeeper_id]["script_name"], inn)
+                self.assertEqual(P.Table("map").rows[map_id]["map_name"], room)
+                sc = self.script(inn)
+                # RemoveGil writes MapLocalVariable 0 in the game.
+                calls = {"WC:gate burning_house": gate(True)}
+                declined = Run(sc, st, answers=[1], syscalls=calls)
+                self.assertFalse(declined.did("RemoveGil"))
+                self.assertEqual(declined.end, ("Exit",))
+                self.assertEqual(Run(sc, st, answers=[0], syscalls=calls).end, ("Exit",), "no gil")
+                st.set("MapLocalVariable", 0, 1)
+                entered = Run(sc, st, answers=[0], syscalls=calls)
+                self.assertEqual(entered.end, ("ChangeMap", 412, 1, ""))
+                self.assertEqual(st.get("ScenarioFlag2", 17), 1)
+                self.assertEqual(st.get(E.WC_FLAGS, done), 0)
+                st.set("ScenarioFlag4", 179, 1)
+                finish = Run(self.script("sc_e_0539_1"), st, black=True)
+                self.assertEqual(len(finish.did("SysCall", "WC:reward burning_house 0")), 1)
+                self.assertEqual(finish.black_lines, [])
+                self.assertEqual((st.get(E.WC_FLAGS, done), st.get("ScenarioFlag2", 19), st.get("ScenarioFlag4", 179)), (1, 1, 0))
+                self.assertEqual(finish.end, ("ChangeMap", map_id, 2, E.BURNING_HOUSE_WAKE_SCRIPT))
+                entry = next(m for m in load(out / room_path.parent / "package.json")["map"] if m["name"] == room)
+                continuation = next(s for s in entry["script"] if s["name"] == finish.end[3])
+                wake = Run(load(out / room_path.parent / (continuation["asset"] + ".json")), st, black=True)
+                self.assertEqual((wake.black, wake.end), (False, ("Exit",)))
+                for op in ("RecoveryHP", "RecoveryMP", "RemoveCondition", "AutoSave"):
+                    self.assertEqual(len(wake.did(op)), 1)
+                points = [o for layer in load(out / room_path / "entity_default.json")["layers"]
+                          for o in layer.get("objects", []) if o["name"] == "PointIn"]
+                point, = [o for o in points if any(p["name"] == "object_id" and p["value"] == 2 for p in o["properties"])]
+                self.assertEqual((point["x"], point["y"]), (13 * 16, 16 * 16))
+                repeat = Run(sc, st, answers=[0], syscalls={"WC:gate burning_house": gate(False)})
+                self.assertFalse(repeat.did("SysCall", "WC:gate burning_house"))
+                self.assertFalse(repeat.did("ChangeMap"))
+                self.assertEqual(len(repeat.did("RecoveryHP")), 1)
+                self.assertFalse(Run(self.script("sc_e_0539_1"), st, black=True).did("SysCall", "WC:reward burning_house 0"))
+
     def test_mt_zozo_has_no_book_of_secrets(self):
         # WC event/mt_zozo.py: BOOK_OF_SECRETS_CHEST_MT_ZOZO cleared, the chest and its key NOP'd
         st, _ = self.new_game()
@@ -909,20 +950,21 @@ class WcScripts(unittest.TestCase):
         # WC event/phantom_train.py ghost_shop_forest_mod: after the train a ghost in the forest
         # runs the train's shop (CB/AD44). Here an NPC in the spring room's entity_default (a game
         # file with our change, as a player's setup makes it), hidden on arrival unless it's due
-        def hidden(st):
-            r = Run(self.script("sc_map_30421_2"), st)
-            return sorted(t[2][1] for t in r.did("SetPuppet")), r
-        for done in (0, 1):
-            st, _ = self.new_game()
-            st.set(E.WC_FLAGS, E.CHECK_FLAGS["phantom_train"], done)
-            puppets, r = hidden(st)
-            self.assertEqual(puppets, [] if done else [E.GHOST_SHOP_ENTITY], done)
-            self.assertEqual((r.did("SetEntities"), r.end), ([], ("Exit",)), "no walk to the spring either way")
-        puppets, r = hidden(State())
-        self.assertEqual((puppets, [t[3][0] for t in r.did("SetEntities")]), ([E.GHOST_SHOP_ENTITY], ["ev_e_0158"]),
-                         "another game: never the merchant, vanilla's walk")
+        for room in ("Map_30421_1", "Map_30421_2", "Map_30421_3"):
+            for wc, done, present in ((True, 0, True), (True, 1, True), (True, 0, False), (False, 0, True)):
+                st = self.new_game()[0] if wc else State()
+                st.set(E.WC_FLAGS, E.CHECK_FLAGS["phantom_train"], done)
+                r = Run(self.script(f"sc_{room.lower()}"), st, syscalls={
+                    "WC:is_asset 30 139": lambda s: s.set(E.WC_FLAGS, E.SCRATCH, int(present)),
+                })
+                self.assertEqual([t[2][1] for t in r.did("SetPuppet")],
+                                 [E.GHOST_SHOP_ENTITY] if present and not done else [], (room, wc, done, present))
+                self.assertEqual(r.end, ("Exit",))
+                if room == "Map_30421_2":
+                    self.assertEqual([t[3][0] for t in r.did("SetEntities")], [] if wc else ["ev_e_0158"])
+        fallback, x, y = E.GHOST_SHOP_FALLBACK
         room = os.path.dirname(S.path("sc_map_30421_2"))
-        built = os.path.join(self.tmp, *E.ghost_shop_rel("entity_default.json").split("/"))
+        built = os.path.join(self.tmp, E.ghost_shop_rel(fallback, "entity_default.json"))
         doc, van = load(built), load(os.path.join(room, "entity_default.json"))
         objs = [o for g in doc["layers"] for o in g.get("objects") or []]
         old = [o for g in van["layers"] for o in g.get("objects") or []]
@@ -933,7 +975,6 @@ class WcScripts(unittest.TestCase):
         self.assertEqual(P.Table("script").rows[p["script_id"]]["script_name"], E.GHOST_SHOP_SCRIPT)
         self.assertEqual((p["object_type"], p["entity_id"], p["action_id"], p["asset_id"], p["move_type"]),
                          (6, E.GHOST_SHOP_ENTITY, 2, 139, 2))
-        x, y = E.GHOST_SHOP_SPOT
         self.assertEqual((o["x"], o["y"]), (16 * x, 16 * (y + 1)), "WC's spot (map 0x85 (13, 10)), bottom-anchored")
         self.assertEqual((ap["object_type"], p["link_object_id"]), (13, ap["object_id"]), "it wanders its MoveArea")
         self.assertTrue(ao["x"] <= 16 * x < ao["x"] + ao["width"] and ao["y"] <= 16 * y < ao["y"] + ao["height"])
@@ -943,7 +984,7 @@ class WcScripts(unittest.TestCase):
                 for g in load(f)["layers"] for ob in g.get("objects") or [] for q in ob.get("properties", []) if q["name"] == "entity_id"}
         self.assertFalse(used & {p["entity_id"], ap["entity_id"]}, "entity ids of its own")
         # its script: the train's own (byte for byte), listed in the map's package
-        built = os.path.join(self.tmp, *E.ghost_shop_rel(E.GHOST_SHOP_SCRIPT + ".json").split("/"))
+        built = os.path.join(self.tmp, E.ghost_shop_rel(fallback, E.GHOST_SHOP_SCRIPT + ".json"))
         with open(built, "rb") as a, open(S.path(E.GHOST_SHOP_SCRIPT), "rb") as b:
             self.assertEqual(a.read(), b.read())
         shop = load(built)["Mnemonics"]
@@ -1459,8 +1500,12 @@ class WcScripts(unittest.TestCase):
         r = Run(sc, st)
         self.assertEqual(r.end, ("Exit",))
         self.assertEqual(len(r.did("SetEntities", "ev_e_0250")), 1, "Banon is there")
-        hidden = [t[2][1] for t in r.did("SetPuppet")]
+        puppets = [(t[2][1], sc["Mnemonics"][t[2][2] + 1]) for t in r.did("SetPuppet")]
+        hidden = [entity for entity, action in puppets if action["mnemonic"] == "Hide"]
         self.assertEqual(sorted(hidden), sorted(E.NARSHE_LINEUP))
+        banon = [action for entity, action in puppets if entity == E.NARSHE_BANON]
+        self.assertEqual([action["mnemonic"] for action in banon], ["SetPos"])
+        self.assertEqual(banon[0]["operands"]["iValues"][:2], list(E.NARSHE_BANON_CELL))
         labels = {m["label"] for m in sc["Mnemonics"] if m["label"]}
         called = {sc["Mnemonics"][t[2][0]]["label"] for t in r.did("Call")}
         self.assertFalse({c for c in called if c.startswith("position_")}, "nobody stood in the row")
@@ -2045,15 +2090,6 @@ class WcScripts(unittest.TestCase):
         st, r = run("sc_e_0110_1", black=True)
         self.assertEqual(([t[3][0] for t in r.did("Msg")], r.end[:3]), (["WC_REWARD"], ("ChangeMap", 75, 1)), "Doma: reward, out")
         self.assertEqual(r.black_lines, [])
-        st, r = run("sc_e_0523", "burning_house")
-        self.assertEqual((story(r), r.did("SysCall", "メンバー加入：ストラゴス"), r.end),
-                         ([], [], ("ChangeMap", 412, 1, "")), "straight into the burning house")
-        self.assertEqual(st.get("ScenarioFlag2", 17), 1)
-        st, r = run("sc_e_0539_1", black=True)
-        self.assertEqual(([t[3][0] for t in r.did("Msg")], r.end), (["WC_REWARD"], ("ChangeMap", 186, 1, "sc_e_0539_3")))
-        self.assertEqual(r.black_lines, [])
-        st, r = run("sc_e_0539_3", black=True)
-        self.assertEqual((story(r), st.get("ScenarioFlag2", 19), r.black, r.end), ([], 1, False, ("Exit",)), "the morning after")
         st, r = run("sc_e_0950_1", black=True)
         self.assertEqual(([t[3][0] for t in r.did("Msg")], r.end), (["WC_REWARD"], ("ChangeMap", 310, 1, "sc_e_0950_6")),
                          "Ebot's Rock: reward, then the end of the Thamasa scenes")
