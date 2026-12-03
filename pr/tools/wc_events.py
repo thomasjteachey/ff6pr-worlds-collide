@@ -247,6 +247,12 @@ MESSAGES = {
     "WC_THAMASA_INN": "You're outsiders... It's gonna cost you 100,000,000 gil if you wanna stay here.",
     # WC event/figaro_castle_wor.py with -cg (dialog 2379)
     "WC_SIEGFRIED_WAIT": "Pretty dangerous from here on. Wait here.",
+    # WC event/narshe_battle.py (dialog 878, over the Mog tutorial) and the PR's explanation
+    # (E0256_01_999_a_03) for WC's two parties
+    "WC_NARSHE_ALLY": "Hurry! Find another ally!",
+    "WC_NARSHE_TWO": "You'll fight using two different parties. Use the L button to switch between them.<P>\\n"
+                     "Defeat Kefka before his men reach Banon, or the battle is lost!<P>\\n"
+                     "After you've made two parties on the party formation screen, select Done to start the battle.",
 }
 NOT_ENOUGH_GIL = "S9999_999_a_12"
 
@@ -2985,20 +2991,28 @@ def narshe_battle_map():
     # stands on them (57-63, by MapLocalVariable). WC has no lineup (narshe_battle.py clears
     # CHAR_LINEUP_BATTLE_NARSHE_WOB): the row blocked both ways in, from the south (23, 13) and
     # the east (24-29, 12) (the user's Deck, 2026-11-14: "all the characters are lined up and i
-    # can't actually move past them"). A WC game: Banon and the save point only. (WC also moves
-    # Banon off the way north; in the PR's plaza the way round him at (21, 7) is open.)
+    # can't actually move past them"). A WC game: Banon and the save point only.
+    # Banon (entity 23) stands at (20, 7) (SetPos cells: the object's y / 16 - 1), the one tile
+    # in front of the one-tile path north to the cliffs ((20, 1-6); (19, 6) and (21, 6) are
+    # walls), so before Kefka at Narshe nobody reached the Lone Wolf check (a player's MC seed,
+    # 2026-12-02: "you cant get by the guy for k@n to do it first"). WC moves him to x 21
+    # (narshe_battle.py banon_npc_mod: "do not block path with banon before battle"): (21, 7)
+    # here, beside the path's mouth.
     assert ms[27]["label"] and ms[28]["mnemonic"] == "Branch" and ms[235]["label"] and ms[236]["mnemonic"] == "Exit", \
         "Narshe lineup placement changed"
     S.hook(sc, 28, "wc_no_lineup", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
         S.op("Call", i=["@wc_hide_lineup"]),
         S.op("Jump", i=[235]),                                 # on at 236: done
-    ] + puppets("wc_hide_lineup", NARSHE_LINEUP, lambda k: [S.op("Hide", kind=2)]))
+    ] + puppets("wc_hide_lineup", NARSHE_LINEUP + (NARSHE_BANON,),
+                lambda k: [S.op("SetPos", i=list(NARSHE_BANON_CELL), kind=2)] if k == len(NARSHE_LINEUP)
+                else [S.op("Hide", kind=2)]))
     return sc
 
 
 # the snowfield's lineup (ev_e_0250): the swap spots, then the characters standing on them
 NARSHE_LINEUP = (50, 51, 52, 53, 54, 55, 57, 58, 59, 60, 61, 62, 63)
+NARSHE_BANON, NARSHE_BANON_CELL = 23, (21, 7)   # Banon before the battle, off the way north
 
 
 def narshe_lineup(name):
@@ -3019,6 +3033,46 @@ def narshe_lineups():
                                                      "sc_e_0254", "sc_e_0255")]
 
 
+def narshe_battle_start():
+    """Kefka at Narshe's start (WC event/narshe_battle.py start_battle_mod, characters_required 2):
+    Banon's "Are you ready?" (sc_e_0256) asks only once two characters are recruited, else WC's
+    "Hurry! Find another ally!"; the formation (sc_e_0256_1) makes TWO parties, as WC's
+    REFRESH_CHARACTERS_AND_SELECT_TWO_PARTIES does, not the PR's three (a player's MC seed,
+    2026-12-02: "k@n is THREE parties? which meant only solo characters if you only have the
+    starting 3"), and its explanation says two. Returns [(script, vanilla file)]."""
+    out = []
+    sc = S.load("sc_e_0256")
+    ms = sc["Mnemonics"]
+    assert ms[1]["operands"]["sValues"][0] == "E0256_00_019_a_01" and ms[6]["mnemonic"] == "ChangeMap", "Banon's ready changed"
+    S.hook(sc, 1, "wc_allies", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("SysCall", s=["WC:recruits 2"]),
+        if_flag(WC_FLAGS, SCRATCH, 1, "@vanilla"),
+        S.op("Msg", s=["WC_NARSHE_ALLY"]),
+        S.op("Exit"),
+    ])
+    out.append((sc, S.path("sc_e_0256")))
+    sc = S.load("sc_e_0256_1")
+    ms = sc["Mnemonics"]
+    assert ms[11]["operands"]["sValues"][0] == "E0256_01_999_a_03" and ms[22]["mnemonic"] == "SysCall" \
+        and ms[22]["operands"]["sValues"][0] == THREE_PARTIES, "Narshe battle formation changed"
+    S.hook(sc, 11, "wc_two_explained", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("Msg", s=["WC_NARSHE_TWO"]),
+        S.op("Jump", i=[11]),
+    ])
+    S.hook(sc, 22, "wc_two_parties", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("SysCall", s=[TWO_PARTIES]),
+        S.op("Jump", i=[22]),
+    ])
+    out.append((sc, S.path("sc_e_0256_1")))
+    return out
+
+
+TWO_PARTIES, THREE_PARTIES = "パーティ編成：２パーティ", "パーティ編成：３パーティ"
+
+
 def narshe_battle():
     """After Kefka at Narshe (sc_e_0259_1, map 19): the seed's reward instead of "Where's the
     esper?"; no forced Locke/Cyan/Edgar parties, no Terra leaving; then one party as the story
@@ -3033,6 +3087,7 @@ def narshe_battle():
     assert [o["mnemonic"] for o in one_party][3] == "SysCall" and one_party[-1]["mnemonic"] == "ChangeMap", "one-party block changed"
     S.hook(sc, 29, "wc_end", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("SysCall", s=["WC:one_party"]),   # parties 2-3 no longer stand on the snowfield
     ] + one_party + [S.op("Exit")])
     return sc
 
@@ -3352,6 +3407,7 @@ def moogle_defense():
         reset("ScenarioFlag3", 45),
         reset(WC_FLAGS, MOOGLE_OFFERED),
         S.op("ChangePartySlot", i=[1, 1]),
+        S.op("SysCall", s=["WC:one_party"]),   # the moogle parties no longer stand in the mines
     ] + one_party + [
         S.op("ChangeMap", i=[318, 1, 0, 0, 1]),
         S.op("Exit"),
@@ -4069,17 +4125,72 @@ def esper_mountain_map():
     return sc
 
 
+def wor_figaro_stuck_map():
+    """The WoR's world map (sc_map_10020): Figaro Castle placed even while it's stuck in the sand
+    (ScenarioFlag2 169). The castle's trip in the WoR (sc_e_0674) gets stuck once "after the
+    Falcon" (ScenarioFlag2 97) is on, which a WC game sets on every WoR visit, so every WoR trip
+    ends stuck; the castle's gate (sc_e_0674_0) still lets the party out, onto a world map
+    without the castle (the report 2026-12-02: "exiting figaro castle from the kohlingen side
+    ... couldn't go back into the castle"). Placed, its doors take the party back in, where the
+    trip asks vanilla's restart (sc_e_1067_2)."""
+    sc = S.load("sc_map_10020")
+    ms = sc["Mnemonics"]
+    assert ms[48]["operands"]["iValues"][:3] == [169, 1, 55] and ms[49]["operands"]["sValues"][0] == "ev_e_0674", \
+        "WoR world map's castle changed"
+    skip_at(sc, 48, "wc_stuck_castle")
+    # The Kohlingen side (position_figaro, ms[79]): vanilla moves the doors (154, 155) and the
+    # chocobo blockers (180, 181) onto the same two cells. Headless (wc-report-1203
+    # fc_kohlingen_wor, GateProbe): the blockers stand there as live colliders (FieldColliderEntity)
+    # and stop the party a cell short of the doors (the game's own move test calls the cells free);
+    # the WoB's Kohlingen-side gate has no collider at its doors and takes the party in. WC's
+    # placement: the castle and its doors as vanilla, the blockers hidden.
+    assert ms[54]["mnemonic"] == "Call" and ms[54]["operands"]["iValues"][0] == 79 and \
+        [ms[i]["operands"]["iValues"][:2] for i in (80, 81, 82, 83, 84)] == \
+        [[0, 156], [1, 154], [2, 155], [3, 180], [4, 181]], "WoR castle placement changed"
+    cells = [ms[i]["operands"]["iValues"][:2] for i in (88, 91, 94, 97, 100)]
+    assert cells == [[53, 58], [52, 58], [53, 58], [52, 58], [53, 58]], f"WoR castle cells changed: {cells}"
+    # the Figaro side keeps the blockers where ev_e_0674 puts them: on its doors (81/82, 85) too
+    assert ms[50]["mnemonic"] == "Call" and ms[50]["operands"]["iValues"][0] == 72, "WoR castle default changed"
+    S.hook(sc, 50, "wc_figaro_blockers", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("Call", i=["@wc_hide_blockers"]),
+        S.op("Jump", i=["@vanilla"]),
+    ] + puppets("wc_hide_blockers", (180, 181), lambda k: [S.op("Hide", kind=2)]))
+    S.hook(sc, 54, "wc_figaro_layer", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("Call", i=["@wc_position_figaro"]),
+        S.op("Jump", i=[54]),
+    ] + puppets("wc_position_figaro", (156, 154, 155, 180, 181),
+                lambda k: [S.op("SetPos", i=[53, 58, 0], s=["figaro8"], kind=2)] if k == 0
+                else [S.op("SetPos", i=cells[k] + [0], kind=2)] if k < 3
+                else [S.op("Hide", kind=2)]))
+    return sc
+
+
 def kt_skip():
     """WC's "Unlock KT Skip" objective result (event/kefka_tower.py's landing menu): after the
     three parties are picked for Kefka's Tower (sc_e_0966_3_1, before the landing), a WC game
     whose KT skip objective is complete (and whose final Kefka is open: WC:kt_skip) may go straight
-    to the final stairway (sc_e_1002, map 570; the final room works out who's there itself). Also
+    to Kefka's room (sc_e_1002_1, map 571; the final room works out who's there itself). Also
     no forced Celes lead in a WC game (she may not be recruited)."""
     sc = S.load("sc_e_0966_3_1")
     ms = sc["Mnemonics"]
     assert ms[6]["mnemonic"] == "OrganizePartySlot" and ms[7]["operands"]["sValues"][0].startswith("パーティ編成") \
         and ms[11]["operands"]["sValues"][0] == "sc_e_0966_3", "KT formation changed"
     skip_at(sc, 6)
+    # Not the stairway's scene itself (sc_e_1002): vanilla plays it with the three parties on the
+    # switches, and its puppets move those parties' leaders (entities 1-3); arriving by ChangeMap
+    # there's one party, and the scene waited on the others forever (the report 2026-12-02: "got
+    # skip in my run ... it hard locked"). Its state (ScenarioVariable, ScenarioFlag2 245), then
+    # Kefka's room as its ChangeMap makes it (map 571 point 1, sc_e_1002_1).
+    f = [f for f in S.all_paths("sc_e_1002") if "Map_30871_28" in f]
+    assert len(f) == 1, "final stairway not found"
+    stairway = S.load_path(f[0])
+    sm = stairway["Mnemonics"]
+    assert [sm[i]["mnemonic"] for i in (3, 4, 17)] == ["Calc", "SetFlag", "ChangeMap"] \
+        and sm[4]["operands"]["iValues"][0] == 245 and sm[17]["operands"]["iValues"][:2] == [571, 1] \
+        and sm[17]["operands"]["sValues"][0] == "sc_e_1002_1", "final stairway changed"
+    stairway_state = S.copy_ops(stairway, 3, 5)
     S.hook(sc, 11, "wc_kt_skip", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
         S.op("SysCall", s=["WC:kt_skip"]),
@@ -4089,7 +4200,9 @@ def kt_skip():
         S.op("Select", s=["WC_KT_YES", "WC_KT_NO"]),
         selection(1, "@climb"),
         S.op("FadeOut", i=[0, 0, 0, 255], r=[0.7]),
-        S.op("ChangeMap", i=[570, 1, 0, 0, 1], s=["sc_e_1002"]),
+    ] + stairway_state + [
+        S.op("StopBGM", i=[0]),
+        S.op("ChangeMap", i=[571, 1, 0, 0, 0], s=["sc_e_1002_1"]),
         S.op("Exit"),
         S.label("climb"),
         S.op("FadeOut", i=[0, 0, 0, 255], r=[0.7]),
@@ -4877,9 +4990,9 @@ SCRIPTS = [opening, blackjack_helm, falcon_helm, blackjack_party_npc, falcon_par
            sealed_gate_map, serpent_trench_start, serpent_trench_cave, serpent_trench_cliff, serpent_trench, nikeah_ferry,
            phantom_train_start, phantom_train, south_figaro_cave_map, south_figaro_cave_start, south_figaro_cave,
            doma_siege_start, doma_siege, phoenix_cave_entry, phoenix_cave_map, phoenix_cave, narshe_battle_map, narshe_lineups,
-           narshe_battle, opera_scripts, camp_scripts, moogle_defense_ask, moogle_defense_party,
+           narshe_battle_start, narshe_battle, opera_scripts, camp_scripts, moogle_defense_ask, moogle_defense_party,
            moogle_defense, event_timers, blackjack_deck, narshe_town, figaro_castle_map, figaro_throne_map, figaro_shops, thamasa_burning_map,
-           esper_mountain_map, kt_skip, kt_demon_drop, ebots_rock_fight_a, ebots_rock_fight_b, ebots_rock_a, ebots_rock_b, ebots_rock_evening,
+           esper_mountain_map, wor_figaro_stuck_map, kt_skip, kt_demon_drop, ebots_rock_fight_a, ebots_rock_fight_b, ebots_rock_a, ebots_rock_b, ebots_rock_evening,
            burning_house_start, burning_house, mines_1f_map, whelk_start, whelk,
            quest_checkpoint_start, quest_checkpoint_south, quest_checkpoint_north, quest_zozo_clock, bum_rush_last,
            opera_performance, narshe_rooms, thamasa_shops, thamasa_strago_house, south_figaro_basement,
