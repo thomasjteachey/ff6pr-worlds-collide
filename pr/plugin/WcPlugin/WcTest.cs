@@ -2360,9 +2360,15 @@ namespace WorldsCollide.PR
             if (name == "doma_start" || name == "doma_transition") return Plan_doma_start(name);
             if (name == "vargas") return Plan_vargas(name);
             if (name == "fc_trip") return Plan_fc_trip(name);
+            if (name == "banon_path") return Plan_banon_path(name);
+            if (name == "narshe_parties") return Plan_narshe_parties(name);
+            if (name == "fc_kohlingen_wob" || name == "fc_kohlingen_wor" || name == "fc_kohlingen_wor_parked" || name == "fc_kohlingen_wor_stuck" || name == "fc_figside_wor") return Plan_fc_kohlingen(name, name.Contains("wor"));
+            if (name == "kt_skip_go") return Plan_kt_skip_go(name);
+            if (name == "mog_gear") return Plan_mog_gear(name);
             if (name == "encounters") return Plan_encounters(name);
             if (name == "auction_operand") return Plan_auction_operand();
             if (name == "atb") return Plan_atb(name);
+            if (name == "bushido_charge") return Plan_bushido_charge(name);
             if (name == "snes_rules") return Plan_snes_rules(name);
             if (name == "mp_numbers") return Plan_mp_numbers(name);
             if (name == "equipment_max") return Plan_equipment_max(name);

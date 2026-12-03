@@ -79,6 +79,15 @@ namespace WorldsCollide.PR
             if (morph != null) h.Patch(morph, postfix: new HarmonyMethod(typeof(WcEvents), nameof(Morph_Postfix)));
             var organize = AccessTools.Method(typeof(Last.Interpreter.Instructions.SystemCall.Current), "OrganizeOneParty");
             if (organize != null) h.Patch(organize, prefix: new HarmonyMethod(typeof(WcEvents), nameof(Organize_Prefix)));
+            var secede = AccessTools.Method(typeof(Last.Interpreter.Instructions.SystemCall.Current), "SecedeCharacter",
+                                            new[] { typeof(int), typeof(bool) });
+            if (secede != null) h.Patch(secede, prefix: new HarmonyMethod(typeof(WcEvents), nameof(Secede_Prefix)));
+            else Plugin.L.LogWarning("[wc] no Current.SecedeCharacter: a leaving recruit may lose their equipment");
+            foreach (var (method, parties) in new[] { ("OrganizeTwoParty", 2), ("OrganizeThreeParty", 3) })
+            {
+                var om = AccessTools.Method(typeof(Last.Interpreter.Instructions.SystemCall.Current), method);
+                if (om != null) h.Patch(om, prefix: new HarmonyMethod(typeof(WcEvents), parties == 2 ? nameof(OrganizeTwo_Prefix) : nameof(OrganizeThree_Prefix)));
+            }
             if (!PrKit.Ff6.SnesCharacterJoin.Apply(h, Join_Postfix))
                 Plugin.L.LogWarning("[wc] no Current.JoinCharacter: recruited flags are off");
             var lotShadow = AccessTools.Method(typeof(Last.Interpreter.Instructions.SystemCall.Current), "LotSecedeShadow");
@@ -521,6 +530,107 @@ namespace WorldsCollide.PR
             return false;
         }
 
+        // A multi-party event's other parties are remembered with their map and place
+        // (SaveMapManager's OtherPartyDataList), and the field draws them there whenever that map
+        // loads. Vanilla clears them in the scenes after Kefka at Narshe and the moogle defense;
+        // WC cuts those scenes and goes straight to the one-party picker, so parties 2 and 3 kept
+        // standing on the snowfield / in the mines, solid, for the rest of the game (a player's MC
+        // seed, 2026-12-02: "characters not in the party kept showing up on screen ... blocking
+        // progress"). WC:one_party, before the picker, forgets them (WC: DELETE_CHARACTERS_NOT_IN_ANY_PARTY).
+        internal static string LastOtherParties = "";   // tests
+        internal static void ClearOtherParties()
+        {
+            try
+            {
+                var smm = Last.Map.SaveMapManager.Instance;
+                if (smm == null) { Plugin.L.LogWarning("[wc] one party: no SaveMapManager"); return; }
+                var list = smm.SaveData?.OtherPartyDataList;
+                int n = list?.Length ?? 0;
+                LastOtherParties = n == 0 ? "none" : string.Join(" ", list.Where(p => p != null).Select(p => $"corps {p.playableCharacterCorpsId} on map {p.MapId}"));
+                smm.RemoveOtherPartyDataAll();
+                Plugin.L.LogInfo($"[wc] one party: other parties forgotten ({LastOtherParties})");
+            }
+            catch (Exception e) { WcRunner.WarnOnce("one-party", e); }
+        }
+
+        // Saves made before WC:one_party still carry those parties: on the way into the snowfield
+        // (19) or the moogle defense's mines (317, 318, 322) once that map's check is done (WC's
+        // Narshe Battle, ScenarioFlag4 59; Moogle Defense, 62: the battle itself goes in before
+        // its own flags are set), with neither Narshe defense on (ScenarioFlag3 41/45) and every
+        // remembered party on those maps, forget them too. (The save's list has a slot per party,
+        // null when unused.)
+        static readonly HashSet<int> StrayPartyMaps = new HashSet<int> { 19, 317, 318, 322 };
+        const int NarsheBattleCheck = 59, MoogleDefenseCheck = 62;   // wc_events CHECK_FLAGS
+        internal static void ForgetStrayParties(int toMap)
+        {
+            try
+            {
+                if (!StrayPartyMaps.Contains(toMap) || !WcGame()) return;
+                if (Flag(DataStorage.Category.kScenarioFlag4, toMap == 19 ? NarsheBattleCheck : MoogleDefenseCheck) != 1) return;
+                if (Flag(DataStorage.Category.kScenarioFlag3, 41) == 1 || Flag(DataStorage.Category.kScenarioFlag3, 45) == 1) return;
+                var list = Last.Map.SaveMapManager.Instance?.SaveData?.OtherPartyDataList;
+                if (list == null || !list.Any(p => p != null)) return;
+                if (list.Any(p => p != null && !StrayPartyMaps.Contains(p.MapId))) return;   // a multi-party event elsewhere
+                Plugin.L.LogInfo($"[wc] old save: parties left on the Narshe maps (into map {toMap})");
+                ClearOtherParties();
+            }
+            catch (Exception e) { WcRunner.WarnOnce("stray-parties", e); }
+        }
+
+        // A vanilla leave (SecedeCharacter(status, isRemoveEquippedItem)) with true takes the leaver's
+        // equipped items out of the inventory with them: right for a guest, but in a WC game the
+        // story's leaves also hit characters the player recruited. The moogles' leave after the
+        // defense (sc_e_0018_2 ms[13], メンバー離脱：モーグリたち) includes Mog, so a recruited
+        // Mog lost what he wore (a player's MC seed, 2026-12-02: "had an illumina (lightbringer)
+        // just dissapear out of my inventory when it was equipped on mog"). A recruited character
+        // (1-14) keeps their equipment.
+        internal static int SecedesKept;   // tests
+        public static void Secede_Prefix(int __0, ref bool __1)
+        {
+            try
+            {
+                if (!__1 || __0 < 1 || __0 > 14 || !WcGame() || !IsRecruited(__0)) return;
+                __1 = false;
+                SecedesKept++;
+                Plugin.L.LogInfo($"[wc] character {__0} leaves: a recruit, keeps their equipment");
+            }
+            catch (Exception e) { WcRunner.WarnOnce("secede", e); }
+        }
+
+        // the 2- and 3-party formation screens (Kefka at Narshe, Kefka's Tower): a headless test
+        // can't work them either, so a test run stands in: the active party's members dealt
+        // round-robin into parties 1..n (each party gets one when there are enough)
+        internal static int PartiesOrganized;   // tests: how many parties the last formation asked for
+        public static bool OrganizeTwo_Prefix(ref int __result) => OrganizeParties(2, ref __result);
+        public static bool OrganizeThree_Prefix(ref int __result) => OrganizeParties(3, ref __result);
+
+        static bool OrganizeParties(int n, ref int __result)
+        {
+            PartiesOrganized = n;
+            Plugin.L.LogInfo($"[wc] party formation: {n} parties");
+            if (!WcTestState.Running) return true;
+            try
+            {
+                // the screen's result: each party a corps slot (UserDataManager.corpsSlots, which the
+                // game reads for the parties, e.g. Kefka's room: GetLeaderResidentEntityId), party 1 active
+                var list = UserDataManager.Instance()?.corpsList;
+                var members = new List<int>();
+                for (int i = 0; list != null && i < list.Count; i++)
+                    if (list[i] != null && list[i].CharacterId > 0 && (int)list[i].Id >= 1) members.Add(list[i].CharacterId);
+                var corps = CorpsClient.Instance();
+                var parties = Enumerable.Range(0, n).Select(p => members.Where((_, i) => i % n == p).ToList()).ToList();
+                for (int p = 0; p < n; p++)
+                    for (int i = 0; i < 4; i++)
+                        corps.SetSlot((UserDataManager.CorpsSlot)p, i, i < parties[p].Count ? parties[p][i] : 0);
+                corps.SwitchSlot(UserDataManager.CorpsSlot.Slot1);
+                Plugin.L.LogInfo($"[wc test] {n}-party formation stood in for: " +
+                                 string.Join(" | ", parties.Select(p => string.Join(" ", p.Select(StatusOf)))));
+            }
+            catch (Exception e) { Plugin.L.LogWarning($"[wc test] {n}-party stand-in: {e.Message}"); }
+            __result = 0;
+            return false;
+        }
+
         // after the party pick (a character reward): the field's party figure redrawn for the
         // party's new leader where it stands (the PR's own party points reload the map instead)
         static void PartyRefresh()
@@ -568,6 +678,7 @@ namespace WorldsCollide.PR
                 case "moogle_party": SetMoogleDefenseParty(); return;
                 case "moogle_party_end": NoteMoogleDefenseEndParty(); return;
                 case "moogle_party_restore": EndMoogleDefense(); return;
+                case "one_party": ClearOtherParties(); return;
                 case "item": ChestItem(int.Parse(args[1]), args.Length > 2 ? int.Parse(args[2]) : 1); return;
                 case "reward": Reward(args[1], args.Length > 2 ? int.Parse(args[2]) : 0, mc); return;
                 case "gate": Gate(args[1]); return;
@@ -599,6 +710,16 @@ namespace WorldsCollide.PR
                         return;
                     }
                 case "is_asset": SetWcFlag(Scratch, IsAsset(int.Parse(args[1]), int.Parse(args[2])) ? 1 : 0); return;
+                // WC:recruits <n>: Scratch = 1 when at least n characters are recruited (WC's
+                // characters_required, e.g. Kefka at Narshe's two parties)
+                case "recruits":
+                    {
+                        int n = 0;
+                        for (int id = 1; id <= 14; id++) if (IsRecruited(id)) n++;
+                        SetWcFlag(Scratch, n >= int.Parse(args[1]) ? 1 : 0);
+                        Plugin.L.LogInfo($"[wc] recruits: {n} (need {args[1]})");
+                        return;
+                    }
                 case "announce": Announce(args[1], int.Parse(args[2]), args[3]); return;
                 case "lone_wolf_taunt": LoneWolfTaunt(args[1]); return;
                 case "hasflag": SetWcFlag(Scratch, WcSeeds.Active?.Flags.Split(' ').Contains(args[1]) == true ? 1 : 0); return;
@@ -918,7 +1039,8 @@ namespace WorldsCollide.PR
         static void FinalKefka()
         {
             var objs = WcSeeds.Active?.Objectives.Where(o => o.ResultName == "Unlock Final Kefka").ToList();
-            bool open = objs == null || objs.Count == 0 || objs.Any(o => o.Conditions.Count(c => WcTrack.Met(c) != false) >= o.Required);
+            bool open = objs == null || objs.Count == 0 || objs.Any(o => o.Conditions.Count(c => WcTrack.Met(c) != false) >= o.Required)
+                        || WcTestState.Running && TestKtSkip;
             SetWcFlag(Scratch, open ? 1 : 0);
             if (!open)
                 SetText("WC_REWARD", $"<CT>A force pushes you back...\n<CT>Objective {objs[0].Letter} ({objs[0].Result}) isn't complete yet.");
@@ -927,6 +1049,8 @@ namespace WorldsCollide.PR
 
         // WC's "Unlock KT Skip": ScenarioFlag4 131 = 1 when such an objective is complete and the final
         // Kefka is open too (else the party would wait at the top with no way on)
+        internal static bool TestKtSkip;
+
         static void KtSkip()
         {
             var s = WcSeeds.Active;
@@ -938,6 +1062,7 @@ namespace WorldsCollide.PR
                 FinalKefka();   // sets the scratch flag: 1 = open
                 skip = Flag(DataStorage.Category.kScenarioFlag4, Scratch) == 1;
             }
+            if (WcTestState.Running && TestKtSkip) skip = true;   // tests: offered whatever the objectives
             SetWcFlag(Scratch, skip ? 1 : 0);
             Plugin.L.LogInfo($"[wc] KT skip: {(skip ? "offered" : "not offered")}");
         }

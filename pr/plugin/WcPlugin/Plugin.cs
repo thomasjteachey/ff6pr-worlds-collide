@@ -18,7 +18,7 @@ namespace WorldsCollide.PR
     public class Plugin : BasePlugin
     {
         public const string Guid = "ff6mod.worldscollide";
-        public const string Version = "0.6.31";
+        public const string Version = "0.6.32";
         internal static ManualLogSource L;
         internal static string Folder;
         internal static bool WcMode;
@@ -129,7 +129,7 @@ namespace WorldsCollide.PR
                 ("recruits", WcRecruits.Patch), ("rages", WcRages.Patch), ("items", WcItems.Patch), ("challenges", WcChallenges.Patch),
                 ("achievements", WcAchievements.Patch), ("magitek", WcMagitek.Patch), ("veldt", WcVeldt.Patch),
                 ("autobattle", SnesAutobattle.Patch), ("ability scaling", WcAbilityScaling.Patch), ("atb", SnesAtb.Patch), ("status ticks", SnesStatusTicks.Patch), ("encounters", WcEncounters.Patch), ("entrances", WcEntrances.Patch), ("enemy ai", WcEnemyAi.Patch),
-                ("snes rules", WcSnesRules.Patch), ("join levels", WcJoinLevels.Patch),
+                ("snes rules", WcSnesRules.Patch), ("join levels", WcJoinLevels.Patch), ("swdtech", WcSwdTech.Patch),
             })
                 Defer(name, () => patch(harmony), $"{name} hooks failed, those options are off");
             // WcTest is intentionally not touched in a normal launch: its large IL2CPP type

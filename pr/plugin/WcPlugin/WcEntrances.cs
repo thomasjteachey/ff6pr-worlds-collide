@@ -41,6 +41,7 @@ namespace WorldsCollide.PR
             int from, LoadData incoming, bool skipFade, bool skipBgm)
         {
             if (!Plugin.WcMode || WcSeeds.Active == null) return null;
+            WcEvents.ForgetStrayParties(incoming.MapId);
             if (from == BarenRiverside && incoming.MapId == WcEvents.WobMap && incoming.Point == BarenExit &&
                 Flag(DataStorage.Category.kScenarioFlag4, 0) == 1 && Flag(DataStorage.Category.kScenarioFlag4, BarenCheck) == 1)
             {

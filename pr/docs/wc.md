@@ -4,6 +4,17 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
 
 ## Live progress (newest first)
 
+- 2026-12-03: **0.6.32: playtest fixes + SwdTech charge.** From a Discord playtest (MC seed):
+  WoR Figaro Castle left on the Kohlingen side stays enterable (sc_map_10020 keeps the castle while
+  SF2 169 = 1 and hides the chocobo blockers 180/181 on the door cells); the KT skip sets the stairway's
+  story state and goes straight to Kefka's room (the stairway waited for three leaders); Kefka at
+  Narshe uses two parties like SNES WC (+ explanation); remembered parties from the Narshe battle /
+  Moogle defense are forgotten afterwards (WcEvents.ForgetStrayParties); Banon moved off the Lone Wolf
+  path; Mog keeps his gear after the Moogle defense (Illumina). WcSwdTech: Bushido's charge = SNES
+  WC's gauge (-fst every frame, else every 4) + the SNES wait; 1.21-4.92 s vs SNES 1.20-4.91 s.
+  Checks: build/batches/wc-report-1203.json, wc-bushido-charge.json. The release zip = 0.6.31's +
+  the new DLL + 9 recipe entries (the WC event scripts and story messages).
+
 - 2026-12-02: **0.6.31: -saw on the kit's battle calculator phases.** The Atma Weapon rule
   (-saw) is now a multiplier in the shared kit's battle calculator phases (55.4 average damage
   without -saw, 109.8 with it). The release changes only the plugin DLL from 0.6.30.
