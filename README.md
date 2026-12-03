@@ -50,7 +50,7 @@ Track > Checks shows the connection. No ROM or emulator is needed.
 - `pr/tools`: the generator, run in the game with a bundled Python: WC's own code (the
   `mods/worlds-collide` submodule, untouched) on the ROM's data tables, then the kit's porter
   that turns its output into Pixel Remaster data.
-- `kit/`: the [modding kit](https://github.com/thomasjteachey/ff6pr-kit) this mod builds on (a
+- `kit/`: the [modding kit](https://github.com/thomasjteachey/ffpr-kit) this mod builds on (a
   submodule): the porter, the build/package/deploy tools, the harnesses. `kit/pr/PORTING.md`
   is the project's status and index, `kit/pr/MODDING.md` the tooling guide.
 - `pr/docs/wc.md`: this port's development log (what was built, tested and decided, by date).
