@@ -68,15 +68,17 @@ and of the week on the Seed page (`daily-YYYY-MM-DD` / `weekly-YYYY-Www` with a 
 so anyone can race them and compare the hash); and a practice mode (Track > Practice: warps,
 World of Ruin, checks done / not done, boss refights; it marks the run as practice).
 
-Archipelago (multiworld): the FF6 Worlds Collide apworld works as it is. Make your player YAML
-for "Final Fantasy 6 Worlds Collide" as for the SNES (Treasuresanity off: chests as locations
-aren't ported yet); after the host generates, download your `.apff6wc` patch from the room page
-into `BepInEx/WorldsCollide/archipelago` (Downloads and Desktop are looked in too). On the Seed
-page: **Generate from the patch**, then the server, port, slot name (the patch's by default) and
-password, New Game, and **Connect** (it reconnects by itself and connects at load next time).
-Your checks go out as you make them (offline ones wait), other players' items arrive on the
-field (characters join, espers and items are added), and final Kefka's defeat is your goal.
-Track > Checks shows the connection. No ROM or emulator is needed.
+Archipelago (multiworld): create your YAML for **Final Fantasy 6 Worlds Collide** with
+Treasuresanity off. For an archipelago.gg room, open **Worlds Collide → Seed → Archipelago
+(multiworld) → Join from room link** at the title screen. Enter the room URL and select your slot
+if the room has several WC players. WC downloads the patch, applies the seed and connects.
+The last URL is prefilled after restarting. On Steam Deck, **Steam + X** opens the keyboard.
+For password-protected rooms, fill in **Password** first.
+
+You can also put a host-provided .apff6wc patch in the Archipelago folder at
+BepInEx/WorldsCollide/archipelago, Downloads or Desktop. Select **Generate from the patch**
+and enter the connection details, then select **Connect**. Track > Checks shows the
+connection. Choose **New Game** for a fresh run, or load a save for the same seed.
 
 ## How it works
 

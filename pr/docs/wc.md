@@ -4,6 +4,10 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
 
 ## Live progress (newest first)
 
+- 2026-12-04: **0.6.35: Join from room link for Archipelago.** The title-screen Seed page downloads
+  the chosen WC slot’s patch from archipelago.gg, applies it and connects. The room link is
+  remembered across game restarts. Joining the same room and slot reuses an imported seed.
+
 - 2026-12-03: **0.6.34: Phantom Forest merchant and Burning House parity.** Newly generated seeds place
   the Phantom Train merchant in the room and at the spot selected by SNES Worlds Collide. An existing
   seed without those coordinates keeps its previous placement. Pay for a night at Thamasa's inn to

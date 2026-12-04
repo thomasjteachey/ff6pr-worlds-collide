@@ -26,11 +26,11 @@ namespace WorldsCollide.PR
     // and go out on connecting. Test runs never write the player's settings ([Archipelago] in the config).
     static class WcArchipelago
     {
-        internal const string Game = "Final Fantasy 6 Worlds Collide";
+        internal const string Game = ApWebRoom.Game;
         internal const int CountFlag = 115, CountBits = 12;    // ScenarioFlag4 115..126 (free in WC's 0-131)
         const int MoogleOffered = 130;                          // ScenarioFlag4 (tools/wc_events.py MOOGLE_OFFERED)
 
-        static ConfigEntry<string> hostCfg, slotCfg;
+        static ConfigEntry<string> hostCfg, slotCfg, lastRoomLinkCfg;
         static ConfigEntry<int> portCfg;
         static ConfigEntry<bool> autoCfg;
         internal static string Host = "localhost", Slot = "", Password = "";
@@ -40,6 +40,7 @@ namespace WorldsCollide.PR
         internal static ApClient Client;
         static string clientSeed;               // the seed the client is for
         static int seenGeneration;
+        static bool reconcileChecks;
         static readonly HashSet<string> pendingNames = new HashSet<string>();   // AP location names checked here
         static float freeSince = -1, nextTry;
         internal static string LastReceived = "", LastSent = "";
@@ -52,6 +53,7 @@ namespace WorldsCollide.PR
             hostCfg = cfg.Bind("Archipelago", "Host", "localhost", "The Archipelago server (archipelago.gg, localhost, an address; host:port works too).");
             portCfg = cfg.Bind("Archipelago", "Port", 38281, "The server's port (the room page shows it).");
             slotCfg = cfg.Bind("Archipelago", "Slot", "", "Your slot name (empty: the patch's).");
+            lastRoomLinkCfg = cfg.Bind("Archipelago", "LastRoomLink", "", "The last room URL entered in Join from room link.");
             autoCfg = cfg.Bind("Archipelago", "AutoConnect", true, "Connect by itself when a game of an Archipelago seed is loaded.");
             Host = hostCfg.Value; Port = portCfg.Value; Slot = slotCfg.Value; AutoConnect = autoCfg.Value;
         }
@@ -60,6 +62,13 @@ namespace WorldsCollide.PR
         {
             if (WcTestState.Running || hostCfg == null) return;   // test runs never write the player's files
             hostCfg.Value = Host; portCfg.Value = Port; slotCfg.Value = Slot; autoCfg.Value = AutoConnect;
+        }
+
+        internal static string LastRoomLink => lastRoomLinkCfg?.Value ?? "";
+
+        internal static void RememberRoomLink(Uri room)
+        {
+            if (!WcTestState.Running && lastRoomLinkCfg != null) lastRoomLinkCfg.Value = room.AbsoluteUri;
         }
 
         internal static WcSeeds.ApSeed Seed => WcSeeds.Active?.Archipelago;
@@ -90,6 +99,7 @@ namespace WorldsCollide.PR
         internal static string SeedFor(string patch)
         {
             var name = Path.GetFileNameWithoutExtension(patch);
+            if (System.Text.RegularExpressions.Regex.IsMatch(name, @"\Aap-room-([a-f0-9]{16})-p(\d+)\z")) return name;
             var m = System.Text.RegularExpressions.Regex.Match(name, @"AP_?(\d+)_P(\d+)");
             var core = m.Success ? $"ap{m.Groups[1].Value.Substring(Math.Max(0, m.Groups[1].Value.Length - 8))}-p{m.Groups[2].Value}"
                                  : "ap-" + new string(name.Where(char.IsLetterOrDigit).Take(16).ToArray());
@@ -99,7 +109,7 @@ namespace WorldsCollide.PR
         internal static string Generate(string patch)
         {
             var seed = SeedFor(patch);
-            var id = WcSeeds.NewId(seed);
+            var id = WcSeeds.NewId(seed) + (WcTestState.Running ? "-test" : "");
             return WcGenerator.Gen.Start(seed, "", WcSeeds.DirFor(id), ("ap", patch));
         }
 
@@ -111,6 +121,15 @@ namespace WorldsCollide.PR
             Wanted = true;
             autoSeed = WcSeeds.Active.Id;   // once per seed by itself: Disconnect stays disconnected
             Restart();
+        }
+
+        internal static void ConnectHosted(ApWebRoom.Download patch)
+        {
+            Host = ApWebRoom.Host;
+            Port = patch.Port;
+            Slot = patch.Player.Name;
+            SaveSettings();
+            Connect();
         }
 
         internal static void Disconnect()
@@ -132,6 +151,7 @@ namespace WorldsCollide.PR
             };
             clientSeed = s?.Id;
             seenGeneration = 0;
+            reconcileChecks = false;
             LoadPending();
             Client.Start();
             nextTry = Time.realtimeSinceStartup + 5;
@@ -179,7 +199,11 @@ namespace WorldsCollide.PR
                     seenGeneration = c.Generation;
                     OnConnected(c);
                 }
-                if (!onTitle) ApplyItems(c);
+                if (!onTitle)
+                {
+                    if (reconcileChecks && Free()) ReconcileChecks(c);
+                    ApplyItems(c);
+                }
             }
             catch (Exception e) { WcRunner.WarnOnce("archipelago", e); }
         }
@@ -191,7 +215,18 @@ namespace WorldsCollide.PR
             var s = Seed;
             // everything checked here that the server hasn't got (offline checks, a check whose send failed)
             var ids = pendingNames.Select(c.LocationId).Where(i => i >= 0).ToList();
-            // and the done checks with one reward (their done flag says so), in case a reward was missed
+            c.Check(ids);
+            // A title-screen connection can still have the previous game's flags in memory.
+            reconcileChecks = true;
+            c.Scout(s.Locations.Keys.Where(n => !s.Local.ContainsKey(n)).Select(c.LocationId));
+            if (GoalDone()) c.Goal();
+            Plugin.L.LogInfo($"[ap] connected: {ids.Count} checks resent, {c.ReceivedCount} items on the server for us");
+        }
+
+        static void ReconcileChecks(ApClient c)
+        {
+            var ids = new List<long>();
+            var s = Seed;
             foreach (var tc in WcTrack.Checks.Where(WcTrack.Done))
             {
                 var sc = WcSeeds.Active.Checks.Values.FirstOrDefault(k => k.Event == tc.Name);
@@ -200,10 +235,7 @@ namespace WorldsCollide.PR
                 if (names.Count == 1) ids.Add(c.LocationId(names[0]));
             }
             c.Check(ids);
-            // what our checks hold for other players, to name them when found
-            c.Scout(s.Locations.Keys.Where(n => !s.Local.ContainsKey(n)).Select(c.LocationId));
-            if (GoalDone()) c.Goal();
-            Plugin.L.LogInfo($"[ap] connected: {ids.Count} checks resent, {c.ReceivedCount} items on the server for us");
+            reconcileChecks = false;
         }
 
         // --- checks -----------------------------------------------------------------------------------
@@ -425,6 +457,7 @@ namespace WorldsCollide.PR
         {
             var rows = new List<UiRow>();
             rows.Add(new UiRow { Header = true, Label = "Archipelago (multiworld)" });
+            RoomJoinRows(rows, title);
             var files = WcArchipelago.PatchFiles();
             var patch = WcArchipelago.PickedPatch(files);
             rows.Add(new UiRow
@@ -440,7 +473,7 @@ namespace WorldsCollide.PR
             {
                 Label = WcGenerator.Running ? $"Generating... {WcGenerator.Status}" : "Generate from the patch",
                 Indent = 1,
-                Disabled = !title || WcGenerator.Running || patch == null,
+                Disabled = !title || ChangingSeed || patch == null,
                 Help = !title ? "Return to the title screen to make a seed." : patch == null ? "No patch file found." :
                        "Makes the Worlds Collide seed of your slot (the patch's flags; its checks hold the multiworld's items). Then New Game and Connect.",
                 Activate = () =>

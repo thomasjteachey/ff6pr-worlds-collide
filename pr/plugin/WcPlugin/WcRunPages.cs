@@ -124,7 +124,7 @@ namespace WorldsCollide.PR
                 var made = WcRaceSeeds.Made(text);
                 rows.Add(new UiRow
                 {
-                    Label = $"{label}: {text}", Indent = 1, Disabled = !title || WcGenerator.Running,
+                    Label = $"{label}: {text}", Indent = 1, Disabled = !title || ChangingSeed,
                     Value = made == null ? "A: make it" : made.Hash,
                     Help = !title ? "Return to the title screen to make or play it."
                          : $"Everyone who makes {text} with the {preset} preset gets the same game: compare the hash ({(made == null ? "shown once it's made" : made.Hash)}). " +

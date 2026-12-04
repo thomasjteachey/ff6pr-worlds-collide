@@ -22,6 +22,44 @@ namespace WorldsCollide.PR
 {
     static partial class WcTest
     {
+        static List<(float, Func<bool>)> RoomJoinPlan(string url, string slot)
+        {
+            ApClient first = null;
+            string seed = null;
+            bool Connected() => OnTitle() && WcArchipelago.Seed?.Slot == slot &&
+                WcArchipelago.Client?.State == "connected" && WcArchipelago.Slot == slot;
+            return new List<(float, Func<bool>)>
+            {
+                (0, () => { WcScreen.EnterRoomLinkForTest(url); return true; }),
+                Until(0, 110, Connected, () => $"archipelago room: imported and connected on title ({WcArchipelago.Status()})"),
+                (0, () =>
+                {
+                    first = WcArchipelago.Client;
+                    seed = WcSeeds.Active.Id;
+                    Check(seed.EndsWith("-test", StringComparison.Ordinal) && WcArchipelago.Seed.Locations.Count > 0,
+                        "archipelago room: the slot's placements are in the active test seed");
+                    WcScreen.EnterRoomLinkForTest(url);
+                    return true;
+                }),
+                Until(0, 65, () => Connected() && WcArchipelago.Client != first && WcSeeds.Active.Id == seed,
+                    () => "archipelago room: repeat join reuses the seed and reconnects"),
+            };
+        }
+
+        static void CleanupRoomJoin()
+        {
+            WcArchipelago.Disconnect();
+            if (WcSeeds.Active?.Id is string id && id.EndsWith("-test", StringComparison.Ordinal)) made.Add(id);
+            var folder = WcScreen.RoomJoinTestFolder;
+            if (!Directory.Exists(folder)) return;
+            try
+            {
+                foreach (var file in Directory.GetFiles(folder)) File.Delete(file);
+                Directory.Delete(folder);
+            }
+            catch (IOException e) { Plugin.L.LogWarning($"[wc test] room join cleanup: {e.Message}"); }
+        }
+
         internal static string ApTestPath(string rel)
         {
             if (Path.IsPathRooted(rel)) return rel;

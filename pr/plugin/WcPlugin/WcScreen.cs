@@ -353,7 +353,7 @@ namespace WorldsCollide.PR
             {
                 Label = WcGenerator.Waiting ? WcGenerator.WaitingText
                       : WcGenerator.Running ? $"Generating... {WcGenerator.Status}" : "Generate and play this seed",
-                Disabled = !title || WcGenerator.Running,
+                Disabled = !title || ChangingSeed,
                 Help = !title ? "Seeds change the whole game: return to the title screen to make or switch one."
                      : "Makes the seed (Worlds Collide, then the port to the Pixel Remaster: a few seconds) and applies it at once. " +
                        "Then start a New Game. Saves remember their seed.",
@@ -394,7 +394,7 @@ namespace WorldsCollide.PR
                         Label = $"{s.SeedText}",
                         Value = !del ? $"{s.Hash}   {s.Created}" : deleteSure ? "Delete it? A: yes, Left/Right: no" : "Delete   (A)",
                         Indent = 1,
-                        Disabled = !title,
+                        Disabled = !title || JoiningRoom,
                         Help = !title ? "Return to the title screen to switch or delete seeds."
                              : del ? $"Deletes seed {s.SeedText} ({s.Hash}, made {s.Created}) from this game. Not if a save still uses it."
                              : $"Flags: {s.Flags}",
@@ -420,7 +420,7 @@ namespace WorldsCollide.PR
                 rows.Add(new UiRow
                 {
                     Label = "Play without a seed (the game's own data)",
-                    Disabled = !title,
+                    Disabled = !title || JoiningRoom,
                     Activate = () => { var err = WcSeeds.Apply(null); Say(err == null ? "Back to the game's own data." : err); },
                 });
             rows.Add(new UiRow { Label = "Close", Activate = () => Show(false) });
@@ -441,14 +441,26 @@ namespace WorldsCollide.PR
         // finished generations are applied here (main thread)
         public static void Poll()
         {
+            PollGeneration();
+            PollRoomJoin();
+        }
+
+        static void PollGeneration()
+        {
             if (!WcGenerator.TakeResult(out bool ok, out string error, out string dir)) return;
+            var room = TakeRoomJoin(dir);
             if (!ok) { Say("The seed couldn't be made: " + error, 15); return; }
             var s = WcSeeds.Load(System.IO.Path.GetFileName(dir));
             if (s == null) { Say("The seed was made but can't be read.", 10); return; }
-            if (!onTitle) { Say($"Seed {s.SeedText} is ready; return to the title screen to play it (Earlier seeds).", 12); return; }
+            if (!onTitle || (room != null && !GameScene.OnTitle()))
+            {
+                Say($"Seed {s.SeedText} is ready; return to the title screen to play it (Earlier seeds).", 12);
+                return;
+            }
             var err = WcSeeds.Apply(s);
             WcSeeds.Prune();
-            Say(err == null ? $"Seed {s.SeedText} ({s.Hash}) is ready: start a New Game." : "Couldn't apply the seed: " + err, 12);
+            if (err == null && room != null) ConnectRoom(room);
+            else Say(err == null ? $"Seed {s.SeedText} ({s.Hash}) is ready: start a New Game." : "Couldn't apply the seed: " + err, 12);
         }
 
         static List<UiRow> FlagRows(Section sec)
@@ -578,6 +590,7 @@ namespace WorldsCollide.PR
             var what = editing;
             editing = null;
             if (what == "seed") seedText = new string(editBuffer.Trim().Where(c => char.IsLetterOrDigit(c) || c == '-' || c == '_').ToArray());
+            else if (what == "ap_room") StartRoomJoin(editBuffer);
             else if (what.StartsWith("ap_", StringComparison.Ordinal)) WcArchipelago.Edited(what, editBuffer);
             else if (what == "flags") { values.Parse(editBuffer); presetName = ""; Say($"{values.Count} flags set."); }
             else if (Defs.Flags.TryGetValue(what, out var d)) { values.SetText(d, editBuffer); presetName = ""; }
@@ -889,7 +902,8 @@ namespace WorldsCollide.PR
             float ex = (w - 1000) / 2, ey = (h - 170) / 2;
             GUI.Box(R(ex - 6, ey - 6, 1012, 182), C(""), sSel);
             GUI.Box(R(ex, ey, 1000, 170), C(""), sPanel);
-            var what = editing == "seed" ? "Seed" : editing == "flags" ? "Flags" : Defs.Flags.TryGetValue(editing, out var d) ? $"{d.Label} ({d.Flag})" : editing;
+            var what = editing == "seed" ? "Seed" : editing == "flags" ? "Flags" : editing == "ap_room" ? "Archipelago room link"
+                : Defs.Flags.TryGetValue(editing, out var d) ? $"{d.Label} ({d.Flag})" : editing;
             Label(ex + 16, ey + 8, 960, 30, what, sHeader);
             var shown = editBuffer;
             if (shown.Length > 80) shown = "..." + shown.Substring(shown.Length - 77);
