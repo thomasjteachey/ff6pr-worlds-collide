@@ -79,6 +79,7 @@ static partial class Program
 
         StatusClockChecks();
         TimerChecks();
+        ApRoomChecks();
         if (!args.Contains("--no-ap")) ApChecks();
 
         File.WriteAllLines(outPath, cases.Select(c => c.Name + "\t" + c.Flags));

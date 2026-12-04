@@ -3547,6 +3547,13 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                         stepAt = now;
                         return;
                     }
+                    if (req.TryGetValue("aproom", out var roomLink))
+                    {
+                        plan = RoomJoinPlan(roomLink, req.GetValueOrDefault("aproomslot", "PRPlayer"));
+                        step = Step.Plan;
+                        stepAt = now;
+                        return;
+                    }
                     try { Check(true, "screen logic: " + WcScreen.SelfTest()); }
                     catch (Exception e) { Check(false, "screen logic: " + e); }
                     TitleMenuCheck();
@@ -4432,6 +4439,7 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
         static void Finish()
         {
             step = Step.Done;
+            if (req.ContainsKey("aproom")) CleanupRoomJoin();
             // leave the install as it was: previous seed (or none) active, test seeds deleted
             try
             {
