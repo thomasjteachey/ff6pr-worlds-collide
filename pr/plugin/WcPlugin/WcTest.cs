@@ -2410,6 +2410,8 @@ namespace WorldsCollide.PR
             if (name == "fc_trip") return Plan_fc_trip(name);
             if (name == "banon_path") return Plan_banon_path(name);
             if (name == "lone_wolf_chase") return Plan_lone_wolf_chase(name);
+            if (name == "esper_mountain_entry") return Plan_esper_mountain_entry();
+            if (name == "fanatics_tower_mog") return Plan_fanatics_tower_mog();
             if (name == "narshe_parties") return Plan_narshe_parties(name);
             if (name == "fc_kohlingen_wob" || name == "fc_kohlingen_wor" || name == "fc_kohlingen_wor_parked" || name == "fc_kohlingen_wor_stuck" || name == "fc_figside_wor") return Plan_fc_kohlingen(name, name.Contains("wor"));
             if (name == "kt_skip_go") return Plan_kt_skip_go(name);

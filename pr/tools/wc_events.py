@@ -960,10 +960,18 @@ def reward_at(sc, at, module, then=None, n=0, check=None, dark=False, theme=None
 
 def esper_mountain_start():
     """Esper Mountain (WC event/esper_mountain.py, gate Relm; map 425): the Ultros statue scene
-    (sc_e_0547) only with the gate met. (Relm's joins in it are harmless: the gate means she
-    has joined already.)"""
+    (sc_e_0547) only with the gate met. Keep the active party for the randomized encounter."""
     sc = S.load("sc_e_0547")
     gate_at(sc, 1, "esper_mountain")
+    ms = sc["Mnemonics"]
+    assert ms[19]["operands"]["sValues"][0] == "メンバー加入：リルム" and \
+        ms[22]["operands"]["sValues"][0] == "控えに移動：リルム" and \
+        ms[23]["mnemonic"] == "Encount", "Esper Mountain battle entry changed"
+    # Vanilla joins Relm and moves her to reserve so she can enter during the fight.
+    S.hook(sc, 19, "wc_keep_party", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("Jump", i=[22]),             # on at 23: the encounter
+    ])
     return sc
 
 
@@ -2231,22 +2239,21 @@ def boss_battle_events():
 
 
 def fanatics_tower():
-    """The Cultists' Tower's foot (WC event/fanatics_tower.py, gate Strago; map 476): the seed's first
-    reward instead of Strago's join (with a full party he'd go to the reserve: skipped too).
-    WC removes the Relm/Strago story performance; retain the initial positioning and the vanilla
-    cleanup/recovery tail, but go straight to its party-size reward branch."""
+    """The Cultists' Tower's foot (gate Strago; map 476): give the seed's follower reward
+    with the field visible, then hide the follower and run the common recovery tail."""
     sc = S.load("sc_e_0776")
     ms = sc["Mnemonics"]
-    assert ms[59]["operands"]["sValues"][0].endswith("ストラゴス") and ms[64]["operands"]["sValues"][0].endswith("ストラゴス") \
-        and ms[65]["operands"]["sValues"][0].startswith("控えに移動"), "Cultists' Tower changed"
+    assert ms[1]["mnemonic"] == "Call" and ms[1]["operands"]["iValues"][0] == 80 and \
+        ms[2]["mnemonic"] == "BranchByPlayerDirection" and ms[73]["mnemonic"] == "PlayBGM", "Cultists' Tower changed"
     gate_at(sc, 1, "fanatics_tower")
-    S.hook(sc, 16, "wc_skip_story", [
+    # The initial call disables the triggers. From there, keep the party on the field so the
+    # reward and picker can run before the post-scene recovery, even if the player swaps leaders.
+    S.hook(sc, 2, "wc_follower", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
-        S.op("Jump", i=[54]),              # on at 55: full-party branch, reward, cleanup
-    ])
-    # WC ("Play Song Relm" after MagiMaster): Relm's theme, or the reward character's
-    reward_at(sc, 59, "fanatics_tower", theme=50)
-    reward_at(sc, 64, "fanatics_tower", then=66, theme=50)
+    ] + give("fanatics_tower", theme=50) + [
+        S.op("Call", i=["@wc_follower_gone"]),
+        S.op("Jump", i=[72]),             # on at 73: field music, recovery and story flag
+    ] + puppets("wc_follower_gone", (33, 15), lambda slot: [S.op(("Hide", "Show")[slot], kind=2)]))
     return sc
 
 

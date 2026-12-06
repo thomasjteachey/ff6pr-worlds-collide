@@ -1598,6 +1598,24 @@ class WcScripts(unittest.TestCase):
             frames = {x for v in A.sheet(mo[art]).values() for x in v}
             self.assertIn("Default_00", frames, mo[art])
 
+    def test_esper_mountain_keeps_relm_in_the_active_party(self):
+        st, _ = self.new_game()
+        st.party = [6, 9, 8]  # Sabin, Relm, Strago in the reported seed
+        scene = self.script("sc_e_0547")
+        join = "メンバー加入：リルム"
+        reserve = "控えに移動：リルム"
+        calls = {"WC:gate esper_mountain": gate(True), reserve: lambda state: state.party.remove(9)}
+        r = Run(scene, st, syscalls=calls)
+        self.assertEqual(st.party, [6, 9, 8])
+        self.assertFalse(r.did("SysCall", join))
+        self.assertEqual([step[3][0] for step in r.did("Encount")], ["sc_e_0547_1"])
+
+        vanilla = State()
+        vanilla.party = st.party.copy()
+        r = Run(scene, vanilla, syscalls=calls)
+        self.assertTrue(r.did("SysCall", join))
+        self.assertEqual(vanilla.party, [6, 8])
+
     def test_esper_mountain_ends_at_the_reward(self):
         # SNES WC replaces the entire post-Ultros scene, not only Relm's join at its end.
         st, _ = self.new_game()
@@ -1646,6 +1664,27 @@ class WcScripts(unittest.TestCase):
         self.assertEqual([t[3][0] for t in r.did("Msg")], ["WC_REWARD"], "no Relm/Strago story dialogue")
         self.assertEqual(st.get("ScenarioFlag2", 136), 1, "tower recruitment check done")
         self.assertTrue(r.did("RecoveryHP"), "the vanilla cleanup/recovery tail remains")
+        self.assertEqual(r.end, ("Exit",))
+
+    def test_fanatics_tower_full_party_can_see_the_recruit_reward(self):
+        st, _ = self.new_game()
+        st.party = [8, 9, 3, 5]  # Strago, Relm, Cyan, Edgar
+        scene = self.script("sc_e_0776")
+        calls = {
+            "WC:gate fanatics_tower": gate(True),
+            "WC:reward fanatics_tower 0": lambda state: state.set(E.WC_FLAGS, E.PICK_PARTY, 1),
+        }
+        r = Run(scene, st, syscalls=calls)
+        self.assertEqual(len(r.did("Msg", "WC_REWARD")), 1)
+        self.assertEqual(r.black_lines, [])
+        self.assertEqual(len(r.did("SysCall", E.PARTY_MENU)), 1)
+        self.assertFalse(r.did("SysCall", "控えに移動：ストラゴス"))
+        self.assertFalse(r.did("BranchByNumOfMember"), "the reward path is shared by all party sizes")
+        self.assertEqual(r.did("FadeOut"), [], "the vanilla cinematic cannot fade out the field")
+        npc_actions = {iv[1]: r.ms[iv[2] + 1]["mnemonic"] for _, _, iv, _ in r.did("SetPuppet") if iv[1] in (33, 15)}
+        self.assertEqual(npc_actions, {33: "Hide", 15: "Show"})
+        self.assertFalse(r.black)
+        self.assertEqual(st.get("ScenarioFlag2", 136), 1)
         self.assertEqual(r.end, ("Exit",))
 
     def test_collapsing_house_has_only_its_reward_line(self):
