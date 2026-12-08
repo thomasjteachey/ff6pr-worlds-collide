@@ -298,7 +298,10 @@ namespace WorldsCollide.PR
                 int origin = WcBattles.CurrentOriginal;
                 foreach (var q in s.Quests)
                     if (origin > 0 && q.Value.Contains(origin)) SetQuest(q.Key);
-                if (party >= 1000 || (WcColiseum.MatchParty > 0 && party == WcColiseum.MatchParty)) SetQuest("Win A Coliseum Match");
+                // Coliseum matches are parties 1000-1999; the seed's copies above them (2000+ the Veldt,
+                // 4000+ looks, 20000+ the swapped event battles) are fought elsewhere (the train roof's
+                // swapped fight counted as a match: GitHub issue 8's seed)
+                if ((party >= 1000 && party < 2000) || (WcColiseum.MatchParty > 0 && party == WcColiseum.MatchParty)) SetQuest("Win A Coliseum Match");
                 PrKit.Ff6.SnesRages.BattleWon();
             }
             catch (Exception e) { WcRunner.WarnOnce("quest-won", e); }

@@ -982,13 +982,20 @@ def esper_mountain():
     sc = S.load("sc_e_0547_1")
     ms = sc["Mnemonics"]
     assert ms[18]["operands"]["sValues"][0].endswith("リルム") and ms[17]["operands"]["iValues"][0] == 24, "Esper Mountain changed"
+    # The statue scene before the fight (sc_e_0547) knocks Terra, Locke and Strago's actors
+    # (entities -1, -2, -8: theirs whoever is in the party) to the ground; vanilla's tail hides
+    # them and shows the party's leader again (Call 80's 3_02/3_03, Puppet_0004). Without it they
+    # stayed lying there after the fight (GitHub issue 7).
+    assert [ms[i]["operands"]["iValues"][1] for i in (82, 83, 84, 117, 118)] == [-1, -2, -8, -1, -1001], \
+        "Esper Mountain's actors changed"
     S.hook(sc, 1, "wc_finish", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
         flag("ScenarioFlag2", 24),
+        S.op("Call", i=["@wc_actors_gone"]),
         fade_in(),
     ] + give("esper_mountain") + [
         S.op("Exit"),
-    ])
+    ] + puppets("wc_actors_gone", (-1, -2, -8, -1001), lambda k: [S.op("Show" if k == 3 else "Hide", kind=2)]))
     return sc
 
 
