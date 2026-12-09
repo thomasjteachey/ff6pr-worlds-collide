@@ -576,22 +576,26 @@ def generate(a, flags, out):
         # opened ones; the n-th opened gives WC's n-th
         item_flags, gil_flags, seen = [], [], set()
         for e in port_chests._flags(port_chests.pr_chests()):
-            if e["script"] or e["flag"] is None or e["flag"] in seen:
+            if e["script"] or e["flag"] is None:
                 continue
-            seen.add(e["flag"])
             rel_ = os.path.relpath(e["file"], P.VANILLA)
             ported = os.path.join(port_dir, rel_)
             cid, num = e["key"][1] if e["key"][0] == "content" else 1, e["key"][1] if e["key"][0] == "gil" else 1
+            flag = e["flag"]
             if os.path.exists(ported):
                 for layer in json.load(open(ported, encoding="utf-8")).get("layers", []):
                     for o in layer.get("objects", []) or []:
                         if o["id"] == e["obj"]:
                             pp = {x["name"]: x["value"] for x in o.get("properties", [])}
                             cid, num = pp.get("content_id", cid), pp.get("content_num", num)
+                            flag = pp.get("flag_id", flag)     # a copy on its own flag (port_chests.split_flags)
+            if flag in seen:
+                continue
+            seen.add(flag)
             if cid == 1 and num > 0:
-                gil_flags.append(e["flag"])
+                gil_flags.append(flag)
             elif cid > 1:
-                item_flags.append(e["flag"])
+                item_flags.append(flag)
         info["scaled_chests"] = {"items": [M.item_content(i) for i in sc["items"]], "gold": [g * 100 for g in sc["gold"]],
                                  "item_flags": item_flags, "gold_flags": gil_flags}
     try:

@@ -18,7 +18,7 @@ namespace WorldsCollide.PR
     public class Plugin : BasePlugin
     {
         public const string Guid = "ff6mod.worldscollide";
-        public const string Version = "0.6.38";
+        public const string Version = "0.6.39";
         internal static ManualLogSource L;
         internal static string Folder;
         internal static bool WcMode;
@@ -59,6 +59,17 @@ namespace WorldsCollide.PR
                 "Levels of characters who join. SNES: as WC's SNES game, a recruit keeps the seed's start level (or with -sal the average " +
                 "of those recruited before) and a rejoin keeps its level. PR: the Pixel Remaster's own levelling on top (each join raised " +
                 "to the others' average, plus an offset on a first join).").Value.Trim().Equals("PR", System.StringComparison.OrdinalIgnoreCase);
+            // a new WC game's Config values (the game's Config menu opens only once a game runs)
+            WcEvents.NewGameBattleSpeed = PrKit.NewGameConfig.Speed(Config.Bind("NewGame", "BattleSpeed", "Fast",
+                "Battle Speed a new Worlds Collide game starts with: Very Slow, Slow, Normal, Fast, Very Fast, or Keep (the game's own).").Value);
+            WcEvents.NewGameMessageSpeed = PrKit.NewGameConfig.Speed(Config.Bind("NewGame", "BattleTextSpeed", "Very Fast",
+                "Battle Message Speed a new Worlds Collide game starts with: Very Slow .. Very Fast, or Keep.").Value);
+            var dash = Config.Bind("NewGame", "Movement", "Run", "Movement a new Worlds Collide game starts with: Run (auto-dash on), Walk, or Keep.").Value.Trim();
+            WcEvents.NewGameAutoDash = dash.Equals("Run", System.StringComparison.OrdinalIgnoreCase) ? true
+                : dash.Equals("Walk", System.StringComparison.OrdinalIgnoreCase) ? false : (bool?)null;
+            var cm = Config.Bind("NewGame", "CursorMemory", "On", "Cursor Memory a new Worlds Collide game starts with: On, Off, or Keep.").Value.Trim();
+            WcEvents.NewGameCursorMemory = cm.Equals("On", System.StringComparison.OrdinalIgnoreCase) ? true
+                : cm.Equals("Off", System.StringComparison.OrdinalIgnoreCase) ? false : (bool?)null;
             WcTimer.Init(Config);   // the run timer and LiveSplit ([Timer], [LiveSplit])
             WcTracker.Init(Config); // the autotracker's file and web server ([Tracker])
             WcSoftReset.Init(Config);
@@ -128,7 +139,7 @@ namespace WorldsCollide.PR
                 ("equipment max", h => PrKit.Ff6.SnesEquipmentMax.Apply(h)),
                 ("recruits", WcRecruits.Patch), ("rages", WcRages.Patch), ("items", WcItems.Patch), ("challenges", WcChallenges.Patch),
                 ("achievements", WcAchievements.Patch), ("magitek", WcMagitek.Patch), ("veldt", WcVeldt.Patch),
-                ("autobattle", SnesAutobattle.Patch), ("auto targets", h => AutoTargets.Apply(h, "[wc]")), ("ability scaling", WcAbilityScaling.Patch), ("atb", SnesAtb.Patch), ("status ticks", SnesStatusTicks.Patch), ("encounters", WcEncounters.Patch), ("entrances", WcEntrances.Patch), ("enemy ai", WcEnemyAi.Patch),
+                ("autobattle", SnesAutobattle.Patch), ("auto targets", h => AutoTargets.Apply(h, "[wc]")), ("ability scaling", WcAbilityScaling.Patch), ("atb", SnesAtb.Patch), ("status ticks", SnesStatusTicks.Patch), ("encounters", WcEncounters.Patch), ("entrances", WcEntrances.Patch), ("warp", WcWarp.Patch), ("minimap", WcMinimap.Patch), ("enemy ai", WcEnemyAi.Patch),
                 ("snes rules", WcSnesRules.Patch), ("join levels", WcJoinLevels.Patch), ("swdtech", WcSwdTech.Patch),
             })
                 Defer(name, () => patch(harmony), $"{name} hooks failed, those options are off");

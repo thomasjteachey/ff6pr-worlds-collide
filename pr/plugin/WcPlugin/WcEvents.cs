@@ -1477,6 +1477,10 @@ namespace WorldsCollide.PR
             if (ds != null) ds.Set(DataStorage.Category.kMapLocalVariable, index, value);
         }
 
+        // a new WC game's Config values ([NewGame] in the plugin's config; -1 / null: the game's own)
+        internal static int NewGameBattleSpeed = 3, NewGameMessageSpeed = 4;
+        internal static bool? NewGameAutoDash = true, NewGameCursorMemory = true;
+        internal static string LastConfig = "";
         internal static float NewGameChosenAt = -1000;   // WcTitleMenu: New Game picked on the title
 
         static void Start()
@@ -1500,9 +1504,19 @@ namespace WorldsCollide.PR
             }
             var udm = UserDataManager.Instance();
             int before = udm.OwendGil;
-            var grant = WcSeeds.GrantStart(s, setGil: true);
+            string grant;
+            if (WcSeeds.FallbackGranted)
+            {
+                new OwnedItemClient().AddGil(s.Gold - udm.OwendGil);   // the items and espers are in already
+                grant = "already given by the seed's fallback; gil set";
+            }
+            else grant = WcSeeds.GrantStart(s, setGil: true);
+            WcSeeds.FallbackGranted = false;
             LastStart = $"seed {WcSeeds.Describe(s)}: {grant}; gil {before} -> {udm.OwendGil}";
             Plugin.L.LogInfo($"[wc] WC start: {LastStart}");
+            try { LastConfig = PrKit.NewGameConfig.Apply(NewGameBattleSpeed, NewGameMessageSpeed, NewGameAutoDash, NewGameCursorMemory); }
+            catch (Exception e) { LastConfig = e.GetType().Name; }
+            Plugin.L.LogInfo($"[wc] WC start: config {LastConfig}");
             // WC starts with Mobliz WoR's double Morph duration (its init bits: battle bit 0x39). The
             // PR has no flag of its own for it: TranceConditionFunction.Start halves Morph's gauge
             // unless "after the collapse" (ScenarioFlag2 41; its constant 297 is that flag's index
