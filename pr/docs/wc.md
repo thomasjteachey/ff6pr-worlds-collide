@@ -4,6 +4,13 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
 
 ## Live progress (newest first)
 
+- 2026-12-09: **0.6.42: Rage descriptions.** WC's SNES Rage menu shows each rage's second attack
+  (menus/rage.py: a spell, or the monster's special as "name: effect"); the PR showed nothing. New seeds
+  get that line in each Rage ability's description (the battle's Rage list and the Skills menu): kit
+  `port_dances.second_attack_texts`, turned on by `rage_second_attack` (wc_seed.py, profiles.WorldsCollide).
+  Names and statuses are the PR's words (Darkness, Sap, Confuse). Seeds made before 0.6.42 keep no text until
+  regenerated. Check WcTest `rage_text` (batch wc-rage-text.json).
+
 - 2026-12-09: **0.6.41: a player's report (flashing).** `-frw` / `-frm` now act in the Pixel Remaster through
   the kit's flash limiter (PrKit/FlashLimiter.cs; Extra Options 0.4.86 has the same as a Reduce Flashes
   setting for FF I-VI). The PR's white-outs are not background palette flashes but a full-screen fill
