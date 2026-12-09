@@ -4,6 +4,16 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
 
 ## Live progress (newest first)
 
+- 2026-12-09: **0.6.41: a player's report (flashing).** `-frw` / `-frm` now act in the Pixel Remaster through
+  the kit's flash limiter (PrKit/FlashLimiter.cs; Extra Options 0.4.86 has the same as a Reduce Flashes
+  setting for FF I-VI). The PR's white-outs are not background palette flashes but a full-screen fill
+  layer in the effect prefab (Ultima's "Screen", Force Field's "screen_white": 92% white pictures);
+  `-frw` hides bright fills and screen-sized glows (Ultima's), bright additive / inverted background flashes and bright white event
+  flashes, `-frm` hides every fill and light burst, every background colour flash, the critical-hit
+  flash and every event flash. Particles keep running, so timing is unchanged. Check WcTest `flashes`
+  (batch wc-flashes.json: three rounds, seed / Off / Most, scored by the share of near-white pixels
+  in pictures every 5 frames); diagnostic `flashes_scan` + pr/tools/flash_scan.py.
+
 - 2026-12-04: **0.6.35: Join from room link for Archipelago.** The title-screen Seed page downloads
   the chosen WC slot’s patch from archipelago.gg, applies it and connects. The room link is
   remembered across game restarts. Joining the same room and slot reuses an imported seed.

@@ -2422,6 +2422,8 @@ namespace WorldsCollide.PR
             if (name == "bushido_all") return Plan_bushido_all(name);
             if (name == "warp_world") return Plan_warp_world(name);
             if (name == "minimap") return Plan_minimap(name);
+            if (name == "flashes") return Plan_flashes(name);
+            if (name == "flashes_scan") return Plan_flashes_scan(name);
             if (name == "bushido_charge") return Plan_bushido_charge(name);
             if (name == "snes_rules") return Plan_snes_rules(name);
             if (name == "mp_numbers") return Plan_mp_numbers(name);

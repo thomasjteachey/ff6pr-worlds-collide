@@ -28,16 +28,17 @@ namespace WorldsCollide.PR
             if (__result && flagId == CantScan && Plugin.WcMode && WcSeeds.Active?.Flags.Split(' ').Contains("-scan") == true) __result = false;
         }
 
-        // WC's -frw / -frm (flash removal): the scripts' screen flashes (External.Fader.Flash:
-        // iValues RGBA, rValues[0] seconds) keep their timing with no light: -frm all, -frw the
-        // bright white ones
-        static int? FlashOpacity(int red, int green, int blue, int opacity)
+        // WC's -frw / -frm (flash removal): the kit's flash limiter (PrKit/FlashLimiter.cs: the effects' screen
+        // fills and glows, battle background flashes, the critical-hit flash, the scripts' screen flashes) at
+        // Worst / Most while the seed has them; timing kept
+        internal static PrKit.FlashLimiter.Level? FlashTest;   // tests: a level of their own
+        internal static PrKit.FlashLimiter.Level FlashLevel()
         {
+            if (FlashTest is PrKit.FlashLimiter.Level t) return t;
             var s = WcSeeds.Active;
-            if (!Plugin.WcMode || s == null || opacity == 0) return null;
-            var flags = s.Flags.Split(' ');
-            return flags.Contains("-frm") ||
-                (flags.Contains("-frw") && red >= 200 && green >= 200 && blue >= 200 && opacity >= 150) ? 0 : null;
+            if (!Plugin.WcMode || s == null) return PrKit.FlashLimiter.Level.Off;
+            var f = s.Flags.Split(' ');
+            return f.Contains("-frm") ? PrKit.FlashLimiter.Level.Most : f.Contains("-frw") ? PrKit.FlashLimiter.Level.Worst : PrKit.FlashLimiter.Level.Off;
         }
 
         // WC's -ccrs (chest contents scaled by chests opened): a plain chest about to open
@@ -86,7 +87,8 @@ namespace WorldsCollide.PR
             SnesCommandWeapons.Tag = "[wc]";
             var flag = HarmonyLib.AccessTools.Method(typeof(global::Last.Systems.MonsterFlagGroupUtility), "IsMatcthingFlag");
             if (flag != null) h.Patch(flag, postfix: new HarmonyLib.HarmonyMethod(typeof(WcItems), nameof(Flag_Postfix)));
-            PrKit.EventFlashes.Apply(h, FlashOpacity);
+            PrKit.FlashLimiter.Current = FlashLevel;
+            PrKit.FlashLimiter.Apply(h, "[wc]");
             PrKit.EventOperands.RegisterItemGrant(h, AuctionContent);
         }
 
