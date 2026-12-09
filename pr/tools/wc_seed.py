@@ -95,6 +95,7 @@ def port_in_process(rom, name, log, out=None):
             cls = type("SeedProfile", (cls,), {"out": property(lambda self: out)})
         prof = cls()
         prof.rom, prof.mod_name = rom, name
+        prof.rage_second_attack = True   # WC's Rage menu (menus/rage.py): a rage's second attack described
         with contextlib.redirect_stdout(log):
             port.main(prof)
     except SystemExit as e:
