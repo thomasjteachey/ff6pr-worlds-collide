@@ -18,7 +18,7 @@ namespace WorldsCollide.PR
     public class Plugin : BasePlugin
     {
         public const string Guid = "ff6mod.worldscollide";
-        public const string Version = "0.6.39";
+        public const string Version = "0.6.40";
         internal static ManualLogSource L;
         internal static string Folder;
         internal static bool WcMode;
@@ -139,7 +139,7 @@ namespace WorldsCollide.PR
                 ("equipment max", h => PrKit.Ff6.SnesEquipmentMax.Apply(h)),
                 ("recruits", WcRecruits.Patch), ("rages", WcRages.Patch), ("items", WcItems.Patch), ("challenges", WcChallenges.Patch),
                 ("achievements", WcAchievements.Patch), ("magitek", WcMagitek.Patch), ("veldt", WcVeldt.Patch),
-                ("autobattle", SnesAutobattle.Patch), ("auto targets", h => AutoTargets.Apply(h, "[wc]")), ("ability scaling", WcAbilityScaling.Patch), ("atb", SnesAtb.Patch), ("status ticks", SnesStatusTicks.Patch), ("encounters", WcEncounters.Patch), ("entrances", WcEntrances.Patch), ("warp", WcWarp.Patch), ("minimap", WcMinimap.Patch), ("enemy ai", WcEnemyAi.Patch),
+                ("autobattle", SnesAutobattle.Patch), ("auto targets", h => AutoTargets.Apply(h, "[wc]")), ("throw recovery", h => PrKit.Ff6.ThrowRecovery.Apply(h, "[wc]")), ("ability scaling", WcAbilityScaling.Patch), ("atb", SnesAtb.Patch), ("status ticks", SnesStatusTicks.Patch), ("encounters", WcEncounters.Patch), ("entrances", WcEntrances.Patch), ("warp", WcWarp.Patch), ("minimap", WcMinimap.Patch), ("enemy ai", WcEnemyAi.Patch),
                 ("snes rules", WcSnesRules.Patch), ("join levels", WcJoinLevels.Patch), ("swdtech", WcSwdTech.Patch),
             })
                 Defer(name, () => patch(harmony), $"{name} hooks failed, those options are off");
