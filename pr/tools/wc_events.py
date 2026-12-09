@@ -1821,7 +1821,11 @@ def figaro_shop(name):
 
 
 def figaro_shops():
-    return [(figaro_shop(name), S.path(name)) for name in ("sc_npc_20051_11_1", "sc_npc_20051_12_1")]
+    # the World of Balance castle (map 20051) and the World of Ruin one (map 20371): without the WoR pair a WC game
+    # that never set ScenarioFlag1 138 (Kefka at Narshe) bought from the vanilla initial shops there (a player, 2026-12-09)
+    return [(figaro_shop(name), S.path(name)) for name in ("sc_npc_20051_11_1", "sc_npc_20051_12_1",
+                                                          "sc_npc_20371_11_1", "sc_npc_20371_12_1")]
+
 
 
 def mt_kolts_start():

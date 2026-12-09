@@ -2419,6 +2419,9 @@ namespace WorldsCollide.PR
             if (name == "encounters") return Plan_encounters(name);
             if (name == "auction_operand") return Plan_auction_operand();
             if (name == "atb") return Plan_atb(name);
+            if (name == "bushido_all") return Plan_bushido_all(name);
+            if (name == "warp_world") return Plan_warp_world(name);
+            if (name == "minimap") return Plan_minimap(name);
             if (name == "bushido_charge") return Plan_bushido_charge(name);
             if (name == "snes_rules") return Plan_snes_rules(name);
             if (name == "mp_numbers") return Plan_mp_numbers(name);
@@ -3848,6 +3851,12 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                             }
                             Check(report.Contains("Blackjack map 1 at 84,34"), $"on the Blackjack's deck: {report}; {WcEvents.LastStart}");
                             Check(report.Contains("WC game 1"), "WC game flag set (ScenarioFlag4 0)");
+                            {
+                                var cfg = UserDataManager.Instance()?.Config;
+                                Check(cfg != null && cfg.BattleSpeed == WcEvents.NewGameBattleSpeed && cfg.BattleMessageSpeed == WcEvents.NewGameMessageSpeed &&
+                                      cfg.IsAutoDash == 1 && cfg.IsCursorMemory,
+                                      $"new game config: battle speed {cfg?.BattleSpeed}, battle messages {cfg?.BattleMessageSpeed}, auto-dash {cfg?.IsAutoDash}, cursor memory {cfg?.IsCursorMemory} ({WcEvents.LastConfig})");
+                            }
                             Check(WcEvents.Flag(DataStorage.Category.kScenarioFlag2, WcEvents.CollapseFlag) == 0,
                                   $"a WC start in the World of Balance: 'after the collapse' (ScenarioFlag2 41) = {WcEvents.Flag(DataStorage.Category.kScenarioFlag2, WcEvents.CollapseFlag)} (double Morph by Morph_Postfix, not that flag)");
                             int SF(DataStorage.Category k, int i) => WcEvents.Flag(k, i);

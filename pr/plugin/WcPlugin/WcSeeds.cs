@@ -346,6 +346,7 @@ namespace WorldsCollide.PR
                     titleRestoreRevision = SaveRoster.RestoreRevision;
                     pendingStart = false;
                     startSince = -1;
+                    FallbackGranted = false;
                 }
                 wasOnTitle = true;
                 return;
@@ -365,8 +366,13 @@ namespace WorldsCollide.PR
             if (startSince < 0) startSince = UnityEngine.Time.realtimeSinceStartup;
             if (UnityEngine.Time.realtimeSinceStartup - startSince < 2f) return;
             pendingStart = false;
-            GrantStart(Active);
+            FallbackGranted = GrantStart(Active) != null;
         }
+
+        // the fallback above gave this New Game the seed's start (WC's own start came later than 2 s after the
+        // first map: WcEvents.Start then only sets the gil, or the items came twice; a WC run, 2026-12-09)
+        internal static bool FallbackGranted;
+
 
         // setGil: the gil becomes exactly the seed's (a New Game: WC starts with only its gil)
         internal static string GrantStart(Seed s, bool setGil = false)
