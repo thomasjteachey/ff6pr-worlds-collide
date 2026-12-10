@@ -51,6 +51,8 @@ namespace WorldsCollide.PR
         static Step step = Step.Off;
         internal static bool Running => step != Step.Off;   // until the game quits
         internal static bool NoAssetChange => req != null && req.GetValueOrDefault("noasset", "0") == "1";
+        // nopark=1: WC:park_actors does nothing, to see the leftover scene stand-ins (issue 7)
+        internal static bool NoPark => req != null && req.GetValueOrDefault("nopark", "0") == "1";
         internal static bool AllowsSave(int slot) => req != null && req.GetValueOrDefault("checkpoint", "") == "opera" &&
             int.TryParse(req.GetValueOrDefault("slot", "20"), out int wanted) && slot == wanted;
         static float since = -1, stepAt;

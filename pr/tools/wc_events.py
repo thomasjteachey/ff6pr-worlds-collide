@@ -985,13 +985,17 @@ def esper_mountain():
     # The statue scene before the fight (sc_e_0547) knocks Terra, Locke and Strago's actors
     # (entities -1, -2, -8: theirs whoever is in the party) to the ground; vanilla's tail hides
     # them and shows the party's leader again (Call 80's 3_02/3_03, Puppet_0004). Without it they
-    # stayed lying there after the fight (GitHub issue 7).
+    # stayed lying there after the fight (GitHub issue 7). Hidden is not enough: they are resident
+    # actors, which outlive the map, and the game can show them again where they were left (issue 7
+    # reopened on 0.6.38: Terra and Locke standing in the next Esper Mountain rooms), so the plugin
+    # parks them too (WC:park_actors, PrKit.Ff6.ResidentActors).
     assert [ms[i]["operands"]["iValues"][1] for i in (82, 83, 84, 117, 118)] == [-1, -2, -8, -1, -1001], \
         "Esper Mountain's actors changed"
     S.hook(sc, 1, "wc_finish", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
         flag("ScenarioFlag2", 24),
         S.op("Call", i=["@wc_actors_gone"]),
+        S.op("SysCall", s=["WC:park_actors"]),
         fade_in(),
     ] + give("esper_mountain") + [
         S.op("Exit"),

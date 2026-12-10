@@ -674,6 +674,8 @@ namespace WorldsCollide.PR
                 case "pay": Pay(args[1], int.Parse(args[2])); return;
                 case "gil": Gil(int.Parse(args[1])); return;
                 case "party_refresh": PartyRefresh(); return;
+                // a cut scene ending's stand-ins off the field (PrKit.Ff6.ResidentActors; issue 7)
+                case "park_actors": if (!WcTest.NoPark) Plugin.L.LogInfo($"[wc] parked {(global::PrKit.Ff6.ResidentActors.Park())} scene stand-ins"); return;
                 case "moogle_party_save": SaveMoogleDefenseParty(); return;
                 case "moogle_party": SetMoogleDefenseParty(); return;
                 case "moogle_party_end": NoteMoogleDefenseEndParty(); return;
