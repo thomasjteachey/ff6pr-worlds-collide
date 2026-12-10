@@ -2729,10 +2729,17 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                 // world map keeps the camp's entrance (entity 212) and the camp is plain: its chest,
                 // no walk trigger (25), none of the escape's (87-89)
                 Func<bool> chest = () => { Check(FieldEntity(9) == "+", $"imperial_camp: the tent's chest there (entity 9 {FieldEntity(9)})"); return true; };
-                Func<bool> entrance = () =>
+                // SNES WC reloads the camp after the check with the party at (8, 21) (issue 10;
+                // PlayerCell may read this map a row up), the camp now plain
+                int endPolls = 0;
+                Func<bool> ends = null;
+                ends = () =>
                 {
                     var map = UserDataManager.Instance()?.CurrentMapId;
-                    Check(map == 1 && FieldEntity(212) == "+", $"imperial_camp: the world map keeps the camp's entrance (map {map}, entity 212 {FieldEntity(212)})");
+                    var cell = WcEvents.PlayerCell();
+                    bool ok = map == 350 && cell.HasValue && cell.Value.x == 8 && (cell.Value.y == 20 || cell.Value.y == 21);
+                    if (!ok && ++endPolls < 15) { WcTest.plan.Insert(0, (1f, ends)); return true; }
+                    Check(ok, $"imperial_camp: ends in the camp at 8,21 as SNES WC (map {map} at {(cell.HasValue ? $"{cell.Value.x},{cell.Value.y}" : "?")})");
                     return true;
                 };
                 Func<bool> plain = () =>
@@ -2744,7 +2751,7 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                 return new List<(float, Func<bool>)>
                 {
                     (0, recruit), (0, Warp(350, 1)), (3, atEntry), (0, chest), (0, Run("sc_e_0114")), (4, atCyan), (0, GateIs(true)),
-                    (2, Run("sc_e_0128_1")), (2, Expect(true)), (5, NotBlack()), (1, entrance), (0, Warp(350, 1)), (4, plain),
+                    (2, Run("sc_e_0128_1")), (2, Expect(true)), (2, ends), (3, NotBlack()), (0, plain),
                 };
             }
             if (name == "narshe_moogle_defense" && req.ContainsKey("mogparty"))
