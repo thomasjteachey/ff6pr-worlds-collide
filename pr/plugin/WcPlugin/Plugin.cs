@@ -18,7 +18,7 @@ namespace WorldsCollide.PR
     public class Plugin : BasePlugin
     {
         public const string Guid = "ff6mod.worldscollide";
-        public const string Version = "0.6.45";
+        public const string Version = "0.6.47";
         internal static ManualLogSource L;
         internal static string Folder;
         internal static bool WcMode;
@@ -132,7 +132,9 @@ namespace WorldsCollide.PR
                 ("equipment max", h => PrKit.Ff6.SnesEquipmentMax.Apply(h)),
                 ("recruits", WcRecruits.Patch), ("rages", WcRages.Patch), ("items", WcItems.Patch), ("challenges", WcChallenges.Patch),
                 ("achievements", WcAchievements.Patch), ("magitek", WcMagitek.Patch), ("veldt", WcVeldt.Patch),
-                ("autobattle", SnesAutobattle.Patch), ("auto targets", h => AutoTargets.Apply(h, "[wc]")), ("throw recovery", h => PrKit.Ff6.ThrowRecovery.Apply(h, "[wc]")), ("ability scaling", WcAbilityScaling.Patch), ("atb", SnesAtb.Patch), ("status ticks", SnesStatusTicks.Patch), ("encounters", WcEncounters.Patch), ("entrances", WcEntrances.Patch), ("warp", WcWarp.Patch), ("minimap", WcMinimap.Patch), ("enemy ai", WcEnemyAi.Patch),
+                ("autobattle", SnesAutobattle.Patch), ("auto targets", h => AutoTargets.Apply(h, "[wc]")), ("throw recovery", h => PrKit.Ff6.ThrowRecovery.Apply(h, "[wc]")),
+                ("ability sort", h => { if (WcMode) AbilitySorting(h); }),
+                ("ability scaling", WcAbilityScaling.Patch), ("atb", SnesAtb.Patch), ("status ticks", SnesStatusTicks.Patch), ("encounters", WcEncounters.Patch), ("entrances", WcEntrances.Patch), ("warp", WcWarp.Patch), ("minimap", WcMinimap.Patch), ("enemy ai", WcEnemyAi.Patch),
                 ("snes rules", WcSnesRules.Patch), ("join levels", WcJoinLevels.Patch), ("swdtech", WcSwdTech.Patch),
             })
                 Defer(name, () => patch(harmony), $"{name} hooks failed, those options are off");
@@ -157,6 +159,19 @@ namespace WorldsCollide.PR
         static double deferredMs;
         static int deferredFrames;
         internal static bool Started => Deferred.Count == 0;
+
+        // Sort / rearrange on the Abilities menu's Lore, Dance and Rage lists like Magic (kit AbilitySort), each with these
+        // choices (Name shows as Alphabetical); Lore adds MP up / down
+        static void AbilitySorting(HarmonyLib.Harmony h)
+        {
+            PrKit.Ff6.AbilitySort.Apply(h, PrKit.Ff6.AbilitySort.Lore, PrKit.Ff6.AbilitySort.Dance, PrKit.Ff6.AbilitySort.Rage);
+            var o = new[] { PrKit.Ff6.AbilitySort.Option.Id, PrKit.Ff6.AbilitySort.Option.Name, PrKit.Ff6.AbilitySort.Option.Learned,
+                            PrKit.Ff6.AbilitySort.Option.Custom };
+            PrKit.Ff6.AbilitySort.Options(PrKit.Ff6.AbilitySort.Rage, o);
+            PrKit.Ff6.AbilitySort.Options(PrKit.Ff6.AbilitySort.Dance, o);
+            PrKit.Ff6.AbilitySort.Options(PrKit.Ff6.AbilitySort.Lore, o[0], o[1], o[2], o[3],
+                PrKit.Ff6.AbilitySort.Option.MpAscending, PrKit.Ff6.AbilitySort.Option.MpDescending);
+        }
 
         static void Defer(string name, Action run, string onError = null) => Deferred.Enqueue((name, run, onError ?? $"{name} failed"));
 
