@@ -3058,6 +3058,9 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                     plan.Add((0, closedThenRecruit));
                 }
                 if (name == "kohlingen") script = "sc_e_0681";
+                // test only: another of the check's post-fight scripts (Owzer's sc_e_0773_2, Ebot's Rock's sc_e_0950_1)
+                if (req.TryGetValue("script", out var other)) script = other;
+                if (req.TryGetValue("map", out var otherMap) && plan.Count > 0 && name != "kohlingen") plan[0] = (0, Warp(int.Parse(otherMap), 1));
                 plan.Add((0, GateIs(true)));
                 plan.Add((6, Run(script)));
                 plan.Add((2, Expect(true)));
@@ -3130,6 +3133,36 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                         Check(mog, "moogles-end: recruited Mog remains available after temporary moogles leave");
                         return true;
                     }));
+                // test only: where SNES WC leaves the party after the check (issue 10): endsat=<map>:<x>,<y>
+                // (polled up to 15 s: a map change may still run), ship=<vehicle id>:<map>:<x>,<y>
+                if (req.TryGetValue("endsat", out var endsAt))
+                {
+                    var endCell = endsAt.Split(':', ',').Select(int.Parse).ToArray();
+                    int endPolls = 0;
+                    Func<bool> ends = null;
+                    ends = () =>
+                    {
+                        var at = WcEvents.PlayerCell();
+                        int mapNow = UserDataManager.Instance()?.CurrentMapId ?? -1;
+                        bool ok = mapNow == endCell[0] && at.HasValue && Math.Abs(at.Value.x - endCell[1]) < 0.5f && Math.Abs(at.Value.y - endCell[2]) < 0.5f;
+                        if (!ok && ++endPolls < 15) { plan.Insert(0, (1f, ends)); return true; }
+                        Check(ok, $"{name}: ends on map {mapNow} at {at} (SNES WC: map {endCell[0]} at {endCell[1]},{endCell[2]}; script '{Integrator.Instance?.scriptName}')");
+                        return true;
+                    };
+                    plan.Add((2f, ends));
+                    plan.Add((3f, NotBlack()));
+                }
+                if (req.TryGetValue("ship", out var shipAt))
+                {
+                    var shipCell = shipAt.Split(':', ',').Select(int.Parse).ToArray();
+                    plan.Add((0f, () =>
+                    {
+                        var ship = WcEvents.Vehicle(shipCell[0]);
+                        Check(ship != null && ship.MapId == shipCell[1] && Math.Abs(ship.Position.x - shipCell[2]) < 0.1f && Math.Abs(ship.Position.y - shipCell[3]) < 0.1f,
+                              $"{name}: airship {shipCell[0]} on map {ship?.MapId} at {ship?.Position} (SNES WC: map {shipCell[1]} at {shipCell[2]},{shipCell[3]})");
+                        return true;
+                    }));
+                }
                 return plan;
             }
             switch (name)

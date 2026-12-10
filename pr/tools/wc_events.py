@@ -174,6 +174,7 @@ SCRATCH = 131              # the plugin's answer to WC:gate (1 = the check may b
 LETE_AIRSHIP_REPAIRED = 132  # one-time repair for saves made after the old airship-less river exit
 COLLAPSING_HOUSE_REPAIRED = 133  # one-time field-control reset for saves made by the old short ending
 MT_KOLTS_REPAIRED = 134  # one-time map reload for saves with vanilla Vargas-scene puppets left behind
+ARRIVE = 127               # a check's end changes map to SNES WC's tile: its arrival script places the party (arrive_at)
 PICK_PARTY = 99            # the plugin's answer to WC:reward: 1 = a character joined (the party pick follows)
 REWARD_LINE = 129          # the plugin's: a reward given in a battle; the battle script shows its line
 PARTY_MENU = "\u30d1\u30fc\u30c6\u30a3\u7de8\u6210\uff1a\uff11\u30d1\u30fc\u30c6\u30a3"   # the PR's party select, one party
@@ -1570,6 +1571,23 @@ def magitek_escape():
     return out
 
 
+def arrive_at(sc, x, y, then, label="wc_arrive"):
+    """SNES WC ends some checks with a LoadMap onto a tile the PR has no arrival point for. The
+    check's end sets ARRIVE and changes map naming `sc` (a script in the target map's folder) as
+    the arrival script; in a WC game with ARRIVE set, `sc` (hooked at 1) clears it, puts the
+    party's leader on (x, y) facing down as vanilla arrivals place it, runs `then` and exits.
+    Otherwise `sc` runs as before."""
+    S.hook(sc, 1, label, [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        if_flag(WC_FLAGS, ARRIVE, 0, "@vanilla"),
+        reset(WC_FLAGS, ARRIVE),
+        S.op("Call", i=[f"@{label}_place"]),
+    ] + then + [
+        S.op("Exit"),
+    ] + puppets(f"{label}_place", (-1001,),
+                lambda k: [S.op("SetPos", i=[x, y], s=["Default"], kind=2), S.op("LookAt", i=[2], kind=2)]))
+
+
 def skip_at(sc, at, label="wc_skip"):
     """In a WC game, the vanilla instruction at `at` doesn't run (on at at + 1)."""
     S.hook(sc, at, label, [
@@ -2430,19 +2448,42 @@ def veldt_cave_start():
     return sc
 
 
+VELDT_THAMASA = (311, 1, 61, 13)   # Strago's house, WoR (Map_20461_6 = SNES 0x15d): its one point, SNES WC's tile
+VELDT_FALCON = (251, 231)          # SNES WC's airship tile outside Thamasa (WoR point 16; vanilla's flight: 250, 231)
+
+
 def veldt_cave(name):
-    """After the Behemoth King (both versions, map 491): the seed's reward instead of the flight
-    to Thamasa (Shadow's/Relm's bed scenes); both versions marked done (ScenarioFlag2 116/117),
-    the party stays in the cave."""
+    """After the Behemoth King (both versions, map 491): no flight scene; as SNES WC's
+    move_to_thamasa, the Falcon outside Thamasa and the party in Strago's house (SNES 0x15d at
+    61,13), where the seed's reward is given (veldt_cave_thamasa); both versions marked done
+    (ScenarioFlag2 116/117). Before 0.6.44 the party stayed in the cave (issue 10)."""
     sc = S.load(name)
     ms = sc["Mnemonics"]
     assert ms[5]["operands"]["sValues"][0] == "E0744_02_492_a_01" and ms[7]["mnemonic"] == "ChangeMap", f"{name} changed"
+    m, point = VELDT_THAMASA[:2]
     S.hook(sc, 5, "wc_reward", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
-    ] + give("veldt_cave_wor", [("ScenarioFlag2", 116), ("ScenarioFlag2", 117)]) + [
         S.op("FadeOut", i=[0, 0, 0, 255], r=[0.7]),
-        S.op("ChangeMap", i=[491, 3]),
+        # as vanilla's flight leaves it (sc_e_0744_3 [45]), on SNES WC's tile
+        S.op("SetVehicle", i=[FALCON, WOR_MAP, VELDT_FALCON[0], VELDT_FALCON[1], 0, 3]),
+        flag(WC_FLAGS, ARRIVE),
+        S.op("ChangeMap", i=[m, point, 0, 0, 0, 0], s=["sc_e_0744_4"]),
         S.op("Exit"),
+    ])
+    return sc
+
+
+def veldt_cave_thamasa():
+    """Strago's house after the Veldt cave (sc_e_0744_4, vanilla's bed scene, map 311): in a WC
+    game reached only from veldt_cave, the party on SNES WC's tile, then the seed's reward."""
+    sc = S.load("sc_e_0744_4")
+    ms = sc["Mnemonics"]
+    assert ms[1]["mnemonic"] == "StopBGM" and ms[22]["operands"]["iValues"][0] == 180, "Strago's house scene changed"
+    arrive_at(sc, VELDT_THAMASA[2], VELDT_THAMASA[3], [
+        fade_in(),
+        if_flag(WC_FLAGS, CHECK_FLAGS["veldt_cave_wor"], 1, "@wc_given"),
+    ] + give("veldt_cave_wor", [("ScenarioFlag2", 116), ("ScenarioFlag2", 117)]) + [
+        S.label("wc_given"),
     ])
     return sc
 
@@ -3216,6 +3257,7 @@ CAMP_AT_CYAN = 5          # map-local (0-7; 8 throws): the party went to Cyan's 
 CYAN_DUELS = (8, 25)      # where WC's "Cyan rushes in" puts it (b1348: LoadMap 0x77 at (8, 25))
 CAMP_WALK = "ev_e_0114"   # the layer with the trigger at (36, 23), WC's (b1032), vanilla's Leo's talk
 CAMP_WALK_NPCS = (26, 27, 28)   # its Leo and two soldiers (WC clears them: imperial_camp.py npc bits)
+CAMP_MAP, CAMP_END = 350, (8, 21)   # the camp (SNES 0x75, same cells): where SNES WC leaves the party after the check
 CAMP_CHEST = "ev_e_0111_1"  # the Star Pendant tent's chest (vanilla: after a scene WC skips)
 
 
@@ -3317,9 +3359,8 @@ def camp_no_join(name, *at):
 def imperial_camp():
     """After Cyan's third fight (sc_e_0128_1, map 350): the seed's reward instead of the Magitek
     escape; the escape's steps done (ScenarioFlag1 93-96, ScenarioFlag4 164 off) but not its end
-    (97: the camp off the world map; in WC the party may come back, imperial_camp_map), then the
-    world map at the camp as sc_e_0133's exit goes there: with its arrival script
-    (sc_e_0133_1: the world map's music, the party beside the camp, the fade-in, an autosave).
+    (97: the camp off the world map; in WC the party may come back, imperial_camp_map); then, as
+    SNES WC, the camp reloaded with the party at (8, 21) and the reward there (arrive_at).
     The script starts black from the battle (vanilla fades in at ms[10]): the reward fades in
     first, or its line opens on a black screen and waits for a press nobody sees (the user's
     playtest, 2026-11-06: "the screen just went black")."""
@@ -3330,15 +3371,20 @@ def imperial_camp():
     out = S.load("sc_e_0133")["Mnemonics"]
     exit_ = next(m for m in out if m["mnemonic"] == "ChangeMap")
     assert exit_["operands"]["iValues"][:2] == [1, 11] and exit_["operands"]["sValues"][0] == "sc_e_0133_1", "camp exit changed"
+    # SNES WC (event/imperial_camp.py, "imperial camp ... finish") reloads the camp (0x75 at 8,21,
+    # facing down) and gives the reward there: the party stays in the camp. Before 0.6.44 the
+    # reward led out to the world map beside the camp (exit_, sc_e_0133_1; issue 10). The done
+    # flags are set first, so the reloaded camp is in its after state (imperial_camp_map).
     S.hook(sc, 3, "wc_reward", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
-        S.op("FadeIn", i=[0, 0, 0, 255], r=[0.7]),
-    ] + give("imperial_camp", [("ScenarioFlag1", f) for f in (93, 94, 95, 96)]) + [
+        flag(WC_FLAGS, CHECK_FLAGS["imperial_camp"]),
+    ] + [flag("ScenarioFlag1", f) for f in (93, 94, 95, 96)] + [
         reset("ScenarioFlag4", 164),
-        S.op("FadeOut", i=[0, 0, 0, 255], r=[0.7]),
-        S.op("ChangeMap", i=exit_["operands"]["iValues"][:6], s=["sc_e_0133_1"]),
+        flag(WC_FLAGS, ARRIVE),
+        S.op("ChangeMap", i=[CAMP_MAP, 1, 0, 0, 0, 0], s=["sc_e_0128_1"]),
         S.op("Exit"),
     ])
+    arrive_at(sc, CAMP_END[0], CAMP_END[1], [fade_in()] + give("imperial_camp", [("ScenarioFlag1", f) for f in (93, 94, 95, 96)]))
     return sc
 
 
@@ -3441,6 +3487,9 @@ def moogle_defense_party():
     return sc
 
 
+MOOGLE_END = (14, 11)   # PR 318 = SNES 0x33 (same cells): where SNES WC leaves the party after the Marshal
+
+
 def moogle_defense():
     """After the Marshal (sc_e_0018_2, map 318): the moogles leave, then the seed's reward; no
     Locke/Terra party and escape story (ScenarioFlag1 14 = the defense over, as sc_e_0018_5 sets
@@ -3471,9 +3520,14 @@ def moogle_defense():
         S.op("ChangePartySlot", i=[1, 1]),
         S.op("SysCall", s=["WC:one_party"]),   # the moogle parties no longer stand in the mines
     ] + one_party + [
-        S.op("ChangeMap", i=[318, 1, 0, 0, 1]),
+        # back in the mines as SNES WC leaves the party: vanilla's LoadMap (CA/DDED, kept by WC's
+        # after_battle_mod) puts it at (14, 11), by the way north (PR 318 has no point there;
+        # before 0.6.44 point 1, the far end at 20,37: issue 10)
+        flag(WC_FLAGS, ARRIVE),
+        S.op("ChangeMap", i=[318, 1, 0, 0, 1, 0], s=["sc_e_0018_2"]),
         S.op("Exit"),
     ])
+    arrive_at(sc, MOOGLE_END[0], MOOGLE_END[1], [fade_in()])
     return sc
 
 
@@ -4427,6 +4481,9 @@ def ebots_rock_fight_b():
     return ebots_rock_start("sc_e_0952")
 
 
+EBOTS_WORLD_POINT = 32   # WoR (249, 224): SNES WC's world map tile after an esper/item reward
+
+
 def ebots_rock_a():
     """After Hidon, first version (sc_e_0950_1, Strago cheering): the seed's reward first."""
     sc = S.load("sc_e_0950_1")
@@ -4438,10 +4495,20 @@ def ebots_rock_a():
     reward_at(sc, 6, "ebots_rock", then=10)
     # then none of the Thamasa scenes vanilla chains after it (sc_e_0950_2-5: Gungho hurt, the
     # dinner's story, Relm looking for Strago; no flags): straight to their end in Strago's house
-    # (sc_e_0950_6, map 310: ScenarioFlag2 205, the Falcon outside Thamasa, the save)
+    # (sc_e_0950_6, map 310: ScenarioFlag2 205, the Falcon outside Thamasa, the save). That is
+    # SNES WC's way for a character reward only: with an esper or item it sets the after-Hidon
+    # bits (CB/73E1, PR: 205) and loads the WoR world map at 249,224 (point 32), the Falcon left
+    # where it was (event/ebots_rock.py esper_item_mod; before 0.6.44 every reward went to
+    # Strago's house, issue 10)
     S.hook(sc, 11, "wc_no_scene", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        if_flag(WC_FLAGS, PICK_PARTY, 0, "@wc_world"),       # give(): 1 = a character joined
         S.op("ChangeMap", i=[310, 1, 0, 0, 1], s=["sc_e_0950_6"]),
+        S.op("Exit"),
+        S.label("wc_world"),
+        flag("ScenarioFlag2", 205),
+        S.op("RemoveTelepoCache"),
+        S.op("ChangeMap", i=[WOR_MAP, EBOTS_WORLD_POINT, 0, 0, 0, 0]),
         S.op("Exit"),
     ])
     return sc
@@ -4680,6 +4747,9 @@ def magitek_ifrit_shiva():
     return out
 
 
+OWZER_EXIT = (282, 9)   # Jidoor (Map_20430, whose door leads to the WoR mansion, 442): (21, 14), outside the door
+
+
 def owzer_mansion():
     """Owzer's Mansion (WC event/owzer_mansion.py; map 446): the seed's reward immediately
     after Chadarnook, instead of making the player inspect Lakshmi's bookshelf.
@@ -4707,6 +4777,10 @@ def owzer_mansion():
             if_flag(WC_FLAGS, CHECK_FLAGS["owzer_mansion"], 1, "@closed"),
             fade_in(),                         # the post-battle room starts black
         ] + give("owzer_mansion", done, theme=50) + [
+            # then out to Jidoor by the mansion's door, as SNES WC (vanilla's LoadMap at CB/4E1F:
+            # SNES 0xC6 at 16,14 = Jidoor's point 9). Before 0.6.44 the party stayed in the room.
+            fade_out(),
+            S.op("ChangeMap", i=list(OWZER_EXIT)),
             S.op("Exit"),
             S.label("closed"),
             S.op("Exit"),
@@ -5074,7 +5148,7 @@ SCRIPTS = [opening, blackjack_helm, falcon_helm, blackjack_party_npc, falcon_par
            figaro_castle_wob, mt_kolts_start, mt_kolts_map, mt_kolts, magitek_024_start, magitek_024, doma_stooges, doma_stooges_lines, veldt, veldt_world, veldt_battle, ultima_intros, nelapa_battle, wrexsoul_battle, ultros_battles, boss_battle_events,
            fanatics_tower, fanatics_tower_dragon, magimaster, dragons, auction_golem, auction_zona_seeker, kefka_tower_atma, final_kefka,
            fc_airship_trip, fc_arrive, fc_airship_return, fc_beast, fc_statues, fc_escape, veldt_cave_start, veldt_cave_shadow,
-           veldt_cave_relm, lete_river_start, lete_river, imperial_observation_post_map,
+           veldt_cave_relm, veldt_cave_thamasa, lete_river_start, lete_river, imperial_observation_post_map,
            sealed_gate_start, sealed_gate, sealed_gate_after,
            sealed_gate_map, serpent_trench_start, serpent_trench_cave, serpent_trench_cliff, serpent_trench, nikeah_ferry,
            phantom_train_start, phantom_train, south_figaro_cave_map, south_figaro_cave_start, south_figaro_cave,
