@@ -4,6 +4,17 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
 
 ## Live progress (newest first)
 
+- 2026-12-10: **0.6.50: no unit of an earlier battle in a new battle's act** (kit SnesAiHost, BNW 0.26.91's fix).
+  Enemy AI targets (SnesAiTargets) were kept in maps keyed by act and unit addresses and cleared only when a later
+  enemy act was made, so a new battle's party act at a reused address could get an earlier battle's party member back
+  (12-10 BNW Deck freeze: a second strike hit the old unit and its throw waited on a missing sprite). Now `planned` and
+  the kept maps clear in Create_Postfix, a kept entry applies only to the attacker it was made for, and a restored unit
+  must be in this battle; a dropped entry logs `<who>'s act is at an old enemy act's address`. Harness `aikept stash
+  p<N>` / `aikept plant [nocheck]`. Kit pin wc-0.6.50-ai-kept c3b63bd = 0.6.49's wc-0.6.49-learners b01d253 + a30a552.
+  Gate: ff6-mod pr/build/batches/wc-0.6.50-gate.json (pr/build/ai-kept/make_gates.py) on the laptop with the exact zip:
+  reuse-nocheck reproduces (`Mog -> a monster`), reuse-check drops the entry (`Celes's act is at an old enemy act's
+  address`) and returns to the field; both PASS (report 20261210-141242). Zip = 0.6.49's (keeps its port_spells.py) +
+  DLL f6b625b7 (reports 0.6.50), SHA-256 33bc9827...102bf6.
 - 2026-12-10: **0.6.49: technique learners are the command's holders.** A Moogle Cup player (seed r8spo3v65wxh, Edgar
   holds SwdTech, WC 0.6.13-0.6.17): Bushido "still requires a katana" under -stra. Not the weapon list (90 weapons, as
   bushido_all showed): CommandUtility.IsAvailable is false for a holder who knows no technique, and the port gave the
