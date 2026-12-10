@@ -4,6 +4,19 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
 
 ## Live progress (newest first)
 
+- 2026-12-10: **0.6.48: a second strike never hits an ally you didn't aim at.** Kit AutoTargets.RepairStale (BNW
+  0.26.80's guard, here since 0.6.40) swapped any party member from an earlier battle for the same character in this
+  battle; on 12-10 a BNW Deck run showed a two-strike Fight aimed at a monster handing its second strike an earlier
+  battle's Mog, which the guard kept on Mog. Now Remember (CreateActFunction prefix) records each party act's side
+  when its action is made (monsters / party / both); an old party member in an act made aimed only at monsters
+  (attacker not confused) goes to one of this fight's monsters, while a Fight aimed at an ally, a confused attacker
+  and a monster's act keep the same character. Log adds `(made aimed at <side>, target type N)`. Kit pin
+  wc-0.6.48-stale-side 2817327 = 0.6.47's wc-0.6.47-abilitysort f06f6ca + the BNW 0.26.89 change
+  (bnw-0.26.89-stale-side 646475d). Gate: ff6-mod pr/build/batches/wc-0.6.48-gate.json on the laptop with the exact
+  zip (pr/build/stale-side/make_gates.py; formation 37, only party member 0 acting in the second battle):
+  aimed-at-monsters `Mog -> a monster (made aimed at monsters)` and aimed-at-ally `Mog -> Mog (made aimed at party)`
+  both PASS. Zip = 0.6.47's + DLL 11ceee42 (reports 0.6.48), SHA-256 7f6d3f47...2c80c1. No new seed needed.
+
 - 2026-12-10: **0.6.47: Sort and rearrange Lores, Dances and Rages.** The kit's AbilitySort (PrKit/Ff6/AbilitySort.cs,
   from BNW 0.26.85/0.26.87) gives the Abilities menu's Lore, Dance and Rage lists the Sort window Magic has: ID,
   Alphabetical (the shown names), Learned, Custom, and for Lore MP up/down; battle lists read the same stored order.
