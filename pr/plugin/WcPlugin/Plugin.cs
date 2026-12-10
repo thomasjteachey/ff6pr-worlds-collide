@@ -18,7 +18,7 @@ namespace WorldsCollide.PR
     public class Plugin : BasePlugin
     {
         public const string Guid = "ff6mod.worldscollide";
-        public const string Version = "0.6.43";
+        public const string Version = "0.6.44";
         internal static ManualLogSource L;
         internal static string Folder;
         internal static bool WcMode;
@@ -60,16 +60,7 @@ namespace WorldsCollide.PR
                 "of those recruited before) and a rejoin keeps its level. PR: the Pixel Remaster's own levelling on top (each join raised " +
                 "to the others' average, plus an offset on a first join).").Value.Trim().Equals("PR", System.StringComparison.OrdinalIgnoreCase);
             // a new WC game's Config values (the game's Config menu opens only once a game runs)
-            WcEvents.NewGameBattleSpeed = PrKit.NewGameConfig.Speed(Config.Bind("NewGame", "BattleSpeed", "Fast",
-                "Battle Speed a new Worlds Collide game starts with: Very Slow, Slow, Normal, Fast, Very Fast, or Keep (the game's own).").Value);
-            WcEvents.NewGameMessageSpeed = PrKit.NewGameConfig.Speed(Config.Bind("NewGame", "BattleTextSpeed", "Very Fast",
-                "Battle Message Speed a new Worlds Collide game starts with: Very Slow .. Very Fast, or Keep.").Value);
-            var dash = Config.Bind("NewGame", "Movement", "Run", "Movement a new Worlds Collide game starts with: Run (auto-dash on), Walk, or Keep.").Value.Trim();
-            WcEvents.NewGameAutoDash = dash.Equals("Run", System.StringComparison.OrdinalIgnoreCase) ? true
-                : dash.Equals("Walk", System.StringComparison.OrdinalIgnoreCase) ? false : (bool?)null;
-            var cm = Config.Bind("NewGame", "CursorMemory", "On", "Cursor Memory a new Worlds Collide game starts with: On, Off, or Keep.").Value.Trim();
-            WcEvents.NewGameCursorMemory = cm.Equals("On", System.StringComparison.OrdinalIgnoreCase) ? true
-                : cm.Equals("Off", System.StringComparison.OrdinalIgnoreCase) ? false : (bool?)null;
+            WcNewGameSettings.Init(Config);   // [NewGame], also rows on the WC screen
             WcTimer.Init(Config);   // the run timer and LiveSplit ([Timer], [LiveSplit])
             WcTracker.Init(Config); // the autotracker's file and web server ([Tracker])
             WcSoftReset.Init(Config);
