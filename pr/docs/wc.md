@@ -4,6 +4,19 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
 
 ## Live progress (newest first)
 
+- 2026-12-10: **0.6.49: technique learners are the command's holders.** A Moogle Cup player (seed r8spo3v65wxh, Edgar
+  holds SwdTech, WC 0.6.13-0.6.17): Bushido "still requires a katana" under -stra. Not the weapon list (90 weapons, as
+  bushido_all showed): CommandUtility.IsAvailable is false for a holder who knows no technique, and the port gave the
+  level rows (learning.csv type 1) to Cyan's job 3 / Sabin's job 6 only, so a holder away from Cyan learned nothing
+  until Cyan joined and StartSkills.Sync shared his. SNES WC (data/swdtechs.py, blitzes.py) makes the command's holders
+  the learners (each at its own level, on joining and after battles; -sel / -bel: every character). Kit
+  port_spells (branch wc-0.6.49-learners b01d253 on 2817327): under WC_FLAGS each learner job gets the rows, the
+  vanilla job keeps them only as a learner (generate.log `sel learners (jobs): [5]; job 3 learns none`). WcTest
+  `bushido_holder` (new) and `bushido_all` (now asks the seed's Bushido holder) on r8spo3v65wxh: Edgar joins at level 3
+  knowing Fang, Bushido available with his weapon and a dagger on the field and in battle; batch ff6-mod
+  pr/build/batches/wc-0.6.49-gate.json on the laptop with the exact zip, PASS. Zip = 0.6.48's + DLL + generator
+  tools/port_spells.py. Seeds made before 0.6.49 keep the old rows until generated again.
+
 - 2026-12-10: **0.6.48: a second strike never hits an ally you didn't aim at.** Kit AutoTargets.RepairStale (BNW
   0.26.80's guard, here since 0.6.40) swapped any party member from an earlier battle for the same character in this
   battle; on 12-10 a BNW Deck run showed a two-strike Fight aimed at a monster handing its second strike an earlier

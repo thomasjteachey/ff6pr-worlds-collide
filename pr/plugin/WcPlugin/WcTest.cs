@@ -2422,6 +2422,7 @@ namespace WorldsCollide.PR
             if (name == "auction_operand") return Plan_auction_operand();
             if (name == "atb") return Plan_atb(name);
             if (name == "bushido_all") return Plan_bushido_all(name);
+            if (name == "bushido_holder") return Plan_bushido_holder(name);
             if (name == "warp_world") return Plan_warp_world(name);
             if (name == "minimap") return Plan_minimap(name);
             if (name == "newgame_rows") return Plan_newgame_rows(name);
