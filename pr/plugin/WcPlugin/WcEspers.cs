@@ -12,12 +12,13 @@ namespace WorldsCollide.PR
             PrKit.Ff6.SnesEsperEquip.Apply(h, new PrKit.Ff6.SnesEsperEquipMod
             {
                 Name = "seed esper restrictions",
-                On = () => Plugin.WcMode,
+                On = () => Plugin.WcMode && !WcBnwRules.On,   // -bnw: BNW's esper users
                 CanEquip = CanEquip,
                 Rejected = EquipRejected,
             });
-            SnesEsperBonus.Seed = () => Plugin.WcMode ? WcSeeds.Active?.EsperBonus : null;
-            SnesEsperBonus.Vanilla = () => Plugin.WcMode ? WcSeeds.Active?.EsperBonusVanilla : null;
+            // -bnw: BNW's esper levels replace the level-up bonuses (its EsperHooks)
+            SnesEsperBonus.Seed = () => Plugin.WcMode && !WcBnwRules.On ? WcSeeds.Active?.EsperBonus : null;
+            SnesEsperBonus.Vanilla = () => Plugin.WcMode && !WcBnwRules.On ? WcSeeds.Active?.EsperBonusVanilla : null;
             SnesEsperBonus.SetText = WcEvents.SetText;
             SnesEsperBonus.Tag = "[wc]";
             SnesEsperBonus.Patch(h, extendedLevels: false);

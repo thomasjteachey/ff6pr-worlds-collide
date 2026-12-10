@@ -2447,6 +2447,7 @@ namespace WorldsCollide.PR
             if (name == "status_timers")
                 return StatusTimersPlan();
 if (name == "enemy_ai") return Plan_enemy_ai(name);
+            if (name == "bnw_rules") return Plan_bnw_rules(name);
             if (name == "entry_exit_probe") return Plan_entry_exit_probe(name);
             if (name == "enemy_ai_sweep" || name.StartsWith("enemy_ai_sweep@")) return Plan_enemy_ai_sweep(name);
             if (name.StartsWith("enemy_ai_each@")) return Plan_enemy_ai_each(name);

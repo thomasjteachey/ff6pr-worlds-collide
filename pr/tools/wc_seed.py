@@ -380,6 +380,21 @@ def box_pools():
     return {"boss": boss, "noboss": noboss}
 
 
+# The port's own flags (wc_flags_export.PORT_SECTIONS): taken out before WC runs (its argparse doesn't know
+# them), kept in the seed's flags (the plugin reads them there). -bnw: BNW's combat (tools/wc_bnw_overlay.py).
+PORT_FLAGS = {"-bnw"}
+# BNW's data for -bnw: WC_BNW_DIR, else the WC data folder's bnw/ beside the generator bundle (a player's game:
+# BepInEx/WorldsCollide/bnw), else the development PC's build/wc-bnw/bnw (tools/wc_bnw_overlay.py build)
+BNW_DIR = os.environ.get("WC_BNW_DIR") or next(
+    (d for d in (os.path.join(os.path.dirname(ROOT), "bnw"), os.path.join(ROOT, "build", "wc-bnw", "bnw"))
+     if os.path.exists(os.path.join(d, "overlay.json"))), os.path.join(os.path.dirname(ROOT), "bnw"))
+
+
+def wc_flags_only(flags):
+    """The flags WC itself takes (the port's own taken out)."""
+    return " ".join(f for f in shlex.split(flags) if f not in PORT_FLAGS)
+
+
 def generate(a, flags, out):
     """The seed folder `out` (main() holds its lock): WC and the port in out.work, packed into out.
     Everything this run writes is in those two: generations into other folders run side by side."""
@@ -397,7 +412,7 @@ def generate(a, flags, out):
     rom = os.path.join(work, "wc_out.bin" if ROMFREE else "wc.sfc")
     dump = os.path.join(work, "wc_events.json")
     wc_out = run([sys.executable, os.path.join(HERE, "wc_run.py"), dump, "-i", P.VANILLA_ROM, "-o", rom, "-s", a.seed]
-                 + shlex.split(flags), WC, log)
+                 + shlex.split(wc_flags_only(flags)), WC, log)
     if ROMFREE:
         S.MEMORY[os.path.abspath(rom)] = S.rom_bytes(rom)   # WC's working bytes, for the port
     # natural_lv1: a Terra learner's level-1 spell has its learning row (port_spells.py; WcSpells
@@ -433,7 +448,14 @@ def generate(a, flags, out):
     import wc_events
     import wc_npcs
     npc_dump = os.path.splitext(dump)[0] + "_npcs.json"
-    wc_npcs.apply(npc_dump, shlex.split(flags), port_dir, lambda m: log.write(m + "\n"))
+    wc_npcs.apply(npc_dump, shlex.split(wc_flags_only(flags)), port_dir, lambda m: log.write(m + "\n"))
+    if "-bnw" in shlex.split(flags):
+        say("laying Brave New World's rules over the seed")
+        import wc_bnw_overlay
+        if not os.path.exists(os.path.join(BNW_DIR, "overlay.json")):
+            say(f"error: BNW's data for -bnw isn't installed ({BNW_DIR})")
+            raise SystemExit(1)
+        info["bnw"] = wc_bnw_overlay.apply(port_dir, BNW_DIR, lambda m: log.write(m + "\n"))
     info["ghost_shop"] = wc_events.ghost_shop_seed(npc_dump, port_dir)
 
     say("packing the seed")

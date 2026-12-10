@@ -1,0 +1,72 @@
+using System;
+using System.IO;
+using System.Linq;
+using BepInEx.Configuration;
+using HarmonyLib;
+using PrKit.Ff6;
+
+namespace WorldsCollide.PR
+{
+    // -bnw, "Use BNW rules" (the user, 2026-12-10): a seed made with it plays by Brave New World's combat rules.
+    // The seed is generated as any other, then the generator lays BNW's combat data over it (wc_seed.py, tools/
+    // wc_bnw_overlay.py: monsters, their AI, spells, items, statuses, growth, BNW's monster pictures), and this
+    // turns on BNW's rules (../BnwRules, BNW's own source, synced by the workshop's tools/wc_bnw_sync.py):
+    // Esper Levels and Spell Points, its formulas, statuses, commands, ATB, waits, relics, items and enemy AI.
+    // Where WC randomized the same thing, BNW's wins: WC's own steal, esper bonus and equip, Bushido charge,
+    // relic penalty and Suplex rules stand down while it's on (WcBnwRules.On). The seed's characters, commands,
+    // checks, rewards, shops, formations, bosses, scaling and challenges stay WC's.
+    // The rules switch with the active seed (each frame); see BnwHost.SetActive for what stays until a restart.
+    static class WcBnwRules
+    {
+        internal const string Flag = "-bnw";
+        internal static bool Installed;
+        internal static string Error;
+        static string flagsFor;
+        static bool seedHasFlag;
+
+        // BNW's rules are on now (the active seed was made with -bnw)
+        internal static bool On => BraveNewWorld.PR.BnwGate.Active;
+
+        internal static string DataPath => Path.Combine(WcDataDir.Root, "bnw", "bnw_data.json");
+
+        // after WC's own hooks (their kit settings are the host's that BNW's keep for its off state)
+        internal static void Patch(Harmony h)
+        {
+            BraveNewWorld.PR.Plugin.L = Plugin.L;
+            if (!File.Exists(DataPath))
+            {
+                Error = $"no {DataPath}";
+                Plugin.L.LogWarning($"[bnw] BNW rules unavailable: {Error}");
+                return;
+            }
+            // BNW's own options (the BNW mod's names and defaults) in a file of their own
+            var cfg = new ConfigFile(Path.Combine(BepInEx.Paths.ConfigPath, "ff6mod.worldscollide.bnwrules.cfg"), true);
+            BraveNewWorld.PR.BnwHost.HostClock = SnesClockRules.Vanilla;
+            BraveNewWorld.PR.BnwHost.HostHitRates = () =>
+            {
+                var line = SnesHitRates.Set("WC", SnesHitRates.NotOnSnes, null);
+                if (line != null) Plugin.L.LogInfo(line);
+            };
+            Installed = BraveNewWorld.PR.BnwHost.Install(h, cfg,
+                new BraveNewWorld.PR.BnwHost.Options { Standalone = false, DataPath = DataPath });
+            if (!Installed) Error = "BNW's data didn't load (see the log)";
+        }
+
+        // each frame (WcRunner): the active seed decides
+        internal static void Update()
+        {
+            if (!Installed) return;
+            var flags = Plugin.WcMode ? WcSeeds.Active?.Flags : null;
+            if (!ReferenceEquals(flags, flagsFor))
+            {
+                flagsFor = flags;
+                seedHasFlag = HasFlag(flags);
+            }
+            var line = BraveNewWorld.PR.BnwHost.SetActive(seedHasFlag);
+            if (line != null) Plugin.L.LogInfo(line);
+        }
+
+        internal static bool HasFlag(string flags) =>
+            !string.IsNullOrEmpty(flags) && flags.Split((char[])null, StringSplitOptions.RemoveEmptyEntries).Contains(Flag);
+    }
+}

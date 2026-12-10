@@ -2435,6 +2435,12 @@
    "label": "Event Timers None",
    "help": "Collapsing House, Opera House, and Floating Continent timers removed",
    "type": "bool"
+  },
+  "-bnw": {
+   "flag": "-bnw",
+   "label": "Use BNW Rules",
+   "type": "bool",
+   "help": "Play the seed by Brave New World's combat rules: Esper Levels and Spell Points, BNW's monsters, their AI and spells, its items, statuses, formulas, commands and ATB. Where WC randomized the same thing, BNW's wins; the seed's characters, checks, rewards, shops, bosses and scaling stay WC's."
   }
  },
  "sections": [
@@ -3722,6 +3728,16 @@
        "label": "None"
       }
      ]
+    }
+   ],
+   "port": "yes"
+  },
+  {
+   "title": "Brave New World",
+   "rows": [
+    {
+     "kind": "flag",
+     "flag": "-bnw"
     }
    ],
    "port": "yes"

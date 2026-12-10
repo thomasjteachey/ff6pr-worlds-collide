@@ -18,7 +18,7 @@ namespace WorldsCollide.PR
     public class Plugin : BasePlugin
     {
         public const string Guid = "ff6mod.worldscollide";
-        public const string Version = "0.6.50";
+        public const string Version = "0.6.51";
         internal static ManualLogSource L;
         internal static string Folder;
         internal static bool WcMode;
@@ -136,6 +136,7 @@ namespace WorldsCollide.PR
                 ("ability sort", h => { if (WcMode) AbilitySorting(h); }),
                 ("ability scaling", WcAbilityScaling.Patch), ("atb", SnesAtb.Patch), ("status ticks", SnesStatusTicks.Patch), ("encounters", WcEncounters.Patch), ("entrances", WcEntrances.Patch), ("warp", WcWarp.Patch), ("minimap", WcMinimap.Patch), ("enemy ai", WcEnemyAi.Patch),
                 ("snes rules", WcSnesRules.Patch), ("join levels", WcJoinLevels.Patch), ("swdtech", WcSwdTech.Patch),
+                ("bnw rules", WcBnwRules.Patch),   // last: BNW's rules keep WC's kit settings for when they're off (-bnw)
             })
                 Defer(name, () => patch(harmony), $"{name} hooks failed, those options are off");
             // WcTest is intentionally not touched in a normal launch: its large IL2CPP type
@@ -148,6 +149,7 @@ namespace WorldsCollide.PR
             L.LogInfo($"Worlds Collide {defs.WcVersion}: {defs.Flags.Count} flags, {defs.Presets.Count} presets; generator: " +
                       (err ?? $"{py} {script}"));
             AddComponent<WcRunner>();
+            AddComponent<BraveNewWorld.PR.BnwRunner>();   // BNW's per-frame checks, only while its rules are on (-bnw)
             Lap("runner");
             L.LogInfo($"[wc] load: {loadClock.Elapsed.TotalSeconds:0.00} s (ms: {laps}); {Deferred.Count} parts wait for the first frames");
         }
@@ -209,6 +211,7 @@ namespace WorldsCollide.PR
                 Plugin.Features?.Update(); t = WcPerf.Lap(0, "kit", t);
                 InputDiag.Update(); t = WcPerf.Lap(1, "inputlog", t);
                 WcSeeds.Update(); t = WcPerf.Lap(2, "seeds", t);
+                WcBnwRules.Update();   // -bnw: BNW's rules follow the active seed
                 if (++sceneCheck % 10 == 1) onTitle = GameScene.OnTitle();
                 WcSeeds.UpdateNewGame(onTitle);
                 WcTimer.Update(onTitle);
@@ -221,7 +224,7 @@ namespace WorldsCollide.PR
                 WcObjectives.Poll(); t = WcPerf.Lap(4, "poll", t);
                 if (WcScreenState.Active) WcScreen.Update(); t = WcPerf.Lap(5, "screen", t);
                 BattleLifecycle.Update(formationWaitFrames: 30); t = WcPerf.Lap(6, "scaling", t);
-                WcEnemyAi.Update(); t = WcPerf.Lap(11, "enemy-ai", t);
+                if (!WcBnwRules.On) WcEnemyAi.Update(); t = WcPerf.Lap(11, "enemy-ai", t);   // -bnw: BnwRunner runs the AI clock
                 SnesStatusTicks.Track();
                 SnesAutobattle.Watch();
                 SnesMpNumbers.Update();
