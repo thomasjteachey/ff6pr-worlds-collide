@@ -1585,9 +1585,7 @@ def arrive_on_entry(sc, x, y, label="wc_arrive"):
         S.op("Call", i=[f"@{label}_place"]),
         S.op("Jump", i=["@vanilla"]),
     ] + puppets(f"{label}_place", (-1001,),
-                lambda k: [S.op("SetPos", i=[x, y], s=["Default"], kind=2), S.op("LookAt", i=[2], kind=2),
-                           # standing (the Veldt cave's end leaves the leader's Dying pose on)
-                           S.op("PlayAnim", i=[0, 1], s=["LookDown"], kind=2)]))
+                lambda k: [S.op("SetPos", i=[x, y], s=["Default"], kind=2), S.op("LookAt", i=[2], kind=2)]))
 
 
 def thamasa_wor_map():
@@ -2482,13 +2480,16 @@ def veldt_cave(name):
     S.hook(sc, 5, "wc_reward", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
     ] + give("veldt_cave_wor", [("ScenarioFlag2", 116), ("ScenarioFlag2", 117)]) + [
+        # the leader stands up from the scene's Dying pose (ms[4]) as vanilla's own LookDown does; it
+        # carries over the map change (a map script's PlayAnim waits, and the map never fades in)
+        S.op("Call", i=["@wc_stand"]),
         S.op("FadeOut", i=[0, 0, 0, 255], r=[0.7]),
         # as vanilla's flight leaves it (sc_e_0744_3 [45]), on SNES WC's tile
         S.op("SetVehicle", i=[FALCON, WOR_MAP, VELDT_FALCON[0], VELDT_FALCON[1], 0, 3]),
         flag(WC_FLAGS, ARRIVE),
         S.op("ChangeMap", i=[311, 1, 0, 0, 0, 0]),
         S.op("Exit"),
-    ])
+    ] + puppets("wc_stand", (-1001,), lambda k: [S.op("PlayAnim", i=[0, 1], s=["LookDown"], kind=2)]))
     return sc
 
 
