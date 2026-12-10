@@ -288,6 +288,15 @@ namespace WorldsCollide.PR
 
         static List<UiRow> Rows() => Track ? TrackRows() : page == 0 ? MainRows() : FlagRows(Defs.Sections[page - 1]);
 
+        // for WcTest: the first page's rows as "label = value", and Left/Right on the row with a given label
+        internal static List<string> MainRowTexts() => MainRows().Select(r => (r.Header ? "# " : "") + r.Label + (r.Value != "" ? " = " + r.Value : "")).ToList();
+        internal static bool StepMainRow(string label, int dir)
+        {
+            var row = MainRows().FirstOrDefault(r => !r.Header && r.Label == label && r.Step != null);
+            row?.Step(dir, 1);
+            return row != null;
+        }
+
         static List<UiRow> MainRows()
         {
             var rows = new List<UiRow>();
@@ -359,6 +368,12 @@ namespace WorldsCollide.PR
                        "Then start a New Game. Saves remember their seed.",
                 Activate = Generate,
             });
+            rows.Add(new UiRow { Header = true, Label = "New game settings (Left/Right to change)" });
+            foreach (var s in WcNewGameSettings.Rows())
+            {
+                var step = s.Step;
+                rows.Add(new UiRow { Label = s.Label, Value = s.Value, Help = s.Help, Indent = 1, Step = (d, _) => step(d) });
+            }
             rows.AddRange(RaceRows(title));
             rows.AddRange(ArchipelagoRows(title));
             rows.Add(new UiRow { Header = true, Label = "Pages marked * work partly in the Pixel Remaster port; dimmed ones not yet (WC's events)." });
