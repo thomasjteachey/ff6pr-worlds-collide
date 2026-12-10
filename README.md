@@ -16,6 +16,12 @@ works from out of your own copy of the game (no game files are distributed).
 On the title screen choose **Worlds Collide**, pick a preset or paste flags, then
 **Generate and play this seed** and start a New Game.
 
+Brave New World rules: the flag screen's last section, **Brave New World > Use BNW Rules** (`-bnw`),
+plays the seed by Brave New World's combat: Esper Levels and Spell Points, BNW's monsters with their
+AI and spells, its items, statuses, formulas, commands and ATB. The seed itself is made as usual
+(characters, checks, rewards, shops, bosses and scaling stay WC's); where WC randomized the same
+thing, BNW's wins. Seeds without the flag play exactly as before.
+
 Racing: the field menu's **Track** has a **Timer** page with the run's load-free time (map and
 save loads don't count, so a PC and a Steam Deck race on equal terms), its splits, and options:
 the timer in the screen's corner, what splits (objectives, bosses, checks), and LiveSplit. With
@@ -76,5 +82,6 @@ The plugin builds against your game's BepInEx (`-p:GameDir=<folder>` if it isn't
 
 ## Credits
 
-Worlds Collide by AtmaTek and its contributors (MIT). BepInEx, Il2CppInterop, HarmonyX,
+Worlds Collide by AtmaTek and its contributors (MIT). Brave New World by Synchysi and its
+contributors (the rules behind `-bnw`). BepInEx, Il2CppInterop, HarmonyX,
 Magicite by Silvris. FINAL FANTASY VI is Square Enix's; this is an unofficial fan mod.

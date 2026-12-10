@@ -4,6 +4,23 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
 
 ## Live progress (newest first)
 
+- 2026-12-10: **0.6.51: Use BNW Rules (`-bnw`)** (the user: "use BNW rules: EL/SP, enemies/spell behaviors ported
+  over, all combat rules from BNW"; BNW's combat over a normal seed, BNW wins conflicts; ships publicly). The flag sits
+  in its own section after WC's (wc_flags_export PORT_SECTIONS); wc_seed.py takes it out before WC runs, then
+  tools/wc_bnw_overlay.py lays BNW's changed cells over the seed: monsters (not their pictures), AI scripts (327 slots),
+  abilities, items, weapons, armor, statuses, groups, growth, EXP, constants, learning, character base stats (not
+  for a character BNW leaves out: Gogo has 0 HP there) and 1483 system text lines (data: BepInEx/WorldsCollide/bnw,
+  built from a BNW install). In the plugin, BNW's own source (pr/plugin/BnwRules, synced from the workshop by
+  tools/wc_bnw_sync.py) is compiled in with BNW_RULES_SWITCH: every BNW hook checks BnwGate.Active, which
+  WcBnwRules sets from the active seed's flags each frame (BnwHost.SetActive: ATB numbers, status clock, hit
+  rates, esper store; item effects, relic constants and command weapons stay until a restart after leaving a
+  -bnw seed). WC's steal, SwdTech, relic penalty, Suplex and esper bonus/equip rules stand down while it's on, and
+  WcEnemyAi doesn't run. Kit (branch wc-0.6.51-bnw-rules 0b4c5a2 on 088d11d): shared single-mod modules keep a list
+  and pick the latest switched-on mod. Not in yet: BNW's monster pictures (WC keeps the PR's), BNW's formations,
+  shops, starting gear and commands (WC's). WcTest `bnw_rules` (rules on, Fire 18 MP / power 25, ATB K 75, BNW's
+  enemy AI, a battle logs BNW damage) and `enemy_ai` on a seed without the flag (WC's AI, BNW's rules off): ff6-mod
+  pr/build/batches/wc-bnw-rules.json on the laptop with the exact zip. BNW's own build with the gates: bnw-zombie-auto
+  PASS on the laptop.
 - 2026-12-10: **0.6.50: no unit of an earlier battle in a new battle's act** (kit SnesAiHost, BNW 0.26.91's fix).
   Enemy AI targets (SnesAiTargets) were kept in maps keyed by act and unit addresses and cleared only when a later
   enemy act was made, so a new battle's party act at a reused address could get an earlier battle's party member back

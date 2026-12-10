@@ -37,6 +37,30 @@ HELP = {
     "-frw": "Removes the worst flashes from story scenes (the Pixel Remaster's battle effects are its own).",
     "-frm": "Removes most flashes from story scenes (the Pixel Remaster's battle effects are its own).",
 }
+# The port's own flags (no flag of WC's: wc_seed.py takes them out before WC runs and acts on them itself),
+# in a section of their own after WC's. -bnw: Brave New World's combat over the seed (the user, 2026-12-10).
+PORT_SECTIONS = [
+    {"title": "Brave New World", "port": "yes", "flags": [
+        {"flag": "-bnw", "label": "Use BNW Rules", "type": "bool",
+         "help": "Play the seed by Brave New World's combat rules: Esper Levels and Spell Points, BNW's monsters, "
+                 "their AI and spells, its items, statuses, formulas, commands and ATB. Where WC randomized the same "
+                 "thing, BNW's wins; the seed's characters, checks, rewards, shops, bosses and scaling stay WC's."},
+    ]},
+]
+PORT_FLAGS = {f["flag"] for s in PORT_SECTIONS for f in s["flags"]}
+
+
+def add_port_flags(data):
+    """The port's own flags into an exported flag set (idempotent)."""
+    for s in PORT_SECTIONS:
+        for f in s["flags"]:
+            data["flags"][f["flag"]] = dict(f)
+        rows = [{"kind": "flag", "flag": f["flag"]} for f in s["flags"]]
+        data["sections"] = [x for x in data["sections"] if x["title"] != s["title"]]
+        data["sections"].append({"title": s["title"], "rows": rows, "port": s["port"]})
+    return data
+
+
 SECTION_NAMES = {"options": "Settings", "optional arguments": "Settings", "seed_spoilers": "Settings"}
 # choice rows whose flags share no name prefix
 CHOICE_NAMES = {("-open", "-cg"): "Game Mode"}
@@ -193,6 +217,13 @@ def export(parser, presets):
 
 
 def main():
+    if len(sys.argv) > 2 and sys.argv[1] == "--add-port-flags":   # an existing wc_flags.json, in place
+        path = os.path.abspath(sys.argv[2])
+        data = add_port_flags(json.load(open(path, encoding="utf-8")))
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=1, ensure_ascii=False)
+        print(f"port flags {sorted(PORT_FLAGS)} -> {path}")
+        return
     out = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(PROJECT, "pr", "plugin", "WcPlugin", "wc_flags.json")
     presets = json.load(open(PRESETS, encoding="utf-8")) if os.path.exists(PRESETS) else {}
     os.chdir(WC)
@@ -202,6 +233,7 @@ def main():
     import version  # noqa: E402
     data = export(args.parser, presets)
     data["wc_version"] = version.__version__
+    add_port_flags(data)
     with open(out, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=1, ensure_ascii=False)
     n = sum(len(s["rows"]) for s in data["sections"])

@@ -3,6 +3,8 @@
     <PrGame>ff6</PrGame>
     <AssemblyName>WorldsCollide.PR</AssemblyName>
     <PrKitSeeds>true</PrKitSeeds>   <!-- the kit's seed system (PrKit/Seeds): flags, generator, seed library -->
+    <!-- BNW's rules for -bnw (Use BNW rules): ..\BnwRules, each hook on only while BnwGate.Active -->
+    <DefineConstants>$(DefineConstants);BNW_RULES_SWITCH</DefineConstants>
   </PropertyGroup>
   <!-- the modding kit (plugin/PrKit/*.cs: LiveData, MagiciteDir, SingleGamepad, ...) and the game's
        BepInEx + interop references; GameDir comes from plugin/PrKit/Games.props -->
@@ -13,6 +15,7 @@
   </PropertyGroup>
   <Import Project="$(KitProps)" />
   <ItemGroup>
+    <Compile Include="..\BnwRules\**\*.cs" />
     <None Include="wc_flags.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- dotnet build -c Release -p:Deploy=true  (game must be closed). The generator bundle and

@@ -32,7 +32,7 @@ namespace WorldsCollide.PR
 
         static StealOutcome? Choose(StealAttempt attempt)
         {
-            if (!Plugin.WcMode || WcSeeds.Active == null) return null;
+            if (!Plugin.WcMode || WcSeeds.Active == null || WcBnwRules.On) return null;   // -bnw: BNW's Steal
             Refresh();
             if (mode == 0 || !attempt.HasItemTarget) return null;
             var calculator = attempt.Calculator;

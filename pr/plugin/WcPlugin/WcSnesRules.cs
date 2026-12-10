@@ -30,11 +30,11 @@ namespace WorldsCollide.PR
             if (HitRates != null) Plugin.L.LogInfo(HitRates);
             SnesRelicPenalties.Apply(h, new SnesRelicPenaltiesMod
             {
-                Name = "WC", Offering = true, Genji = Genji, Enabled = () => Plugin.WcMode && WcSeeds.Active != null,
+                Name = "WC", Offering = true, Genji = Genji, Enabled = () => Plugin.WcMode && WcSeeds.Active != null && !WcBnwRules.On,
             });
             SnesSuplex.Apply(h, new SnesSuplexMod
             {
-                Name = "WC", NoSuplex = SnesSuplexRules.VanillaWithCopies, Enabled = () => Plugin.WcMode && WcSeeds.Active != null,
+                Name = "WC", NoSuplex = SnesSuplexRules.VanillaWithCopies, Enabled = () => Plugin.WcMode && WcSeeds.Active != null && !WcBnwRules.On,
             });
         }
     }
