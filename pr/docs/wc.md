@@ -4,6 +4,16 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
 
 ## Live progress (newest first)
 
+- 2026-12-10: **0.6.47: Sort and rearrange Lores, Dances and Rages.** The kit's AbilitySort (PrKit/Ff6/AbilitySort.cs,
+  from BNW 0.26.85/0.26.87) gives the Abilities menu's Lore, Dance and Rage lists the Sort window Magic has: ID,
+  Alphabetical (the shown names), Learned, Custom, and for Lore MP up/down; battle lists read the same stored order.
+  Plugin.cs AbilitySorting(), in the option-hook list, only in WcMode. Kit pin wc-0.6.47-abilitysort f06f6ca = wc-0.6.46-feet
+  11cf9d9 + MenuKeys (the pin lacked it) + AbilitySort + its choices. Gate: ff6-mod pr/build/batches/wc-ability-sort-nogfx.json
+  on the Deck's test copy with the exact zip (first start made the game data in game), the Deck's BNW saves copied under
+  WC's names (build/save_sandbox/absort_{leap,thamasa}_WorldsCollide): Gau's Rages Alphabetical then Custom swap, Mog's
+  Dances Custom swap, Strago's Lores MP-descending then Custom swap, Magic keeps the game's own choices; all PASS.
+  Zip = 0.6.46's + DLL 3a645fed (reports 0.6.47), SHA-256 10b842f0...b418881a. No new seed needed.
+
 - 2026-12-09: **0.6.42: Rage descriptions.** WC's SNES Rage menu shows each rage's second attack
   (menus/rage.py: a spell, or the monster's special as "name: effect"); the PR showed nothing. New seeds
   get that line in each Rage ability's description (the battle's Rage list and the Skills menu): kit
