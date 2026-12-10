@@ -1,5 +1,5 @@
 // The bushido_all check (2026-12-09): WC's -stra (SwdTech Runic All) keeps every weapon allowed for Bushido and
-// Runic through a new game, a battle and a map change.
+// Runic through a new game, a battle and a map change, asked for the seed's Bushido holder (Cyan until 0.6.49).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -32,6 +32,14 @@ namespace WorldsCollide.PR
             }
             return new List<(float, Func<bool>)>
             {
+                // the seed's Bushido holder in the party (seed r8spo3v65wxh: Edgar, who learns the techniques by level since
+                // 0.6.49; Cyan learns none there)
+                (2f, () =>
+                {
+                    var members = Last.Management.UserDataManager.Instance()?.GetPartyMemberData()?.ToArray();
+                    if (members != null && !members.Any(c => c != null && PrKit.Ff6.StartSkills.Has(c, PrKit.Ff6.StartSkills.Bushido))) WcEvents.Join(5);
+                    return true;
+                }),
                 (2f, () =>
                 {
                     Check(WcSeeds.Active?.Flags?.Split(' ').Contains("-stra") ?? false, "bushido_all: the seed has -stra");
@@ -53,8 +61,8 @@ namespace WorldsCollide.PR
                             catch (Exception e) { answer = e.GetType().Name; }
                             Plugin.L.LogInfo($"[wc test] bushido_all: {c.Name} (status {c.characterStatusId}) holds [{string.Join(" ", held)}]: Bushido available {answer}");
                         }
-                    // Cyan (knows the techniques) with other weapons in hand: Edgar's, and each weapon in the bag
-                    var cyan = party?.ToArray().FirstOrDefault(c => c != null && c.characterStatusId == 3);
+                    // the Bushido holder (knows techniques) with other weapons in hand: the party's, and each weapon in the bag
+                    var cyan = party?.ToArray().FirstOrDefault(c => c != null && PrKit.Ff6.StartSkills.Has(c, PrKit.Ff6.StartSkills.Bushido));
                     if (cmd != null && cyan?.EquipmentData != null)
                     {
                         Last.Defaine.EquipSlotType hand = default;
@@ -79,7 +87,7 @@ namespace WorldsCollide.PR
                             }
                         }
                         finally { if (own != null) cyan.EquipmentData[hand] = own; }
-                        Check(rows.Count > 1 && allOk, $"bushido_all: Cyan's Bushido with each weapon in hand ({hand}; content:available) {string.Join(" ", rows)}");
+                        Check(rows.Count > 1 && allOk, $"bushido_all: the holder's Bushido with each weapon in hand ({hand}; content:available) {string.Join(" ", rows)}");
                     }
                     WcBattles.Queue(7);
                     return true;
@@ -88,13 +96,13 @@ namespace WorldsCollide.PR
                 {
                     Read("in battle");
                     // the battle menu's question (BattleCommandSelectController -> CommandUtility.IsAvailable with the party
-                    // and the bag): Cyan with a dagger (95) in hand
+                    // and the bag): the holder with a dagger (95) in hand
                     var um = Last.Management.UserDataManager.Instance();
                     var party = um?.GetPartyMemberData();
-                    var cyan = party?.ToArray().FirstOrDefault(c => c != null && c.characterStatusId == 3);
+                    var cyan = party?.ToArray().FirstOrDefault(c => c != null && PrKit.Ff6.StartSkills.Has(c, PrKit.Ff6.StartSkills.Bushido));
                     var dagger = um?.GetOwnedItemsClone()?.ToArray().FirstOrDefault(i => i != null && i.ContentId == 95);
                     var cmd = Last.Data.Master.MasterManager.Instance?.GetData<Last.Data.Master.Command>(12);
-                    if (cyan?.EquipmentData == null || dagger == null || cmd == null) { Check(false, $"bushido_all (in battle): Cyan {cyan != null}, a dagger {dagger != null}"); return true; }
+                    if (cyan?.EquipmentData == null || dagger == null || cmd == null) { Check(false, $"bushido_all (in battle): a Bushido holder {cyan != null}, a dagger {dagger != null}"); return true; }
                     var hand = cyan.EquipmentData.ContainsKey((Last.Defaine.EquipSlotType)1) ? (Last.Defaine.EquipSlotType)1 : default;
                     var own = cyan.EquipmentData[hand];
                     try
@@ -103,7 +111,7 @@ namespace WorldsCollide.PR
                         var members = party.Cast<Il2CppSystem.Collections.Generic.IEnumerable<Last.Data.User.OwnedCharacterData>>();
                         var items = um.GetOwnedItemsClone().Cast<Il2CppSystem.Collections.Generic.IEnumerable<Last.Data.User.OwnedItemData>>();
                         bool ok = Last.Systems.CommandUtility.IsAvailable(cyan, cmd, members, items);
-                        Check(ok, $"bushido_all (in battle): Cyan's Bushido with a dagger (95) in hand, the party and bag passed: {ok}");
+                        Check(ok, $"bushido_all (in battle): the holder's Bushido with a dagger (95) in hand, the party and bag passed: {ok}");
                     }
                     finally { cyan.EquipmentData[hand] = own; }
                     return true;
