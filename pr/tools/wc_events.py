@@ -1585,7 +1585,9 @@ def arrive_on_entry(sc, x, y, label="wc_arrive"):
         S.op("Call", i=[f"@{label}_place"]),
         S.op("Jump", i=["@vanilla"]),
     ] + puppets(f"{label}_place", (-1001,),
-                lambda k: [S.op("SetPos", i=[x, y], s=["Default"], kind=2), S.op("LookAt", i=[2], kind=2)]))
+                lambda k: [S.op("SetPos", i=[x, y], s=["Default"], kind=2), S.op("LookAt", i=[2], kind=2),
+                           # standing (the Veldt cave's end leaves the leader's Dying pose on)
+                           S.op("PlayAnim", i=[0, 1], s=["LookDown"], kind=2)]))
 
 
 def thamasa_wor_map():

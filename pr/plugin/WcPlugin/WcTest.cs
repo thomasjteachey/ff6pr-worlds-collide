@@ -3154,6 +3154,12 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                         bool ok = mapNow == endCell[0] && at.HasValue && Math.Abs(at.Value.x - endCell[1]) < 0.5f && Math.Abs(at.Value.y - endCell[2]) < 0.5f;
                         if (!ok && ++endPolls < 15) { WcTest.plan.Insert(0, (1f, ends)); return true; }   // the runner's queue
                         Check(ok, $"{name}: ends on map {mapNow} at {at} (SNES WC: map {endCell[0]} at {endCell[1]},{endCell[2]}; script '{Integrator.Instance?.scriptName}')");
+                        // test only: shot=<png> (a graphics run): where the party stands, by the kit harness's shot
+                        if (req.TryGetValue("shot", out var shotPath))
+                        {
+                            var shot = typeof(global::PrKit.Harness).GetMethod("Shot", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+                            Plugin.L.LogInfo($"[wc test] {name}: shot {shot?.Invoke(null, new object[] { new[] { shotPath } }) ?? "(no kit shot)"}; player world {Field()?.player?.transform.position}");
+                        }
                         return true;
                     };
                     plan.Add((2f, ends));
