@@ -106,10 +106,12 @@ namespace WorldsCollide.PR
                 ModSaves.Apply(harmony, "WorldsCollide");
             }
             // one controller, one input on the Steam Deck ([Input] SingleGamepad; was WC's PadFix)
-            // (WC's self-tests are its own: WcTest, -WcTest; the kit's prkit_test requests aren't WC's)
-            Features = new FeatureHost(Config, harmony) { TestRuns = false };
+            // test runs: WC's own plan-driven checks (WcTest, -WcTest) and the kit's command harness
+            // (a prkit_test request: test_batch.py kind "kit", the steps every kit mod's batches use)
+            Features = new FeatureHost(Config, harmony);
             Features.Add(new SingleGamepad());
             Features.ApplyAll();
+            PrKit.Ff6.HarnessBattle.Register();   // the kit's battle commands (units, unithp, cond, act, endfight), as BC and TED have
             WcInput.Patch(harmony);
             InputDiag.Patch(harmony);
             Lap("input");
