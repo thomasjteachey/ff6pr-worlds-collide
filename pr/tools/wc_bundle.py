@@ -707,6 +707,8 @@ def build(out):
         json.dump({str(f): idmap.party(f) for f in range(576)}, fh)
     shutil.copy2(PRESETS, os.path.join(gen, "wc_presets.json"))
     os.makedirs(os.path.join(gen, "data"))
+    import port_encounters   # vanilla monsters' boxes (coordinates only): grid parties' feet with no graphics in the input
+    shutil.copy2(port_encounters.VANILLA_BOXES, os.path.join(gen, "data", os.path.basename(port_encounters.VANILLA_BOXES)))
     # no SNES ROM in the bundle: the generator is ROM-free (wc_seed.py ROMFREE), WC's input the
     # ROM's data tables only (tools/wc_basedata.py), made here from the ROM on this machine
     import wc_basedata
