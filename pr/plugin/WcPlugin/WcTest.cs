@@ -3145,7 +3145,7 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                         var at = WcEvents.PlayerCell();
                         int mapNow = UserDataManager.Instance()?.CurrentMapId ?? -1;
                         bool ok = mapNow == endCell[0] && at.HasValue && Math.Abs(at.Value.x - endCell[1]) < 0.5f && Math.Abs(at.Value.y - endCell[2]) < 0.5f;
-                        if (!ok && ++endPolls < 15) { plan.Insert(0, (1f, ends)); return true; }
+                        if (!ok && ++endPolls < 15) { WcTest.plan.Insert(0, (1f, ends)); return true; }   // the runner's queue
                         Check(ok, $"{name}: ends on map {mapNow} at {at} (SNES WC: map {endCell[0]} at {endCell[1]},{endCell[2]}; script '{Integrator.Instance?.scriptName}')");
                         return true;
                     };
