@@ -35,11 +35,12 @@ def write_baseline(out):
     """The WorldsCollide Magicite folder: every file a seed may change, vanilla content, and
     WC's event changes (static scripts; the plugin does each seed's part)."""
     maps = npc_files()
+    listed = set(managed_files())   # already in their groups' key lists (a chest map events also change)
 
     def events(out, add):
         import wc_events
         for rel in wc_events.build(out):
-            if rel not in maps:
+            if rel not in listed:
                 add(rel)
         msgs = wc_events.write_messages(out, MESSAGE_PATH.split("/", 1)[1])  # group "message", path inside it
         os.makedirs(os.path.join(out, "message", "keys"), exist_ok=True)
