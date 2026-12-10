@@ -174,7 +174,7 @@ SCRATCH = 131              # the plugin's answer to WC:gate (1 = the check may b
 LETE_AIRSHIP_REPAIRED = 132  # one-time repair for saves made after the old airship-less river exit
 COLLAPSING_HOUSE_REPAIRED = 133  # one-time field-control reset for saves made by the old short ending
 MT_KOLTS_REPAIRED = 134  # one-time map reload for saves with vanilla Vargas-scene puppets left behind
-END_POINT = 100            # the PointIn WC adds where SNES WC ends a check and the PR map has none (end_points)
+ARRIVE = 127               # a check's end changes map: the map's own script puts the party on SNES WC's cell (arrive_on_entry)
 PICK_PARTY = 99            # the plugin's answer to WC:reward: 1 = a character joined (the party pick follows)
 REWARD_LINE = 129          # the plugin's: a reward given in a battle; the battle script shows its line
 PARTY_MENU = "\u30d1\u30fc\u30c6\u30a3\u7de8\u6210\uff1a\uff11\u30d1\u30fc\u30c6\u30a3"   # the PR's party select, one party
@@ -1571,46 +1571,39 @@ def magitek_escape():
     return out
 
 
-END_POINTS = {   # PR map -> (its folder, SNES WC's cell, same cells on the PR map: data/snes_pr_maps.json dx 0)
-    311: ("map_20461/Assets/GameAssets/Serial/Res/Map/Map_20461/Map_20461_6", (61, 13)),   # Strago's house, WoR (SNES 0x15d): the Veldt cave's end
-    350: ("map_30410/Assets/GameAssets/Serial/Res/Map/Map_30410/Map_30410", (8, 21)),       # the Imperial Camp (SNES 0x75): its end
-    318: ("map_30011/Assets/GameAssets/Serial/Res/Map/Map_30011/Map_30011_2", (14, 11)),   # the Narshe mines (SNES 0x33): Moogle Defense's end
-}
-
-
-def end_points(out_root):
+def arrive_on_entry(sc, x, y, label="wc_arrive"):
     """SNES WC ends some checks with a LoadMap onto a cell where the PR map has no arrival point.
-    WC adds one there to the map's entity_default (a PointIn, id END_POINT, facing down; entity 0
-    as the porter's added points), so the check's end is a plain ChangeMap to it and the map's own
-    script runs (its entities, music) as on any entry. (An arrival script instead would skip the
-    map script: the camp came back without its chest.) Returns the files written."""
-    written = []
-    for folder, (x, y) in END_POINTS.values():
-        rel = folder + "/entity_default.json"
-        here = os.path.join(P.VANILLA, *folder.split("/"))
-        for f in os.listdir(here):
-            if f.endswith(".json") and (f.startswith("ev_") or f == "entity_default.json"):
-                for g in json.load(open(os.path.join(here, f), encoding="utf-8")).get("layers", []):
-                    for o in g.get("objects") or []:
-                        props = {q["name"]: q["value"] for q in o.get("properties", [])}
-                        assert not (o.get("name") == "PointIn" and props.get("object_id") == END_POINT), f"{folder} has point {END_POINT}"
-        doc = json.load(open(os.path.join(here, "entity_default.json"), encoding="utf-8"))
-        layer = next(g for g in doc["layers"] if any(o.get("name") == "PointIn" for o in g.get("objects") or []))
-        point = copy.deepcopy(next(o for o in layer["objects"] if o["name"] == "PointIn"))
-        props = {q["name"]: q for q in point["properties"]}
-        point.update(id=1 + max(o["id"] for g in doc["layers"] for o in g.get("objects") or []),
-                     x=16 * x, y=16 * (y + 1))                                    # bottom-anchored tile
-        props["object_id"]["value"] = END_POINT
-        props["entity_id"]["value"] = 0
-        props["direction"]["value"] = 4                                          # down
-        props["title_id"]["value"], props["title_type"]["value"] = "", 0
-        layer["objects"].append(point)
-        dest = os.path.join(out_root, *rel.split("/"))
-        os.makedirs(os.path.dirname(dest), exist_ok=True)
-        with open(dest, "w", encoding="utf-8") as f:
-            json.dump(doc, f, ensure_ascii=False, separators=(",", ":"))
-        written.append(rel)
-    return written
+    The check's end sets ARRIVE and changes map to an existing point; the map's own script `sc`
+    (hooked at 1), in a WC game with ARRIVE set, clears it and puts the party's leader on (x, y)
+    facing down, then runs as on any entry (its entities, music). A point added to the map instead
+    would be lost on chest maps (a seed rewrites their entity_default from the game's), and an
+    arrival script skips the map script (the camp came back without its chest)."""
+    S.hook(sc, 1, label, [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        if_flag(WC_FLAGS, ARRIVE, 0, "@vanilla"),
+        reset(WC_FLAGS, ARRIVE),
+        S.op("Call", i=[f"@{label}_place"]),
+        S.op("Jump", i=["@vanilla"]),
+    ] + puppets(f"{label}_place", (-1001,),
+                lambda k: [S.op("SetPos", i=[x, y], s=["Default"], kind=2), S.op("LookAt", i=[2], kind=2)]))
+
+
+def thamasa_wor_map():
+    """Strago's house, WoR (sc_map_20461_6, map 311 = SNES 0x15d, same cells): the Veldt cave's
+    end puts the party at SNES WC's (61, 13) (veldt_cave)."""
+    sc = S.load("sc_map_20461_6")
+    assert sc["Mnemonics"][1]["mnemonic"] == "Branch", "Strago's house map changed"
+    arrive_on_entry(sc, 61, 13)
+    return sc
+
+
+def narshe_mines_map():
+    """The Narshe mines (sc_map_30011_2, map 318 = SNES 0x33, same cells): Moogle Defense's end
+    puts the party at SNES WC's (14, 11), by the way north (moogle_defense)."""
+    sc = S.load("sc_map_30011_2")
+    assert sc["Mnemonics"][1]["mnemonic"] == "Branch", "Narshe mines map changed"
+    arrive_on_entry(sc, 14, 11)
+    return sc
 
 
 def skip_at(sc, at, label="wc_skip"):
@@ -2480,7 +2473,7 @@ def veldt_cave(name):
     """After the Behemoth King (both versions, map 491): the seed's reward instead of the flight
     to Thamasa; both versions marked done (ScenarioFlag2 116/117). Then, as SNES WC's
     move_to_thamasa, the Falcon outside Thamasa and the party in Strago's house (SNES 0x15d at
-    61,13: END_POINTS). Through 0.6.44 the party stayed in the cave (issue 10)."""
+    61,13: thamasa_wor_map). Through 0.6.44 the party stayed in the cave (issue 10)."""
     sc = S.load(name)
     ms = sc["Mnemonics"]
     assert ms[5]["operands"]["sValues"][0] == "E0744_02_492_a_01" and ms[7]["mnemonic"] == "ChangeMap", f"{name} changed"
@@ -2490,7 +2483,8 @@ def veldt_cave(name):
         S.op("FadeOut", i=[0, 0, 0, 255], r=[0.7]),
         # as vanilla's flight leaves it (sc_e_0744_3 [45]), on SNES WC's tile
         S.op("SetVehicle", i=[FALCON, WOR_MAP, VELDT_FALCON[0], VELDT_FALCON[1], 0, 3]),
-        S.op("ChangeMap", i=[311, END_POINT, 0, 0, 0, 0]),
+        flag(WC_FLAGS, ARRIVE),
+        S.op("ChangeMap", i=[311, 1, 0, 0, 0, 0]),
         S.op("Exit"),
     ])
     return sc
@@ -3323,6 +3317,7 @@ def imperial_camp_map():
         S.op("PlayBGM", i=ms[12]["operands"]["iValues"][:2]),
         S.op("Jump", i=[59]),
     ])
+    arrive_on_entry(sc, 8, 21)   # the check's end (imperial_camp): SNES WC's cell, facing down
     return sc
 
 
@@ -3367,7 +3362,7 @@ def imperial_camp():
     """After Cyan's third fight (sc_e_0128_1, map 350): the seed's reward instead of the Magitek
     escape; the escape's steps done (ScenarioFlag1 93-96, ScenarioFlag4 164 off) but not its end
     (97: the camp off the world map; in WC the party may come back, imperial_camp_map); then, as
-    SNES WC, the camp reloaded with the party at (8, 21) (END_POINTS).
+    SNES WC, the camp reloaded with the party at (8, 21) (imperial_camp_map).
     The script starts black from the battle (vanilla fades in at ms[10]): the reward fades in
     first, or its line opens on a black screen and waits for a press nobody sees (the user's
     playtest, 2026-11-06: "the screen just went black")."""
@@ -3388,7 +3383,8 @@ def imperial_camp():
     ] + give("imperial_camp", [("ScenarioFlag1", f) for f in (93, 94, 95, 96)]) + [
         reset("ScenarioFlag4", 164),
         S.op("FadeOut", i=[0, 0, 0, 255], r=[0.7]),
-        S.op("ChangeMap", i=[350, END_POINT, 0, 0, 0, 0]),
+        flag(WC_FLAGS, ARRIVE),
+        S.op("ChangeMap", i=[350, 1, 0, 0, 0, 0]),
         S.op("Exit"),
     ])
     return sc
@@ -3526,9 +3522,10 @@ def moogle_defense():
         S.op("SysCall", s=["WC:one_party"]),   # the moogle parties no longer stand in the mines
     ] + one_party + [
         # back in the mines as SNES WC leaves the party: vanilla's LoadMap (CA/DDED, kept by WC's
-        # after_battle_mod) puts it at (14, 11), by the way north (END_POINTS; through 0.6.44
-        # point 1, the far end at 20,37: issue 10)
-        S.op("ChangeMap", i=[318, END_POINT, 0, 0, 1, 0]),
+        # after_battle_mod) puts it at (14, 11), by the way north (narshe_mines_map; through
+        # 0.6.44 point 1, the far end at 20,37: issue 10)
+        flag(WC_FLAGS, ARRIVE),
+        S.op("ChangeMap", i=[318, 1, 0, 0, 1, 0]),
         S.op("Exit"),
     ])
     return sc
@@ -5151,7 +5148,7 @@ SCRIPTS = [opening, blackjack_helm, falcon_helm, blackjack_party_npc, falcon_par
            figaro_castle_wob, mt_kolts_start, mt_kolts_map, mt_kolts, magitek_024_start, magitek_024, doma_stooges, doma_stooges_lines, veldt, veldt_world, veldt_battle, ultima_intros, nelapa_battle, wrexsoul_battle, ultros_battles, boss_battle_events,
            fanatics_tower, fanatics_tower_dragon, magimaster, dragons, auction_golem, auction_zona_seeker, kefka_tower_atma, final_kefka,
            fc_airship_trip, fc_arrive, fc_airship_return, fc_beast, fc_statues, fc_escape, veldt_cave_start, veldt_cave_shadow,
-           veldt_cave_relm, lete_river_start, lete_river, imperial_observation_post_map,
+           veldt_cave_relm, thamasa_wor_map, narshe_mines_map, lete_river_start, lete_river, imperial_observation_post_map,
            sealed_gate_start, sealed_gate, sealed_gate_after,
            sealed_gate_map, serpent_trench_start, serpent_trench_cave, serpent_trench_cliff, serpent_trench, nikeah_ferry,
            phantom_train_start, phantom_train, south_figaro_cave_map, south_figaro_cave_start, south_figaro_cave,
@@ -5260,7 +5257,6 @@ def build(out_root):
             S.save(made, out_root)
             written.append(S.rel(made["Name"]))
     written += [r for r in cut_removed_lines(out_root) if r not in written]
-    written += [r for r in end_points(out_root) if r not in written]
     # Arvis's existing ev_e_0017 puppet in his house is scene-only in vanilla. Make that copy
     # talkable and point it at sc_e_0017_5, whose WC branch is the moogle-defense offer.
     arvis = os.path.join(P.VANILLA, "map_20011", "Assets", "GameAssets", "Serial", "Res", "Map",
