@@ -169,10 +169,22 @@ def main():
 
         module.Maps.get_npc, module.Maps.append_npc = get_npc, append_npc
 
+    # The port's own flags (WC_PORT_FLAGS, from wc_seed.py: -bnw, -prc) aren't WC's, so they're taken out of
+    # its arguments; WC's last flag group gets them back, so they're in the flags WC seeds its RNG with and
+    # hashes (args/arguments.py: seed + flags + version), and in its log's Flags line. A seed with one of them
+    # is a different game with a different hash, as with any WC flag (races can't drop one unseen).
+    port_flags = os.environ.get("WC_PORT_FLAGS", "").split()
+
+    def patch_misc(module):
+        original = module.flags
+        module.flags = lambda args: original(args) + "".join(" " + f for f in port_flags)
+
     patches = {"event.events": patch_events, "data.enemy_packs": patch_packs, "data.dances": patch_dances,
                "data.espers": patch_espers, "data.items": patch_items, "data.chests": patch_chests,
                "event.zozo": patch_zozo, "data.dialogs.dialogs": patch_dialogs,
                "data.npc": patch_npc, "data.maps": patch_maps}
+    if port_flags:
+        patches["args.misc"] = patch_misc
     def chain(first, then):
         return lambda module: (first(module), then(module) if then else None)
     mode = os.environ.get("WC_ROMFREE", "")

@@ -396,6 +396,12 @@ def wc_flags_only(flags):
     return " ".join(f for f in shlex.split(flags) if f not in PORT_FLAGS)
 
 
+def port_flags_of(flags):
+    """The port's own flags in these flags, in a fixed order (whatever order they were typed in)."""
+    given = set(shlex.split(flags))
+    return " ".join(f for f in sorted(PORT_FLAGS) if f in given)
+
+
 def generate(a, flags, out):
     """The seed folder `out` (main() holds its lock): WC and the port in out.work, packed into out.
     Everything this run writes is in those two: generations into other folders run side by side."""
@@ -412,6 +418,8 @@ def generate(a, flags, out):
     say("randomizing (Worlds Collide)")
     rom = os.path.join(work, "wc_out.bin" if ROMFREE else "wc.sfc")
     dump = os.path.join(work, "wc_events.json")
+    # the port's flags go into WC's seeding and hash (wc_run.py): -bnw / -prc seeds get their own hash
+    os.environ["WC_PORT_FLAGS"] = port_flags_of(flags)
     wc_out = run([sys.executable, os.path.join(HERE, "wc_run.py"), dump, "-i", P.VANILLA_ROM, "-o", rom, "-s", a.seed]
                  + shlex.split(wc_flags_only(flags)), WC, log)
     if ROMFREE:
