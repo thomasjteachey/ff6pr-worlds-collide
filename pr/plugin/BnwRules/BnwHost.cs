@@ -435,7 +435,7 @@ namespace BraveNewWorld.PR
             if (frame % 120 == 60) SpellBank.Repair();  // older saves: spells bought with SP missing from the Magic menu / no Magic
             if (frame % 10 == 0) { BattleRewards.Track(); WaitGauge.Track(); StatusTicks.Track(); TickDeaths.Track(); if (BnwHost.Standalone) VeldtReturn.Track(); }
             if (frame % 300 == 200) MenuRules.Track();   // one-time log self-test (Umaro's menu)
-            if (frame % 10 == 5) BnwMonsterImages.Track();   // the final battle tower: a statue part that dies leaves the picture
+            BnwMonsterImages.Track();   // the final battle tower: BNW's in the battle's background from its first frame; a statue part that dies leaves it
             BattleFormulas.Track();  // Shock's cost to its user, after its hits
             if (verified && frame % 300 == 0) { HardItems.Fix(); RelicRules.SetConstants(); }
             TestKitHotkey.Update();

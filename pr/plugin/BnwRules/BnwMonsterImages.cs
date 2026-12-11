@@ -10,15 +10,15 @@ using UnityEngine;
 
 namespace BraveNewWorld.PR
 {
-    // BNW's monster images (recolors, Kaiser, the final battle tower) and their bestiary thumbnails, made once from the
-    // player's own game into BNW's Magicite folder (the kit's PrKit/MonsterImages.cs; recipe:
-    // bnw_data.json "monster_images", from tools/port_sprites.py). Called from Plugin.Load, before
-    // Magicite scans its folder on its first Update, so the images load on the same start. Each later
-    // start only checks the marker.
+    // BNW's monster images (recolors, Kaiser) and their bestiary thumbnails, made once from the player's own game into
+    // BNW's Magicite folder (the kit's PrKit/MonsterImages.cs; recipe: bnw_data.json "monster_images", from
+    // tools/port_sprites.py). Called from Plugin.Load, before Magicite scans its folder on its first Update, so the
+    // images load on the same start. Each later start only checks the marker. The final battle's tower is a battle
+    // background picture instead (no file: made in memory when its battle shows; Track).
     // A host (BnwHost.Options.ImageDir) gets them in its own Magicite folder: the new pictures sit there unused until
-    // its seed's monster rows name them, and the one that replaces the game's own (the final battle tower, whose key
-    // is the PR's) switches with BNW's rules (SetActive -> Switch; PrKit MonsterImages.Switch), so a game without
-    // them keeps the PR's tower.
+    // its seed's monster rows name them; an image that replaces the game's own switches with BNW's rules
+    // (SetActive -> Switch; PrKit MonsterImages.Switch), and the tower shows only while they're on, so a game without
+    // them keeps the PR's pictures.
     static class BnwMonsterImages
     {
         static MonsterImageRecipe recipe;
@@ -63,7 +63,6 @@ namespace BraveNewWorld.PR
             {
                 var keys = MonsterImages.Switch(modDir, switchDir, recipe, on);
                 int dropped = Evict(keys);
-                if (tower != null) { towerTex = null; towerFull = null; }
                 LastSwitch = $"{(on ? "BNW's" : "the game's")} pictures: {keys.Count} files swapped ({string.Join(",", keys)}), {dropped} cached assets dropped";
                 if (keys.Count > 0) Plugin.L.LogInfo("[bnw] " + LastSwitch);
             }
@@ -88,19 +87,26 @@ namespace BraveNewWorld.PR
             return drop.Count;
         }
 
-        // The final battle's tower (MN_FF6_147_C00): BNW's statue parts are sprites that vanish when they die;
-        // the PR paints the statue as one picture, so when a part monster dies its pixels go back to the
-        // picture under it (the image without its parts: MonsterImages.BuildBase, from the player's game),
-        // in the loaded texture itself; the picture as made comes back when the battle ends.
+        // The final battle's tower: the PR draws it in the final battle's background, BG_FF6_50 (the battle prefab's
+        // sprite; no Magicite file reaches it), so the recipe's tower is a "background" image: made from the player's
+        // game when that background shows and put in its place (PrKit BattleBackdrop). BNW's statue parts are sprites
+        // that vanish when they die; the PR paints the statue as one picture, so when a part monster dies its pixels go
+        // back to the picture under it (the image without its parts: MonsterImages.BuildBase) in the shown copy; each
+        // battle starts from the whole picture again. A host shows it only while BNW's rules are on (Switch).
         static MonsterImage tower;
+        static BattleBackdrop backdrop;
         static Dictionary<int, byte[]> partLayers;
-        static byte[] towerBase;
+        static byte[] towerBase, towerFull;
         static readonly HashSet<int> seen = new HashSet<int>(), erased = new HashSet<int>();
-        static Texture2D towerTex;
-        static Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<Color32> towerFull;
+        static readonly Dictionary<string, Dictionary<string, BundleTexture>> bundles =
+            new Dictionary<string, Dictionary<string, BundleTexture>>(StringComparer.OrdinalIgnoreCase);
         static bool inBattle;
+        static int ticks;
         static string towerNote = "no tower in this data";
 
+        static bool TowerOn => switchDir == null || shown;
+
+        // every frame (cheap outside the final battle: one look at each battle's background)
         public static void Track()
         {
             if (tower == null || !Made) return;
@@ -113,6 +119,19 @@ namespace BraveNewWorld.PR
                     return;
                 }
                 inBattle = true;
+                if (tower.Background)
+                {
+                    backdrop ??= new BattleBackdrop(tower.Key);
+                    if (!TowerOn)
+                    {
+                        if (backdrop.Texture != null) { backdrop.Restore(); towerNote = "BNW's rules off: the game's tower"; }
+                        return;
+                    }
+                    if (!backdrop.Decided && backdrop.Show(Picture))
+                        Plugin.L.LogInfo("[bnw] tower: " + backdrop.Note);
+                    if (!backdrop.Showing) return;
+                }
+                if (++ticks % 10 != 0) return;
                 partLayers ??= tower.Parts.ToDictionary(p => p.Monster, p => MonsterImages.PartLayer(tower, p));
                 var present = new HashSet<int>();
                 foreach (var u in battle.GetEnemyUnits())
@@ -121,15 +140,30 @@ namespace BraveNewWorld.PR
                     if (!partLayers.ContainsKey(id)) continue;
                     if ((u.BattleUnitDataInfo?.Parameter?.CurrentHP ?? 0) > 0) { present.Add(id); seen.Add(id); }
                 }
-                // a part that died before the picture could be found is tried again on the next check
                 foreach (var id in seen.Where(i => !present.Contains(i) && !erased.Contains(i)).ToList())
                     if (Erase(id)) erased.Add(id);
             }
             catch (Exception e)
             {
                 tower = null;
+                backdrop?.Restore();
                 Plugin.L.LogWarning("[bnw] tower: off after an error: " + e.Message);
             }
+        }
+
+        // BNW's tower over the player's own background picture (built once, kept for the next tiers' battles)
+        static byte[] Picture(int w, int h)
+        {
+            if (w != tower.W || h != tower.H) { towerNote = $"the game's {tower.Key} is {w}x{h}, BNW's tower is {tower.W}x{tower.H}"; return null; }
+            if (towerFull == null)
+            {
+                var sw = Stopwatch.StartNew();
+                towerFull = MonsterImages.Build(BepInEx.Paths.GameRootPath, tower, bundles, w2 => Plugin.L.LogWarning("[bnw] tower: " + w2));
+                if (towerFull == null) { towerNote = "tower picture not made (see the warning)"; return null; }
+                Plugin.L.LogInfo($"[bnw] tower: picture made from this game's {tower.From} ({sw.ElapsedMilliseconds} ms)");
+            }
+            towerNote = "no part erased";
+            return towerFull;
         }
 
         // How many of the tower's first part's pixels a texture shows (BNW's tower: all of them; the PR's: few);
@@ -154,61 +188,29 @@ namespace BraveNewWorld.PR
 
         internal static MonsterImage Tower => tower;
         internal static string TowerNote => towerNote;
+        internal static Texture2D TowerShown => backdrop != null && backdrop.Showing ? backdrop.Texture : null;   // tests
+        internal static bool TowerEnabled => tower != null && Made && TowerOn;                                    // tests
 
-        // The tower picture the battle shows: the sprite the game loaded under the tower's key (Magicite's, made from
-        // BNW's file), else a texture of its size that shows BNW's parts (a Magicite texture's name needn't be the key;
-        // a host that switched the file may still hold the game's own picture). Null, with the note saying what's there.
-        static Texture2D FindTowerTexture()
-        {
-            var rm = ResourceManager.Instance;
-            try
-            {
-                if (rm != null && rm.CheckLoadAssetCompleted(tower.Group, tower.Key))
-                {
-                    var t = rm.GetAssetData<Sprite>(tower.Group, tower.Key)?.texture;
-                    if (t != null && t.width == tower.W && t.height == tower.H && TowerPartPixels(t).Matched > 0) return t;
-                }
-            }
-            catch (Exception) { }   // the game throws for a key it doesn't know
-            var sized = Resources.FindObjectsOfTypeAll<Texture2D>().Where(t => t != null && t.width == tower.W && t.height == tower.H).ToList();
-            var best = sized.Select(t => (t, TowerPartPixels(t).Matched)).Where(x => x.Matched > 0)
-                            .OrderByDescending(x => x.t.name == tower.Key).ThenByDescending(x => x.Matched).FirstOrDefault().t;
-            if (best != null) return best;
-            towerNote = $"tower texture not loaded ({sized.Count} textures {tower.W}x{tower.H}: " +
-                        $"{string.Join(", ", sized.Take(4).Select(t => $"'{t.name}' readable {t.isReadable}"))})";
-            return null;
-        }
-
-        // false: not done yet (the picture isn't loaded), Track tries again
+        // false: not done yet, Track tries again
         static bool Erase(int monster)
         {
-            if (towerTex == null || towerTex.WasCollected)
-            {
-                towerTex = FindTowerTexture();
-                if (towerTex == null) return false;
-                towerFull = towerTex.GetPixels32();
-                Plugin.L.LogInfo($"[bnw] tower: picture '{towerTex.name}' found");
-            }
-            towerBase ??= MonsterImages.BuildBase(BepInEx.Paths.GameRootPath, tower,
-                new Dictionary<string, Dictionary<string, BundleTexture>>(), w => Plugin.L.LogWarning("[bnw] tower: " + w));
+            if (backdrop == null || !backdrop.Showing) return false;
+            towerBase ??= MonsterImages.BuildBase(BepInEx.Paths.GameRootPath, tower, bundles, w => Plugin.L.LogWarning("[bnw] tower: " + w));
             if (towerBase == null) { towerNote = "no base picture"; return true; }
             int W = tower.W, H = tower.H, n = 0;
             var layer = partLayers[monster];
-            var px = towerTex.GetPixels32();
-            for (int y = 0; y < H; y++)
-                for (int x = 0; x < W; x++)
-                {
-                    int k = 4 * (y * W + x);
-                    if (layer[k + 3] == 0) continue;
-                    // the base, or a part still standing that covers this pixel too
-                    var src = towerBase;
-                    foreach (var (id, other) in partLayers)
-                        if (id != monster && !erased.Contains(id) && other[k + 3] != 0) { src = other; break; }
-                    px[(H - 1 - y) * W + x] = new Color32(src[k], src[k + 1], src[k + 2], 255);
-                    n++;
-                }
-            towerTex.SetPixels32(px);
-            towerTex.Apply(false, false);
+            var patch = new byte[W * H * 4];
+            for (int k = 0; k < layer.Length; k += 4)
+            {
+                if (layer[k + 3] == 0) continue;
+                // the base, or a part still standing that covers this pixel too
+                var src = towerBase;
+                foreach (var (id, other) in partLayers)
+                    if (id != monster && !erased.Contains(id) && other[k + 3] != 0) { src = other; break; }
+                patch[k] = src[k]; patch[k + 1] = src[k + 1]; patch[k + 2] = src[k + 2]; patch[k + 3] = 255;
+                n++;
+            }
+            backdrop.Paint(patch, 0, 0, W, H);
             towerNote = $"erased monster {monster} ({n} pixels); erased so far: {string.Join(",", erased.Append(monster))}";
             Plugin.L.LogInfo("[bnw] tower: " + towerNote);
             return true;
@@ -217,12 +219,8 @@ namespace BraveNewWorld.PR
         static void EndBattle()
         {
             inBattle = false;
-            if (erased.Count > 0 && towerTex != null && !towerTex.WasCollected && towerFull != null)
-            {
-                towerTex.SetPixels32(towerFull);
-                towerTex.Apply(false, false);
-                Plugin.L.LogInfo("[bnw] tower: picture restored after the battle");
-            }
+            if (backdrop?.Texture != null) Plugin.L.LogInfo("[bnw] tower: the game's background back after the battle");
+            backdrop?.Restore();
             seen.Clear();
             erased.Clear();
             towerNote = "no part erased";
@@ -240,7 +238,8 @@ namespace BraveNewWorld.PR
             Harness.Register("resload", ResLoad,
                 "resload <group> <key> | resload book <picture_book id>: load a sprite as the game does and report it");
             Harness.Register("tower", _ => tower == null ? "no tower in this data"
-                    : $"tower {tower.Key}: parts seen [{string.Join(",", seen)}], erased [{string.Join(",", erased)}]; {towerNote}",
+                    : $"tower {tower.Key}: parts seen [{string.Join(",", seen)}], erased [{string.Join(",", erased)}]; {towerNote}; " +
+                      $"backdrop: {backdrop?.Note ?? "none yet"}, showing {backdrop?.Showing ?? false}",
                 "tower: the final battle tower's statue parts seen and erased (BNW's parts vanish when they die)");
         }
 
