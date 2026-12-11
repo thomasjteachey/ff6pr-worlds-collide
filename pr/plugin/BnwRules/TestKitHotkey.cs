@@ -95,7 +95,7 @@ namespace BraveNewWorld.PR
 
         // Zero each remaining enemy's HP and force KO through the battle's own condition
         // controller; the game's end-of-battle check then awards the win as usual.
-        static void WinBattle()
+        internal static void WinBattle()   // also tests (WC's bnw_rules)
         {
             var battle = BattlePlugManager.Instance();
             if (battle == null || !battle.IsBattle())

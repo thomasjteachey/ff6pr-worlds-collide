@@ -15,25 +15,77 @@ namespace BraveNewWorld.PR
     // bnw_data.json "monster_images", from tools/port_sprites.py). Called from Plugin.Load, before
     // Magicite scans its folder on its first Update, so the images load on the same start. Each later
     // start only checks the marker.
+    // A host (BnwHost.Options.ImageDir) gets them in its own Magicite folder: the new pictures sit there unused until
+    // its seed's monster rows name them, and the one that replaces the game's own (the final battle tower, whose key
+    // is the PR's) switches with BNW's rules (SetActive -> Switch; PrKit MonsterImages.Switch), so a game without
+    // them keeps the PR's tower.
     static class BnwMonsterImages
     {
-        public static void Ensure(string dataPath)
+        static MonsterImageRecipe recipe;
+        static string modDir, switchDir;
+        static bool shown;     // the host's replacing images are BNW's now
+        internal static bool Made;   // the pictures are there (BNW's own install or a host's)
+        internal static string LastSwitch = "";   // tests
+
+        public static void Ensure(string dataPath, string dir = null, string switchTo = null)
         {
             RegisterHarness();
             var sw = Stopwatch.StartNew();
             try
             {
-                var recipe = MonsterImageRecipe.FromJson(File.ReadAllText(dataPath), "monster_images");
+                recipe = MonsterImageRecipe.FromJson(File.ReadAllText(dataPath), "monster_images");
                 if (recipe == null) return;
                 tower = recipe.Images.FirstOrDefault(i => i.Parts != null && i.Parts.Count > 0);
-                var line = MonsterImages.Ensure(BepInEx.Paths.GameRootPath, MagiciteDir.FolderPath("BraveNewWorld"), recipe,
-                    w => Plugin.L.LogWarning("[bnw] " + w));
+                modDir = dir ?? MagiciteDir.FolderPath("BraveNewWorld");
+                switchDir = switchTo;
+                var line = MonsterImages.Ensure(BepInEx.Paths.GameRootPath, modDir, recipe,
+                    w => Plugin.L.LogWarning("[bnw] " + w), switchDir: switchDir);
+                Made = true;
+                if (switchDir != null)
+                {
+                    shown = true;   // whatever the last game left in the folder: the game's own until the host turns them on
+                    Switch(false);
+                }
                 Plugin.L.LogInfo($"[bnw] {line} ({sw.ElapsedMilliseconds} ms)");
             }
             catch (Exception e)
             {
                 Plugin.L.LogError("[bnw] monster images not made: " + e.Message);
             }
+        }
+
+        // a host: BNW's pictures that replace the game's own (the tower) on or off, the game's cached copies dropped
+        public static void Switch(bool on)
+        {
+            if (switchDir == null || recipe == null || shown == on) return;
+            shown = on;
+            try
+            {
+                var keys = MonsterImages.Switch(modDir, switchDir, recipe, on);
+                int dropped = Evict(keys);
+                if (tower != null) { towerTex = null; towerFull = null; }
+                LastSwitch = $"{(on ? "BNW's" : "the game's")} pictures: {keys.Count} files swapped ({string.Join(",", keys)}), {dropped} cached assets dropped";
+                if (keys.Count > 0) Plugin.L.LogInfo("[bnw] " + LastSwitch);
+            }
+            catch (Exception e)
+            {
+                LastSwitch = "error: " + e.Message;
+                Plugin.L.LogWarning("[bnw] monster pictures not switched: " + e.Message);
+            }
+        }
+
+        // ResourceManager keeps an asset it loaded: drop the swapped keys so the next load reads the new file
+        static int Evict(List<string> keys)
+        {
+            if (keys.Count == 0) return 0;
+            var dic = ResourceManager.Instance?.completeAssetDic;
+            if (dic == null) return 0;
+            var set = new HashSet<string>(keys, StringComparer.OrdinalIgnoreCase);
+            var drop = new List<string>();
+            foreach (var key in dic.Keys)
+                if (set.Contains(key.Replace('\\', '/').Split('/').Last())) drop.Add(key);
+            foreach (var key in drop) dic.Remove(key);
+            return drop.Count;
         }
 
         // The final battle's tower (MN_FF6_147_C00): BNW's statue parts are sprites that vanish when they die;
@@ -51,7 +103,7 @@ namespace BraveNewWorld.PR
 
         public static void Track()
         {
-            if (tower == null) return;
+            if (tower == null || !Made) return;
             try
             {
                 var battle = BattlePlugManager.Instance();
@@ -69,11 +121,9 @@ namespace BraveNewWorld.PR
                     if (!partLayers.ContainsKey(id)) continue;
                     if ((u.BattleUnitDataInfo?.Parameter?.CurrentHP ?? 0) > 0) { present.Add(id); seen.Add(id); }
                 }
+                // a part that died before the picture could be found is tried again on the next check
                 foreach (var id in seen.Where(i => !present.Contains(i) && !erased.Contains(i)).ToList())
-                {
-                    erased.Add(id);
-                    Erase(id);
-                }
+                    if (Erase(id)) erased.Add(id);
             }
             catch (Exception e)
             {
@@ -82,20 +132,66 @@ namespace BraveNewWorld.PR
             }
         }
 
-        static void Erase(int monster)
+        // How many of the tower's first part's pixels a texture shows (BNW's tower: all of them; the PR's: few);
+        // Matched -1: not readable. Also the tests' check that a game shows BNW's tower or the PR's.
+        internal static (int Matched, int Of) TowerPartPixels(Texture2D t)
+        {
+            if (tower == null || t == null || !t.isReadable || t.width != tower.W || t.height != tower.H) return (-1, 0);
+            partLayers ??= tower.Parts.ToDictionary(p => p.Monster, p => MonsterImages.PartLayer(tower, p));
+            var layer = partLayers.Values.First();
+            var px = t.GetPixels32();
+            int n = 0, of = 0;
+            for (int k = 0; k < layer.Length; k += 4)
+            {
+                if (layer[k + 3] == 0) continue;
+                of++;
+                int y = k / 4 / tower.W, x = k / 4 % tower.W;
+                var c = px[(tower.H - 1 - y) * tower.W + x];
+                if (c.r == layer[k] && c.g == layer[k + 1] && c.b == layer[k + 2]) n++;
+            }
+            return (n, of);
+        }
+
+        internal static MonsterImage Tower => tower;
+        internal static string TowerNote => towerNote;
+
+        // The tower picture the battle shows: the sprite the game loaded under the tower's key (Magicite's, made from
+        // BNW's file), else a texture of its size that shows BNW's parts (a Magicite texture's name needn't be the key;
+        // a host that switched the file may still hold the game's own picture). Null, with the note saying what's there.
+        static Texture2D FindTowerTexture()
+        {
+            var rm = ResourceManager.Instance;
+            try
+            {
+                if (rm != null && rm.CheckLoadAssetCompleted(tower.Group, tower.Key))
+                {
+                    var t = rm.GetAssetData<Sprite>(tower.Group, tower.Key)?.texture;
+                    if (t != null && t.width == tower.W && t.height == tower.H && TowerPartPixels(t).Matched > 0) return t;
+                }
+            }
+            catch (Exception) { }   // the game throws for a key it doesn't know
+            var sized = Resources.FindObjectsOfTypeAll<Texture2D>().Where(t => t != null && t.width == tower.W && t.height == tower.H).ToList();
+            var best = sized.Select(t => (t, TowerPartPixels(t).Matched)).Where(x => x.Matched > 0)
+                            .OrderByDescending(x => x.t.name == tower.Key).ThenByDescending(x => x.Matched).FirstOrDefault().t;
+            if (best != null) return best;
+            towerNote = $"tower texture not loaded ({sized.Count} textures {tower.W}x{tower.H}: " +
+                        $"{string.Join(", ", sized.Take(4).Select(t => $"'{t.name}' readable {t.isReadable}"))})";
+            return null;
+        }
+
+        // false: not done yet (the picture isn't loaded), Track tries again
+        static bool Erase(int monster)
         {
             if (towerTex == null || towerTex.WasCollected)
             {
-                towerTex = null;
-                foreach (var t in Resources.FindObjectsOfTypeAll<Texture2D>())
-                    if (t != null && t.name == tower.Key && t.width == tower.W && t.height == tower.H) { towerTex = t; break; }
-                if (towerTex == null) { towerNote = "tower texture not loaded"; return; }
-                if (!towerTex.isReadable) { towerNote = "tower texture not readable"; towerTex = null; return; }
+                towerTex = FindTowerTexture();
+                if (towerTex == null) return false;
                 towerFull = towerTex.GetPixels32();
+                Plugin.L.LogInfo($"[bnw] tower: picture '{towerTex.name}' found");
             }
             towerBase ??= MonsterImages.BuildBase(BepInEx.Paths.GameRootPath, tower,
                 new Dictionary<string, Dictionary<string, BundleTexture>>(), w => Plugin.L.LogWarning("[bnw] tower: " + w));
-            if (towerBase == null) { towerNote = "no base picture"; return; }
+            if (towerBase == null) { towerNote = "no base picture"; return true; }
             int W = tower.W, H = tower.H, n = 0;
             var layer = partLayers[monster];
             var px = towerTex.GetPixels32();
@@ -113,8 +209,9 @@ namespace BraveNewWorld.PR
                 }
             towerTex.SetPixels32(px);
             towerTex.Apply(false, false);
-            towerNote = $"erased monster {monster} ({n} pixels); erased so far: {string.Join(",", erased)}";
+            towerNote = $"erased monster {monster} ({n} pixels); erased so far: {string.Join(",", erased.Append(monster))}";
             Plugin.L.LogInfo("[bnw] tower: " + towerNote);
+            return true;
         }
 
         static void EndBattle()

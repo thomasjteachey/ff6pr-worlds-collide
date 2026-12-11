@@ -6,13 +6,16 @@
       the combat tables and every system text line BNW changed from vanilla) and ai/<slot>.json (BNW's monster AI).
   wc_seed.py calls apply(port_dir, bnw_dir, log) after the port when the seed's flags have -bnw.
 
-What BNW's wins (the cells BNW changed; a row BNW added comes whole): monsters (but their pictures), their AI scripts,
+What BNW's wins (the cells BNW changed; a row BNW added comes whole): monsters, their pictures (monster_asset_id and
+BNW's monster_asset rows: the pictures themselves are made from the player's game by WC's plugin, BnwHost.Options.ImageDir
+-> BnwMonsterImages, into WC's Magicite folder), their AI scripts,
 spells and other abilities, Rage/Dance/Sketch picks, items, weapons, armor, statuses, the function, attribute,
 condition, content-flag and job groups those rows point to, item and spell names and descriptions, character base
 stats (not starting gear), HP/MP growth, the EXP table, game constants and learning. WC's stay: formations and
 encounter sets (monster_party, monster_set), shops (product), maps, events, commands (job assignment is
-character_status / the seed's), starting gear, and the monster pictures (BNW's new pictures are made from the
-player's game by BNW's plugin; not in WC yet).
+character_status / the seed's) and starting gear. BNW's AI for Gau's stand-in after a Leap (sc_ai_549_Gau: he can't be
+scared off) isn't a combat rule and isn't in: the AI slots here are BNW's monster scripts (3000 + slot); Rages are
+ability / monster rows, which are.
 """
 import json
 import os
@@ -33,12 +36,12 @@ TABLES = {
     "ability": None, "ability_random_group": None, "armor": None, "weapon": None, "item": None,
     "attribute_group": None, "condition": None, "condition_group": None, "function_group": None,
     "content": None, "content_flag_group": None, "job_group": None,
-    "monster": None, "monster_ai_script": None,
+    "monster": None, "monster_ai_script": None, "monster_asset": None,
     "growth_curve": None, "exp_table": None, "game_constant_int": None, "learning": None,
     "character_status": {"hp", "mp", "strength", "vitality", "agility", "magic", "attack", "defense",
                          "evasion_rate", "ability_defense", "magic_evasion_rate"},
 }
-NOT_COLUMNS = {"monster": {"monster_asset_id"}}   # BNW's pictures aren't in WC: a monster keeps the PR's
+NOT_COLUMNS = {}
 
 
 def build(magicite, data_json, out):
@@ -61,6 +64,13 @@ def build(magicite, data_json, out):
                 d = {c: row.get(c) for c in keep if row.get(c) != old.get(c)}
                 if d:
                     rows[str(rid)] = d
+        if t == "character_status":
+            # a character BNW leaves out (Gogo: 0 HP, 0 MP there) keeps the seed's stats: WC can still recruit them
+            gone = [rid for rid, row in bnw.rows.items() if row.get("hp") in ("0", 0)]
+            for rid in gone:
+                rows.pop(str(rid), None)
+            if gone:
+                print(f"wc_bnw_overlay: characters BNW leaves out keep the seed's stats: {gone}")
         tables[t] = rows
     # monster AI: BNW's slot files (sc_ai_<prefix>_NNN, slot NNN = monster_ai_script id - 3000), renamed to the seed's
     ai_src = os.path.join(magicite, *AI_DIR.split("/"))

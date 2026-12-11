@@ -18,7 +18,7 @@ namespace WorldsCollide.PR
     public class Plugin : BasePlugin
     {
         public const string Guid = "ff6mod.worldscollide";
-        public const string Version = "0.6.51";
+        public const string Version = "0.6.52";
         internal static ManualLogSource L;
         internal static string Folder;
         internal static bool WcMode;
@@ -77,6 +77,8 @@ namespace WorldsCollide.PR
             WcMode = MagiciteDir.Has("WorldsCollide") && WcGameData.Error == null;
             if (WcMode) L.LogInfo($"Worlds Collide's data: {MagiciteDir.FolderPath("WorldsCollide")}");
             else L.LogWarning($"Worlds Collide's data isn't installed (no WorldsCollide folder in {MagiciteDir.ImportDir}): seeds are off");
+            WcBnwRules.MakeImages();     // -bnw: BNW's monster pictures, here in Load, before Magicite scans the folder
+            Lap("bnw pictures");
             FlagSet defs;
             try
             {

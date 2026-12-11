@@ -21,6 +21,9 @@ namespace BraveNewWorld.PR
         {
             public bool Standalone = true;   // BNW's own game (else: battle rules only)
             public string DataPath;          // bnw_data.json
+            // a host's Magicite folder for BNW's monster pictures (null: the host keeps the PR's), and its folder for
+            // the ones that replace the game's own (on with BNW's rules: BnwMonsterImages.Switch)
+            public string ImageDir, ImageSwitchDir;
         }
 
         public static bool Standalone = true;
@@ -65,8 +68,10 @@ namespace BraveNewWorld.PR
                 var hit = HitRules.Fix();
                 if (hit != null) L.LogInfo(hit);
                 EsperStore.Invalidate();
+                BnwMonsterImages.Switch(true);   // a host's: BNW's final battle tower
                 return "[bnw] BNW's rules on";
             }
+            BnwMonsterImages.Switch(false);
             RestoreHost();
             HostHitRates?.Invoke();
             return everOn ? "[bnw] BNW's rules off (its item effects, relic constants and command weapons stay until the game restarts)"
@@ -76,6 +81,14 @@ namespace BraveNewWorld.PR
 #endif
         }
         static BepInEx.Logging.ManualLogSource L => Plugin.L;
+
+        // a host's Load, before Magicite scans its folder (on Magicite's first frame; Install may come later): BNW's
+        // monster pictures into o.ImageDir, which Magicite only serves if they're there when it scans
+        public static void MakeImages(Options o)
+        {
+            if (o.ImageDir == null || o.DataPath == null || !File.Exists(o.DataPath)) return;
+            BnwMonsterImages.Ensure(o.DataPath, o.ImageDir, o.ImageSwitchDir);
+        }
 
         // false: BNW's data isn't there (the rules are off; the log says why)
         public static bool Install(Harmony harmony, ConfigFile Config, Options o)
@@ -175,9 +188,11 @@ namespace BraveNewWorld.PR
             try
             {
                 EsperHooks.D = BnwData.Load(dataPath);
-                // BNW's monster images, made once from this game (the kit's PrKit/MonsterImages.cs); BNW's own install
-                // only: they go into BNW's Magicite folder, and a host keeps the PR's monster pictures
+                // BNW's monster images, made once from this game (the kit's PrKit/MonsterImages.cs): into BNW's Magicite
+                // folder, or a host's (Options.ImageDir; its seeds' monster rows name them, the tower switches with the rules)
                 if (o.Standalone) BnwMonsterImages.Ensure(dataPath);
+                else if (o.ImageDir != null && !BnwMonsterImages.Made)
+                    L.LogWarning("[bnw] monster pictures not made: a host makes them in its Load (BnwHost.MakeImages), before Magicite scans its folder");
             }
             catch (Exception e)
             {
@@ -420,7 +435,7 @@ namespace BraveNewWorld.PR
             if (frame % 120 == 60) SpellBank.Repair();  // older saves: spells bought with SP missing from the Magic menu / no Magic
             if (frame % 10 == 0) { BattleRewards.Track(); WaitGauge.Track(); StatusTicks.Track(); TickDeaths.Track(); if (BnwHost.Standalone) VeldtReturn.Track(); }
             if (frame % 300 == 200) MenuRules.Track();   // one-time log self-test (Umaro's menu)
-            if (frame % 10 == 5 && BnwHost.Standalone) BnwMonsterImages.Track();   // the final battle tower: a statue part that dies leaves the picture
+            if (frame % 10 == 5) BnwMonsterImages.Track();   // the final battle tower: a statue part that dies leaves the picture
             BattleFormulas.Track();  // Shock's cost to its user, after its hits
             if (verified && frame % 300 == 0) { HardItems.Fix(); RelicRules.SetConstants(); }
             TestKitHotkey.Update();
