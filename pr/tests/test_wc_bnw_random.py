@@ -35,10 +35,20 @@ TIERS = {"tiers": [[45], [46, 48], [47, 49, 50], [1, 2, 3, 4, 16, 17, 22, 24, 26
          "weights": [0.04, 0.08, 0.04, 0.23, 0.22, 0.28, 0.095, 0.015], "tier_s": [[23, 0.6], [43, 0.3], [20, 0.1]]}
 
 
+# WC's data/bosses.py as wc_run.py dumps it
+BOSSES = [36, 100, 256, 257, 259, 260, 262, 263, 264, 265, 266, 267, 268, 269, 270, 272, 274, 275, 276, 277, 278, 279,
+          280, 281, 283, 284, 285, 286, 287, 288, 289, 290, 291, 292, 294, 295, 296, 297, 298, 300, 301, 302, 303, 308,
+          314, 316, 317, 318, 319, 320, 321, 322, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 336, 337, 338,
+          339, 340, 341, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 358, 359, 360, 361, 362, 363, 364,
+          365, 371, 373, 381]
+FINAL = [298, 343, 344, 345, 346, 347, 348, 349, 350, 351]
+
+
 def run(args, flags="-bnw", seed="unit", learners=None):
     port = tempfile.mkdtemp()
     try:
-        wc = {"args": dict(args, seed=seed), "esper_spell_tiers": TIERS, "chest_item_tiers": [], "item_custom_values": {}}
+        wc = {"args": dict(args, seed=seed), "esper_spell_tiers": TIERS, "chest_item_tiers": [], "item_custom_values": {},
+              "bosses": BOSSES, "final_battle": FINAL}
         r = R.BnwRandomizer(port, BNW_DIR, None, wc, flags)
         if learners:
             r.natural_learners = lambda: learners
@@ -47,6 +57,7 @@ def run(args, flags="-bnw", seed="unit", learners=None):
         master = os.path.join(port, *seed_live.MASTER_PATH.split("/"))
         tables = {fn[:-4]: seed_live.full_table(fn[:-4], os.path.join(master, fn))[0] for fn in os.listdir(master)}
         out["tables"] = tables
+        out["written"] = {fn[:-4]: seed_live.full_table(fn[:-4], os.path.join(master, fn))[1] for fn in os.listdir(master)}
         out["r"] = r
         return out
     finally:
@@ -224,10 +235,155 @@ class BnwRandom(unittest.TestCase):
         for g in range(1, 9):   # elsewhere: the same steps as on the dance's own background, and the stumble
             self.assertEqual(step(arg, 36 + g), sorted(step(arg, g) + [R.STUMBLE]))
 
+    # --- monsters (WC 0.6.55) -----------------------------------------------------------------------------------
+    def loot(self, out, e):
+        row = out["tables"]["monster"].rows[e + 1]
+        return (int(row["steal_content_id1"]), int(row["steal_content_id2"])), R.BnwRandomizer._drop_pair(row)
+
+    def test_no_flags_keeps_bnws_monsters(self):
+        """No loot, -bnu or -rnc flag: BNW's monster rows (the overlay's) stand, the randomizer writes none."""
+        self.assertFalse(self.plain["written"].get("monster"))
+        self.assertFalse(self.plain["written"].get("ability_random_group"))
+
+    def test_drop_pairs_round_trip(self):
+        for c, r in ((0, 0), (5, 0), (0, 7), (5, 7), (5, 5)):
+            self.assertEqual(R.BnwRandomizer._drop_pair(R.BnwRandomizer._drop_cols(c, r)), (c, r))
+
+    def test_steals_and_drops_shuffled(self):
+        out = run({"shuffle_steals": True, "shuffle_steals_random_percent": 0,
+                   "shuffle_drops": True, "shuffle_drops_random_percent": 0})
+        r = out["r"]
+        base = r.T.base("monster")
+        named = r._named()
+        self.assertGreater(len(named), 300)
+        before_s = collections.Counter(x for e in named for x in (int(base.rows[e + 1]["steal_content_id1"]),
+                                                                  int(base.rows[e + 1]["steal_content_id2"])))
+        after_s = collections.Counter(x for e in named for x in self.loot(out, e)[0])
+        self.assertEqual(before_s, after_s, "0% random: BNW's steals, moved")
+        bnw_steal = lambda e: (int(base.rows[e + 1]["steal_content_id1"]), int(base.rows[e + 1]["steal_content_id2"]))  # noqa: E731
+        self.assertGreater(sum(self.loot(out, e)[0] != bnw_steal(e) for e in named), 100)
+        drops = [e for e in named if e not in FINAL]
+        self.assertEqual(collections.Counter(x for e in drops for x in R.BnwRandomizer._drop_pair(base.rows[e + 1])),
+                         collections.Counter(x for e in drops for x in self.loot(out, e)[1]))
+        for e in FINAL:   # the final battle keeps its drops
+            if e in named:
+                self.assertEqual(self.loot(out, e)[1], R.BnwRandomizer._drop_pair(base.rows[e + 1]), e)
+
+    def test_random_loot_keeps_challenge_items_out(self):
+        out = run({"shuffle_steals_drops": True, "shuffle_steals": True, "shuffle_steals_random_percent": 100,
+                   "shuffle_drops": True, "shuffle_drops_random_percent": 100, "permadeath": True,
+                   "no_moogle_charms": True})
+        r = out["r"]
+        banned = {M.item_content(R.FENIX_DOWN), M.item_content(r._hard_item("NonEncountItemId"))}
+        got = [x for e in r._named() for pair in self.loot(out, e) for x in pair]
+        self.assertFalse(banned & set(got))
+        self.assertGreater(sum(1 for x in got if x), len(got) * 0.9, "100%: random items everywhere")
+
+    def parties(self, out):
+        mp = out["tables"]["monster_party"]
+        return {pid: r for pid, r in mp.rows.items() if pid <= R.PARTIES}
+
+    def test_escapes_bnws_without_escr(self):
+        facts = self.plain["r"].monster_facts
+        bits = set(facts["no_run"]["bnw"])
+        van = P.Table("monster_party")
+        wrong = 0
+        for pid, r in self.parties(self.plain).items():
+            mons = [int(r[f"monster{i}"]) for i in range(1, 10) if int(r[f"monster{i}"])]
+            if not mons or "3" in (r["not_escape"], van.rows[pid]["not_escape"]):
+                continue
+            old = any(m - 1 in set(facts["no_run"]["vanilla"]) for m in mons)
+            new = any(m - 1 in bits for m in mons)
+            if old != new and r["not_escape"] != ("2" if new else "0"):
+                wrong += 1
+        self.assertEqual(wrong, 0)
+        # BNW's own parties agree wherever BNW kept the formation (its changed "can't run" bits reach WC's parties)
+        changed = [pid for pid, r in self.parties(self.plain).items() if r["not_escape"] != van.rows[pid]["not_escape"]]
+        self.assertGreater(len(changed), 20)
+
+    def test_escr_100_all_but_bosses_run(self):
+        """-escr 100: a party can't run only for a boss in it, or where the game's own can't (the PR's event
+        battles: no monster of theirs can't run)."""
+        out = run({"encounters_escapable_random": 100})
+        van = P.Table("monster_party")
+        van_bits = set(out["r"].monster_facts["no_run"]["vanilla"])
+        for pid, r in self.parties(out).items():
+            mons = [int(r[f"monster{i}"]) for i in range(1, 10) if int(r[f"monster{i}"])]
+            if mons and r["not_escape"] == "2":
+                own = van.rows[pid]["not_escape"] == "2" and not any(m - 1 in van_bits for m in mons)
+                self.assertTrue(own or any(m - 1 in set(BOSSES) | {R.SRBEHEMOTH2, R.INVINCIBLE_GUARDIAN} for m in mons), pid)
+
+    def test_bnu_bosses_not_undead(self):
+        out = run({"boss_no_undead": True})
+        mo, fg = out["tables"]["monster"], out["tables"]["monster_flag_group"]
+        flags = collections.defaultdict(set)
+        for r in fg.rows.values():
+            flags[r["group_id"]].add(r["monster_flag_id"])
+        base = self.plain["r"].T.base("monster")
+        was = [e for e in set(BOSSES) | {R.SRBEHEMOTH2} if int(base.rows[e + 1]["species"]) & 1]
+        self.assertTrue(was, "BNW has undead bosses")
+        for e in set(BOSSES) | {R.SRBEHEMOTH2}:
+            row = mo.rows[e + 1]
+            self.assertFalse(int(row["species"]) & 1, e)
+            self.assertNotIn("2", flags.get(row["monster_flag_group_id"], set()), e)
+
+    def test_rnc_nightshade_special(self):
+        out = run({"rages_no_charm": True})
+        r = out["r"]
+        g = r.T.base("monster").rows[R.NIGHTSHADE + 1]["rage_ability_random_group_id"]
+        got = sorted(int(x["ability_id"]) for x in out["tables"]["ability_random_group"].rows.values() if x["group_id"] == g)
+        self.assertEqual(got, sorted([1, r.monster_facts["specials"][str(R.NIGHTSHADE)]]))
+        bnw = sorted(int(x["ability_id"]) for x in r.T.base("ability_random_group").rows.values() if x["group_id"] == g)
+        self.assertIn(343, bnw, "BNW's Nightshade Rage: Charm (kept without -rnc: test_no_flags_keeps_bnws_monsters)")
+
+    def test_command_weapons(self):
+        self.assertEqual(self.plain["command_weapons"]["runic"]["seed"], self.bnw["command_weapons"]["runic"]["bnw"])
+        out = run({"swdtech_runic_all": True})
+        for cmd in ("runic", "bushido"):
+            self.assertGreater(len(out["command_weapons"][cmd]["seed"]), 80)
+            self.assertTrue(set(self.bnw["command_weapons"][cmd]["bnw"]) <= set(out["command_weapons"][cmd]["seed"]))
+
     def test_same_seed_same_game(self):
         flags = {"esper_spells_shuffle": True, "esper_bonuses_shuffle": True}
         self.assertEqual(run(flags)["espers"], run(flags)["espers"])
         self.assertNotEqual(run(flags)["espers"], run(flags, seed="other")["espers"])
+
+
+@unittest.skipUnless(HAVE, "needs the game's data and BNW's -bnw data")
+class Relocate(unittest.TestCase):
+    """wc_bnw_overlay.relocate: the port's new rows the overlay's new rows would land on move past them, their
+    references following (a real WC port: ability 301 -> function group 2001 -> condition group 2003, rows 4202+)."""
+
+    def test_port_rows_move_with_their_references(self):
+        import wc_bnw_overlay as O
+        with open(os.path.join(BNW_DIR, "overlay.json"), encoding="utf-8") as f:
+            ov = json.load(f)
+        t = {n: (P.Table(n), set()) for n in ("condition_group", "function_group", "ability", "armor", "job_group")}
+        cg, fg, ab, ar = (t[n][0] for n in ("condition_group", "function_group", "ability", "armor"))
+        vg = max(int(r["group_id"]) for r in cg)
+        g = vg + 1
+        members = ["6", "7", "9"]
+        for k, m in enumerate(members):
+            rid = max(cg.rows) + 1
+            cg.rows[rid] = {"id": str(rid), "group_id": str(g), "condition_id": m}
+            t["condition_group"][1].add(rid)
+        fid = max(fg.rows) + 1
+        fg.rows[fid] = dict(fg.rows[min(fg.rows)], id=str(fid), function1_id="10", function1_value1=str(g))
+        t["function_group"][1].add(fid)
+        ab.rows[1] = dict(ab.rows[1], battle_function_group_id=str(fid))
+        t["ability"][1].add(1)
+        ar.rows[1] = dict(ar.rows[1], wear_condition_group_id=str(g))
+        t["armor"][1].add(1)
+        moved = O.relocate(t, ov)
+        self.assertIn(fid, moved["function_group"], "function group past BNW's")
+        nf = moved["function_group"][fid]
+        self.assertEqual(ab.rows[1]["battle_function_group_id"], str(nf))
+        ng = moved["condition_group"][g]
+        self.assertEqual(fg.rows[nf]["function1_value1"], str(ng), "a function's condition group follows")
+        self.assertEqual(ar.rows[1]["wear_condition_group_id"], str(ng))
+        ov_rows = {int(k) for k in ov["tables"]["condition_group"]}
+        got = sorted(r["condition_id"] for rid, r in cg.rows.items() if r["group_id"] == str(ng) and rid not in ov_rows)
+        self.assertEqual(got, sorted(members), "the group's rows clear of BNW's ids")
 
 
 if __name__ == "__main__":

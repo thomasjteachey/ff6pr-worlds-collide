@@ -60,6 +60,7 @@ namespace WorldsCollide.PR
                     Check(fire != null && fire.StandardValue == 25 && fire.UseValue >= 13 && fire.UseValue <= 20,
                           $"bnw_rules: Fire = BNW's ({fire?.UseValue} MP of BNW's 18 x 75-115%, power {fire?.StandardValue})");
                     BnwRandom();
+                    BnwMonsters();
                     Check(SnesAtbRules.NormalK == BraveNewWorld.Rules.BnwAtb.NormalK,
                           $"bnw_rules: ATB K = BNW's ({SnesAtbRules.NormalK} vs {BraveNewWorld.Rules.BnwAtb.NormalK})");
                     var ai = SnesAiHost.Mod;
@@ -92,6 +93,7 @@ namespace WorldsCollide.PR
                 (12f, (Func<bool>)(() =>
                 {
                     Check(Tower("switched back on"), "bnw_rules: switched back on, BNW's tower again");
+                    BnwWeapons();
                     logAt = Lines();
                     WcBattles.Queue(7);
                     return true;
@@ -100,6 +102,8 @@ namespace WorldsCollide.PR
                 {
                     var b = BattlePlugManager.Instance();
                     Check(b != null && b.IsBattle(), "bnw_rules: in battle");
+                    // -saw on BNW's Atma Weapon (BNW's own formula, WeaponEffects.Atma): still x2
+                    if (WcSeeds.Active?.Flags.Split(' ').Contains("-saw") == true) AtmaSwing("bnw_rules -saw");
                     Last.UI.BattleUIManager.Instance?.SetIsAuto(true);
                     return true;
                 })),
@@ -182,6 +186,11 @@ namespace WorldsCollide.PR
             {
                 if (!abilities.TryGetProperty(id.ToString(), out var a) || !a.TryGetProperty("use_value", out var uv) || !int.TryParse(uv.GetString(), out int v)) continue;
                 int got = mm.GetData<Ability>(id)?.UseValue ?? -1;
+                if (id == 64 && seed.Flags.Split(' ').Contains("-scan"))   // -scan: Scan (Libra) costs 0, after the MP flags
+                {
+                    Check(got == 0, $"bnw_rules: -scan: Scan costs {got} MP");
+                    continue;
+                }
                 if (got >= v * 75 / 100 && got <= Math.Min(254, v * 115 / 100)) mpIn++; else mpOut++;
             }
             Check(mpIn > 10 && mpOut == 0, $"bnw_rules: spell MP 75-115% of BNW's ({mpIn} in, {mpOut} out)");
@@ -215,6 +224,100 @@ namespace WorldsCollide.PR
             Check(S(Jobs(94)) == "5,11,13", $"bnw_rules: Dragoon Seal = BNW's Edgar, Mog, Gogo ({S(Jobs(94))})");
             var shields = Enumerable.Range(5, 15).Where(a => Jobs(a).Overlaps(new[] { 3, 6 })).ToList();
             Check(shields.Count == 0, $"bnw_rules: no shield for Cyan or Sabin ({string.Join(",", shields)})");
+        }
+
+        // -bnw's monster flags (WC 0.6.55, tools/wc_bnw_random.py), with the test's flags (moogle cup's -bnu -escr 100
+        // -stra -saw, the batch's -ssd 30 -scan -rnc): the seed's loot, escapes, undead bits and Nightshade's Rage are
+        // the live ones; BNW's undead bosses aren't; no monster reads as unscannable; the generator says what it did
+        static void BnwMonsters()
+        {
+            var s = WcSeeds.Active;
+            var mm = MasterManager.Instance;
+            var flags = s?.Flags.Split(' ') ?? Array.Empty<string>();
+            if (s == null) return;
+            string Pascal(string c) => string.Concat(c.Split('_').Select(w => char.ToUpperInvariant(w[0]) + w.Substring(1)));
+            // every row of the seed's table: the live value of each column
+            void Live(string table, Func<int, object> get, params string[] cols)
+            {
+                var csv = Path.Combine(s.Dir, PrKit.LiveData.MasterDir, table + ".csv");
+                var lines = File.Exists(csv) ? File.ReadAllLines(csv) : Array.Empty<string>();
+                if (lines.Length == 0) { Check(false, $"bnw_rules: the seed has no {table}.csv"); return; }
+                var header = lines[0].Split(',');
+                int rows = 0, bad = 0;
+                foreach (var line in lines.Skip(1))
+                {
+                    var c = line.Split(',');
+                    if (!int.TryParse(c[0], out int id)) continue;
+                    var o = get(id);
+                    if (o == null) { bad++; continue; }
+                    rows++;
+                    foreach (var col in cols)
+                    {
+                        int ci = Array.IndexOf(header, col);
+                        var v = o.GetType().GetProperty(Pascal(col))?.GetValue(o)?.ToString();
+                        if (ci < 0 || ci >= c.Length || v != c[ci])
+                        {
+                            if (bad++ < 3) Plugin.L.LogInfo($"[wc test]   {table} {id}.{col}: live {v}, seed {(ci >= 0 && ci < c.Length ? c[ci] : "?")}");
+                        }
+                    }
+                }
+                Check(rows > 0 && bad == 0, $"bnw_rules: {table} {string.Join("/", cols)}: {rows} rows live as the seed's ({bad} differ)");
+            }
+            Live("monster", id => mm.GetData<Monster>(id), "steal_content_id1", "steal_content_id2", "drop_rate",
+                 "drop_content_id1", "drop_content_id2", "species", "monster_flag_group_id");
+            Live("monster_party", id => mm.GetData<MonsterParty>(id), "not_escape");
+            Live("ability_random_group", id => mm.GetData<AbilityRandomGroup>(id), "group_id", "ability_id");
+            // what the generator did (wc_seed.json bnw_random)
+            var info = File.ReadAllText(Path.Combine(s.Dir, "wc_seed.json"));
+            foreach (var (flag, said) in new[] { ("-ssd", "steals shuffled"), ("-ssd", "drops shuffled"), ("-escr", "escapes: -escr"),
+                                                 ("-bnu", "bosses not undead"), ("-rnc", "Nightshade's Rage:"), ("-stra", "Runic/Bushido: every weapon") })
+                if (flags.Contains(flag)) Check(info.Contains(said), $"bnw_rules: {flag}: the generator says \"{said}\"");
+            // -bnu: the bosses BNW makes undead (SNES 36 Dullahan's slot ... 359) aren't, in battle's terms (flag 2) too
+            if (flags.Contains("-bnu"))
+            {
+                var still = new[] { 37, 285, 286, 293, 295, 329, 338, 353, 355, 360 }.Where(id =>
+                {
+                    var m = mm.GetData<Monster>(id);
+                    return m == null || (m.Species & 1) != 0 || Last.Systems.MonsterFlagGroupUtility.IsMatcthingFlag(m.MonsterFlagGroupId, 2);
+                }).ToList();
+                Check(still.Count == 0, $"bnw_rules: -bnu: BNW's undead bosses aren't ({string.Join(",", still)} still are)");
+            }
+            // -rnc: Nightshade (monster 52) rages with its special (BNW's Spore Pod, 427), not Charm (343)
+            if (flags.Contains("-rnc"))
+            {
+                int g = mm.GetData<Monster>(52)?.RageAbilityRandomGroupId ?? -1;
+                var abilities = new List<int>();
+                foreach (var kv in mm.GetList<AbilityRandomGroup>())
+                    if (kv.Value != null && kv.Value.GroupId == g) abilities.Add(kv.Value.AbilityId);
+                Check(abilities.Contains(427) && !abilities.Contains(343), $"bnw_rules: -rnc: Nightshade's Rage {string.Join(",", abilities)}");
+            }
+            // -scan: the can't-scan flag (1) reads no, on BNW's rules too
+            if (flags.Contains("-scan"))
+                Check(!Last.Systems.MonsterFlagGroupUtility.IsMatcthingFlag(1, 1), "bnw_rules: -scan: can't-scan reads no");
+        }
+
+        // the Runic / Bushido weapons (wc_seed.json command_weapons): BNW's, every weapon with -stra; the game's lists hold them
+        static void BnwWeapons()
+        {
+            var s = WcSeeds.Active;
+            if (s == null) return;
+            WcItems.Apply();
+            var pm = Serial.ProviderManager.Instance;
+            var lists = new Dictionary<string, Il2CppSystem.Collections.Generic.List<int>>
+            {
+                ["runic"] = pm?.BlockMagicSwordProvider?.serialData?.TryCast<Serial.FF6.Management.BlockMagicSwordData>()?.ValidWeaponContentId,
+                ["bushido"] = pm?.KillingSwordProvider?.serialData?.TryCast<Serial.FF6.Management.KillingSwordData>()?.ValidWeaponContentId,
+            };
+            var bnw = BraveNewWorld.Rules.BnwData.Load(WcBnwRules.DataPath).CommandWeapons;
+            bool all = s.Flags.Split(' ').Contains("-stra");
+            foreach (var kv in lists)
+            {
+                var live = kv.Value == null ? new List<int>() : Enumerable.Range(0, kv.Value.Count).Select(i => kv.Value[i]).OrderBy(x => x).ToList();
+                s.CommandWeapons.TryGetValue(kv.Key, out var seed);
+                var want = (seed ?? Array.Empty<int>()).OrderBy(x => x).ToList();
+                bool shape = all ? want.Count > 80 : bnw.TryGetValue(kv.Key, out var b) && want.SequenceEqual(b.Bnw.OrderBy(x => x));
+                Check(shape && live.SequenceEqual(want), $"bnw_rules: {kv.Key} weapons: live {live.Count}, the seed's {want.Count} ({(all ? "-stra: every weapon" : "BNW's")}); {WcItems.LastWeapons}");
+            }
         }
 
         // -bnw: the final tower's first tier (the seed's party with BNW's statue parts 344 and 345; the PR's 472), and a

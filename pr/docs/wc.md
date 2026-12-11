@@ -4,6 +4,24 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
 
 ## Live progress (newest first)
 
+- 2026-12-10: **0.6.55: -bnw re-applies WC's monster and weapon flags to BNW's data** (follow-up of 0.6.54).
+  tools/wc_bnw_random.py: -ss/-sd/-ssd shuffle BNW's steals / drops (the PR's drop_rate 100/87/12 read back as the
+  SNES's common + rare slots) among BNW's named monsters, that percent random from WC's pool with get_excluded's items
+  by their BNW role (-nmc: Dirty Undies; no Exp. Egg or dash item in BNW), final battle's drops kept; -escr on BNW's own
+  "can't run" bits (bosses keep BNW's), and without it BNW's bits now reach WC's battle parties (the overlay never
+  carried monster_party); -bnu clears BNW's undead bosses (species bit + flag group, port.flag_group_with); -rnc gives
+  Nightshade's Rage BNW's special (427 Spore Pod); command_weapons in wc_seed.json = BNW's Runic/Bushido lists, -stra
+  every weapon. -scan (WcItems.Flag_Postfix) and -saw (kit BattleCalcs multiplier on BNW's Atma) already work under
+  BNW's rules: checked in WcTest bnw_rules. BNW's per-monster facts come from `wc_bnw_overlay.py monsters` (vanilla +
+  BNW ROM on the dev PC -> bnw/monsters.json: no ROM data ships). wc_run.py dumps WC's boss / final-battle ids.
+  The overlay's new rows no longer land on the port's (wc_bnw_overlay.relocate, before the paste): a real moogle cup
+  port had condition_group group 2003 (rows 4202-4210), function_group 2001-2002 and job_group 70-93 under BNW's; they
+  move past BNW's with their references (columns by name, function 10/12 value1 = condition group, 46 = random
+  ability group). content 1885/1886 and ability 301/307 collide too but are the same relocated spells on both sides
+  (BNW's whole rows and names win); ability 7600-7710 (the port's special copies) are referenced only by AI files the
+  overlay replaces. attribute_group, ability_random_group and content_flag_group: the port made none. Tests:
+  pr/tests/test_wc_bnw_random.py (24); WcTest bnw_rules (seed loot / escapes / undead / Rage live as generated, the
+  generator's summary, BNW's undead bosses not undead, Runic/Bushido lists, -scan, -saw x2 on BNW's Atma).
 - 2026-12-10: **0.6.54: -bnw is a BNW randomizer** (the user: "with the bnw flag, you still need to randomize esper shit.
   i'm trying to DESIGN a BNW randomizer based on WC basically"; every WC flag randomizes BNW's version of the same thing,
   a flag that's off leaves BNW's; the equip bonus follows the EL bonus flags; gear equipability keeps BNW's locks).

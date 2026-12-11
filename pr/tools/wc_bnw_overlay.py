@@ -4,6 +4,11 @@
       BNW's Magicite folder (a BNW release as installed) and its plugin's bnw_data.json -> OUT_DIR, the folder WC
       ships as BepInEx/WorldsCollide/bnw/: bnw_data.json (BNW's rules in the plugin), overlay.json (every cell of
       the combat tables and every system text line BNW changed from vanilla) and ai/<slot>.json (BNW's monster AI).
+  .venv/Scripts/python tools/wc_bnw_overlay.py monsters VANILLA_ROM BNW_ROM OUT_DIR
+      -> OUT_DIR/monsters.json: what WC's monster flags read that BNW's tables don't hold, taken once from BNW's
+      SNES ROM on the development PC (no ROM data ships, only these facts): each monster's "can't run" bit (the
+      PR keeps escapes on the battle party, which stays WC's), the monsters with a name (WC's loot shuffles take
+      only those) and each monster's special attack (the PR ability; -rnc gives Nightshade's Rage its special).
   wc_seed.py calls apply(port_dir, bnw_dir, log) after the port when the seed's flags have -bnw.
 
 What BNW's wins (the cells BNW changed; a row BNW added comes whole): monsters, their pictures (monster_asset_id and
@@ -106,12 +111,150 @@ def build(magicite, data_json, out):
     print(f"wc_bnw_overlay: {n} rows in {len(tables)} tables, {len(slots)} AI scripts, {len(msgs)} text lines -> {out}")
 
 
+def monsters(van_rom, bnw_rom, out):
+    """monsters.json (see the module's doc) from the vanilla and BNW SNES ROMs."""
+    import ff6snes as S
+    import port_specials
+    van, bnw = S.Rom(van_rom), S.Rom(bnw_rom)
+    ev, eb = S.enemies(van), S.enemies(bnw)
+    specials = {}
+    for e in range(384):
+        a = port_specials.special_of(van, bnw, e)
+        if a is not None:
+            specials[str(e)] = int(a)
+    data = {"_doc": "BNW's monster facts for WC's -bnw (tools/wc_bnw_overlay.py monsters): SNES monster ids",
+            "no_run": {"vanilla": [e.id for e in ev if e.raw[19] & 0x08], "bnw": [e.id for e in eb if e.raw[19] & 0x08]},
+            "named": [e for e in range(384) if not S.blank_enemy(bnw, e)],
+            "specials": specials}
+    os.makedirs(out, exist_ok=True)
+    with open(os.path.join(out, "monsters.json"), "w", encoding="utf-8", newline="\n") as f:
+        json.dump(data, f, separators=(",", ":"))
+    print(f"wc_bnw_overlay: monsters.json: {len(data['no_run']['bnw'])} can't-run monsters (vanilla "
+          f"{len(data['no_run']['vanilla'])}), {len(data['named'])} named, {len(specials)} specials -> {out}")
+
+
+# The port's own new rows that the overlay's new rows would land on (the overlay pastes by id; ids past the game's
+# are new rows on both sides): moved past both before the overlay goes in, every reference to them in the port's
+# rows following. Membership tables (rows of group_id + member) move colliding rows, and a group id both made with
+# different members; row tables move the row. Columns that hold each table's ids (a function's value1 holds a
+# condition group for functions 10 / 12 and a random ability group for 46).
+GROUP_TABLES = {"condition_group": "condition_id", "attribute_group": "attribute_id",
+                "content_flag_group": "content_flag_id", "ability_random_group": "ability_id"}
+ROW_TABLES = ("function_group", "job_group")
+REFS = {
+    "condition_group": ({"condition_group_id", "wear_condition_group_id", "additional_condition_group_id",
+                         "resistance_condition", "initial_condition", "initial_condition_group",
+                         "erase_condition_group_id"}, {10, 12}),
+    "attribute_group": ({"attribute_group_id", "resistance_attribute", "weak_attribute", "attack_attribute"}, set()),
+    "content_flag_group": ({"content_flag_group_id"}, set()),
+    "ability_random_group": ({"ability_random_group_id", "p_use_ability_random_group_id",
+                              "release_ability_random_group_id", "rage_ability_random_group_id"}, {46}),
+    "function_group": ({"menu_function_group_id", "battle_function_group_id", "wear_function_group_id"}, set()),
+    "job_group": ({"equip_job_group_id", "use_job_group_id"}, set()),
+}
+REF_TABLES = ("ability", "armor", "weapon", "item", "monster", "character_status", "condition", "command", "job",
+              "function_group")
+
+
+def relocate(tables, ov, log=lambda m: None):
+    """Move the port's new rows (and groups) that collide with the overlay's new ones; tables: {name: (Table,
+    changed rows)}, the port's. Returns {table: {old id: new id}} (group ids for membership tables)."""
+    import prdata as P
+    moved = {}
+    for t in list(GROUP_TABLES) + list(ROW_TABLES):
+        if t not in tables or t not in ov["tables"]:
+            continue
+        table, changed = tables[t]
+        van = P.Table(t)
+        vmax = max(van.rows)
+        ovt = ov["tables"][t]
+        ov_new = {int(k) for k in ovt if int(k) > vmax}
+        port_new = {r for r in changed if r > vmax and r in table.rows}
+        if not (ov_new & port_new) and t in ROW_TABLES:
+            continue
+        top = max([vmax] + list(ov_new) + list(table.rows))
+        if t in ROW_TABLES:
+            ren = {}
+            for r in sorted(ov_new & port_new):
+                old = {c: table.rows[r].get(c) for c in table.columns if c != "id"}
+                if all(str(ovt[str(r)].get(c)) == str(v) for c, v in old.items() if c in ovt[str(r)]):
+                    continue        # the same row on both sides
+                top += 1
+                table.rows[top] = dict(table.rows[r], id=str(top))
+                changed.add(top)
+                ren[r] = top
+        else:
+            member = GROUP_TABLES[t]
+            vg = max(int(r["group_id"]) for r in van)
+            port_groups, ov_groups = {}, {}
+            for r in port_new:
+                port_groups.setdefault(int(table.rows[r]["group_id"]), set()).add(table.rows[r][member])
+            for k in ov_new:
+                ov_groups.setdefault(int(ovt[str(k)]["group_id"]), set()).add(ovt[str(k)][member])
+            gtop = max([vg] + list(port_groups) + list(ov_groups) +
+                       [int(r["group_id"]) for r in table.rows.values()])
+            ren = {}
+            for g in sorted(set(port_groups) & set(ov_groups)):
+                if g > vg and port_groups[g] != ov_groups[g]:
+                    gtop += 1
+                    ren[g] = gtop
+            rows_moved = 0
+            for r in sorted(port_new):
+                row = table.rows[r]
+                g = int(row["group_id"])
+                if r in ov_new or g in ren:
+                    if r in ov_new:
+                        top += 1
+                        new = top
+                        rows_moved += 1
+                    else:
+                        new = r
+                    table.rows[new] = dict(row, id=str(new), group_id=str(ren.get(g, g)))
+                    changed.add(new)
+            if ren or rows_moved:
+                log(f"bnw: {t}: {rows_moved} of the port's rows moved past the overlay's, groups {ren}")
+        if not ren:
+            continue
+        moved[t] = ren
+        cols, funcs = REFS[t]
+        n = 0
+        for name in REF_TABLES:
+            if name not in tables:
+                continue
+            rt, rch = tables[name]
+            for rid in sorted(rch):
+                row = rt.rows.get(rid)
+                if row is None:
+                    continue
+                for c in rt.columns:
+                    v = row.get(c)
+                    hit = c in cols or (funcs and c.endswith("_value1") and c.startswith("function")
+                                        and row.get(c[:-len("_value1")] + "_id") in {str(f) for f in funcs})
+                    if hit and v not in (None, "") and str(v).lstrip("-").isdigit() and int(v) in ren:
+                        row[c] = str(ren[int(v)])
+                        n += 1
+        log(f"bnw: {t}: the port's {sorted(ren)} -> {[ren[k] for k in sorted(ren)]} ({n} references)")
+    return moved
+
+
 def apply(port_dir, bnw_dir, log=lambda m: None):
     """BNW's combat data into a seed's port folder (its partial tables, text and AI files). Returns a summary."""
     import seed_live
     ov = json.load(open(os.path.join(bnw_dir, "overlay.json"), encoding="utf-8"))
     master = os.path.join(port_dir, *seed_live.MASTER_PATH.split("/"))
     os.makedirs(master, exist_ok=True)
+    # the port's new rows the overlay's would land on: moved first (their references with them)
+    port_tables = {}
+    for t in set(GROUP_TABLES) | set(ROW_TABLES) | set(REF_TABLES):
+        path = os.path.join(master, t + ".csv")
+        if os.path.exists(path):
+            port_tables[t] = seed_live.full_table(t, path)
+    moved = relocate(port_tables, ov, log)
+    for t, (table, changed) in port_tables.items():
+        if not moved:
+            break
+        with open(os.path.join(master, t + ".csv"), "w", encoding="utf-8", newline="") as f:
+            f.write(table.to_csv(sorted(changed)))
     # the seed's AI slot files: the name the seed mod's folder ships for each slot
     slot_files = seed_live.ai_files()
     ai_names = {}
@@ -162,5 +305,7 @@ def apply(port_dir, bnw_dir, log=lambda m: None):
 if __name__ == "__main__":
     if len(sys.argv) == 5 and sys.argv[1] == "build":
         build(*[os.path.abspath(a) for a in sys.argv[2:]])
+    elif len(sys.argv) == 5 and sys.argv[1] == "monsters":
+        monsters(*[os.path.abspath(a) for a in sys.argv[2:]])
     else:
         sys.exit(__doc__)

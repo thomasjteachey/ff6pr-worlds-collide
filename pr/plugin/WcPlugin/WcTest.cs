@@ -1525,54 +1525,58 @@ namespace WorldsCollide.PR
                 controller.Last_Map_IMapEncounter_ExcuteEncount(party, party.BattleBackgroundAssetId);
                 return true;
             };
-            Func<bool> swing = () =>
-            {
-                var battle = BattlePlugManager.Instance();
-                if (battle == null || !battle.IsBattle()) { Check(false, "atma: no battle"); return false; }
-                var provider = Last.Management.BattleControllerManagement.Instance()?.GetCurrentProvider()?.TryCast<Last.Systems.CalcControllerProvider>();
-                var player = battle.GetPlayerUnits()?.FirstOrDefault(p => p != null);
-                var enemy = battle.GetEnemyUnits()?.FirstOrDefault(e => e != null);
-                var mm = MasterManager.Instance;
-                var atma = mm.GetData<Weapon>(WcChallenges.AtmaWeapon);
-                var attack = mm.GetData<Ability>(1);
-                if (provider == null || player == null || enemy == null || atma == null || attack == null)
-                { Check(false, "atma: no provider / units / weapon"); return false; }
-                var ap = player.BattleUnitDataInfo.Parameter;
-                var tp = enemy.BattleUnitDataInfo.Parameter;
-                double Average(bool saw)
-                {
-                    WcChallenges.SawOverride = saw;
-                    long sum = 0; int n = 0;
-                    for (int i = 0; i < 24; i++)
-                    {
-                        var info = new Last.Systems.CalcInfo();
-                        info.command = mm.GetData<Command>(1);
-                        info.isDominantArm = true;
-                        info.targetSum = 1;
-                        info.baseHitRate = 255;
-                        info.userWeapon = atma;
-                        info.userRightWeapon = atma;
-                        info.userCharaData = player.ownedCharacterData;
-                        info.targetMonster = enemy.GetMonster();
-                        provider.SetCalcInfo(info);
-                        var f = Last.Battle.Function.ParameterActFunctionManagment.GetFunctionBaseCalc(
-                            (Last.Defaine.Master.FunctionType)2, 0, 0, 0, Last.Battle.BattleActData.TargetType.SingleEnemy);
-                        if (f == null) break;
-                        f.MainCalc(ap, tp, attack, null);
-                        var r = f.GetCalcResult();
-                        if (r == null || r.GetHitType() != Last.Systems.HitType.Hit) continue;
-                        sum += r.GetValue(false);
-                        n++;
-                    }
-                    WcChallenges.SawOverride = null;
-                    return n == 0 ? 0 : (double)sum / n;
-                }
-                double off = Average(false), on = Average(true);
-                Check(off > 0 && on > off * 1.6 && on < off * 2.4,
-                      $"-saw: Atma Weapon attack averages {off:0.0} without, {on:0.0} with ({(off > 0 ? on / off : 0):0.00}x); {WcChallenges.LastAtma}");
-                return false;
-            };
+            Func<bool> swing = () => AtmaSwing("-saw");
             return new List<(float, Func<bool>)> { (2f, start), (8f, swing) };
+        }
+
+        // the -saw measurement (also bnw_rules: on BNW's Atma Weapon): averages of the Atma Weapon's attack without
+        // and with -saw in the running battle; returns false (the plan step's own)
+        internal static bool AtmaSwing(string tag)
+        {
+            var battle = BattlePlugManager.Instance();
+            if (battle == null || !battle.IsBattle()) { Check(false, tag + ": no battle"); return false; }
+            var provider = Last.Management.BattleControllerManagement.Instance()?.GetCurrentProvider()?.TryCast<Last.Systems.CalcControllerProvider>();
+            var player = battle.GetPlayerUnits()?.FirstOrDefault(p => p != null);
+            var enemy = battle.GetEnemyUnits()?.FirstOrDefault(e => e != null);
+            var mm = MasterManager.Instance;
+            var atma = mm.GetData<Weapon>(WcChallenges.AtmaWeapon);
+            var attack = mm.GetData<Ability>(1);
+            if (provider == null || player == null || enemy == null || atma == null || attack == null)
+            { Check(false, tag + ": no provider / units / weapon"); return false; }
+            var ap = player.BattleUnitDataInfo.Parameter;
+            var tp = enemy.BattleUnitDataInfo.Parameter;
+            double Average(bool saw)
+            {
+                WcChallenges.SawOverride = saw;
+                long sum = 0; int n = 0;
+                for (int i = 0; i < 24; i++)
+                {
+                    var info = new Last.Systems.CalcInfo();
+                    info.command = mm.GetData<Command>(1);
+                    info.isDominantArm = true;
+                    info.targetSum = 1;
+                    info.baseHitRate = 255;
+                    info.userWeapon = atma;
+                    info.userRightWeapon = atma;
+                    info.userCharaData = player.ownedCharacterData;
+                    info.targetMonster = enemy.GetMonster();
+                    provider.SetCalcInfo(info);
+                    var f = Last.Battle.Function.ParameterActFunctionManagment.GetFunctionBaseCalc(
+                        (Last.Defaine.Master.FunctionType)2, 0, 0, 0, Last.Battle.BattleActData.TargetType.SingleEnemy);
+                    if (f == null) break;
+                    f.MainCalc(ap, tp, attack, null);
+                    var r = f.GetCalcResult();
+                    if (r == null || r.GetHitType() != Last.Systems.HitType.Hit) continue;
+                    sum += r.GetValue(false);
+                    n++;
+                }
+                WcChallenges.SawOverride = null;
+                return n == 0 ? 0 : (double)sum / n;
+            }
+            double off = Average(false), on = Average(true);
+            Check(off > 0 && on > off * 1.6 && on < off * 2.4,
+                  $"{tag}: Atma Weapon attack averages {off:0.0} without, {on:0.0} with ({(off > 0 ? on / off : 0):0.00}x); {WcChallenges.LastAtma}");
+            return false;
         }
 
         static List<Learning> LearningRows()
