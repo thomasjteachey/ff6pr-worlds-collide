@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
+using HarmonyLib;
 using Last.Entity.Field;
+using Last.Management;
 using Last.Map;
+using PrKit;
 using UnityEngine;
 using Hooks = PrKit.Hooks;
 using Object = UnityEngine.Object;
@@ -19,28 +22,48 @@ namespace BraveNewWorld.PR
     //
     // The heal: the user's Phantom Train visit (2026-11-25, "i'm pretty sure it didn't heal me") — the port's trigger
     // shares its cell with the PR's own save-point object (type 9), and QA's heal check ran the script directly, never
-    // the step. So the plugin starts sc_bnw_recovery itself when the party steps onto a recovery cell (not on arriving
-    // in the map on it), unless a script already runs (the trigger's own, if the game ran it).
+    // the step. So the plugin heals after the native foot checks for a player-controlled step onto a recovery cell:
+    // since 0.26.95 in place (Heal), not by starting sc_bnw_recovery, whose event mode cut the walk and hitched
+    // (the user's Deck, 2026-12-10: "i lag whenever i step foot on the pink save points").
     static class RecoveryPoints
     {
         internal static bool Enabled = true;
         internal const int RecoveryScript = 9964;
-        const string ScriptName = "sc_bnw_recovery";
+        const int RecoverySe = 934;   // the PR's full-recovery sound (vanilla sc_e_0555_11)
         // world units between the trigger and its sparkle: the field's units are pixels (16 a cell; the sparkle object
         // sits 8 px above its save cell: QA's PC run 2026-11-21, "nearest 8")
         const float MaxDistance = 24f;
-        static int lastMap = -1, lastCount = -1, frame;
-        // Scan on the first active frame of a field, then every 30 frames until its entities settle.
-        // FindObjectsOfType takes ~40 ms on the Deck, so steady-state walking never runs that search.
+        static int lastCount = -1, frame;
+        // the entity search (FindObjectsOfType: every loaded object, ~40 ms on the Deck) runs after a map, a new
+        // field or the field's return from a battle, every 30 frames until the count holds for StableScans scans
+        // (at most ScanWindow: ~10 s); it ran every 30 frames all the time and made walking hitch (2026-11-29)
         const int ScanWindow = 20, StableScans = 2;
-        static int scansLeft, scanMap = -1, scanField = -1, stable;
-        static bool hadField;
+        static int scansLeft, stable;
+        static PrKit.ActiveField? activeField, scannedField;
         static readonly List<Vector2Int> cells = new List<Vector2Int>();
         static readonly HashSet<int> recolored = new HashSet<int>();
         static readonly Dictionary<IntPtr, Texture2D> swappedTextures = new Dictionary<IntPtr, Texture2D>();
-        static bool wasOn, armed;
         internal static int Tinted, Heals;
         internal static string Last = "";
+
+        // The recovery cell's own step trigger (sc_bnw_recovery, from the port's data) fires on some approaches and not
+        // others (bnw-recovery-lag, 2026-12-10: from one side only); when it does, its script takes the field (a cut
+        // walk, a 160 ms frame on the PC) for a heal the step already gives. The step trigger is a collider hit
+        // (EventProcedure.ReuqestAction, whose caller waits on its callback, so it isn't refused there): the trigger
+        // entity's colliders are switched off instead, the entity itself kept (the scans find the cell by it).
+        internal static int TriggersMuted;
+
+        static void Mute(FieldEntity trigger)
+        {
+            try
+            {
+                foreach (var c in trigger.GetComponentsInChildren<Collider2D>(true))
+                    if (c != null && c.enabled) { c.enabled = false; TriggersMuted++; }
+                foreach (var c in trigger.GetComponentsInChildren<Collider>(true))
+                    if (c != null && c.enabled) { c.enabled = false; TriggersMuted++; }
+            }
+            catch (Exception e) { Hooks.WarnOnce("RecoveryPoints.mute", e); }
+        }
 
         static Color Swap(Color c) => new Color(c.b, c.g, c.r, c.a);
 
@@ -319,87 +342,145 @@ namespace BraveNewWorld.PR
             return new Vector2Int(Mathf.RoundToInt(c.x), Mathf.RoundToInt(c.y));
         }
 
+        internal static void Apply(Harmony harmony)
+        {
+            FieldCellEntry.Observe(harmony, EnteredCell);
+            Warm();
+        }
+
+        // The heal's first call in a session cost ~300 ms on the PC (bnw-recovery-lag on a fresh launch; 1-30 ms once
+        // warm): the interop classes it calls set up their method table on first use (BattleUtility is a large one). So
+        // their class constructors run at plugin load, behind the boot screens.
+        static void Warm()
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            foreach (var t in new[] { typeof(OwnedCharacterClient), typeof(global::Last.Battle.BattleUtility), typeof(AudioManager),
+                                      typeof(UserDataManager), typeof(global::Last.Data.CharacterParameterBase) })
+            {
+                try { System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(t.TypeHandle); }
+                catch (Exception e) { Hooks.WarnOnce("RecoveryPoints.warm." + t.Name, e); }
+            }
+            Plugin.L.LogInfo($"[events] recovery points: heal classes ready in {sw.Elapsed.TotalMilliseconds:0} ms");
+        }
+
+        static void EnteredCell((int MapId, int Revision, Vector2Int From, Vector2Int To, bool CanContinue) step)
+        {
+            var field = new ActiveField(step.MapId, step.Revision);
+            if (!Enabled || scannedField != field || !cells.Contains(step.To)) return;
+            // no wait for a free field: the heal is data only, so a native event the step started (the save point's
+            // own sc_e_0009 on some approaches) neither blocks it nor is disturbed by it
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var why = Heal();
+            healMs = sw.Elapsed.TotalMilliseconds;
+            if (why == null) Heals++;
+            Plugin.L.LogInfo($"[events] recovery point at {step.To.x},{step.To.y} on map {step.MapId}: {(why ?? "full recovery")}");
+            watchFrames = WatchFrames;
+            worstFrame = 0;
+            scriptSeen = null;
+        }
+
+        // sc_bnw_recovery's work done in place. The script's steps (decompiled, tools/decomp/recovery_heal):
+        // RemoveCondition [0] lifts each party member's conditions one by one (OwnedCharacterClient.RemoveCondition);
+        // RecoveryHP [0,1,1] = OwnedCharacterClient.AddHp(id, max HP) after getting the fallen up; RecoveryMP =
+        // AddMp(id, max MP) (its mpCount operand picks spell charges, AddMpCount, which FF6 has none of). The
+        // interpreter's own wrappers (External.Character) find each member in a fresh clone of every owned character
+        // per call: 30-50 ms on the PC (bnw-recovery-lag), a hitch of its own, so the client is called directly. The
+        // condition check RecoveryHP passes ("can this member recover") is left out, as the inns' FullRecoveryHpAndMp
+        // does. Then the heal's sound (SE 934).
+        static OwnedCharacterClient client;
+
+        static string Heal()
+        {
+            var party = UserDataManager.Instance()?.GetPartyMemberData();
+            if (party == null) return "no party";
+            client ??= new OwnedCharacterClient();
+            int n = 0;
+            var conditions = new List<int>();
+            foreach (var m in party)
+            {
+                if (m == null) continue;
+                int id = m.Id;
+                try
+                {
+                    conditions.Clear();
+                    var have = m.Parameter?.CurrentConditionList;
+                    if (have != null) foreach (var c in have) if (c != null) conditions.Add(c.Id);
+                    foreach (var c in conditions) client.RemoveCondition(id, c, true);
+                    // the wrappers' value 0 = the member's max (ConfirmedMaxHp / ConfirmedMaxMp), added; the client clamps
+                    var p = m.Parameter;
+                    if (p == null) continue;
+                    var healed = client.AddHp(id, p.ConfirmedMaxHp());
+                    client.AddMp(id, p.ConfirmedMaxMp());
+                    var hp = healed?.Parameter;
+                    if (hp != null) global::Last.Battle.BattleUtility.IfNeededDying(hp);   // as RecoveryHp: the low-HP pose
+                    n++;
+                }
+                catch (Exception e) { Hooks.WarnOnce("RecoveryPoints.heal", e); }
+            }
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            try { AudioManager.Instance?.PlaySe(RecoverySe, 0f, 0f, 0f); }
+            catch (Exception e) { Hooks.WarnOnce("RecoveryPoints.sound", e); }
+            soundMs = sw.Elapsed.TotalMilliseconds;
+            return n > 0 ? null : "no party member healed";
+        }
+
+        // after a heal: the longest frame of the next second and whether a script took the field, logged once per
+        // step, for lag reports (players' logs) and the recovery tests
+        const int WatchFrames = 60;
+        static int watchFrames;
+        static float worstFrame;
+        static double healMs, soundMs;
+        static string scriptSeen;   // the script that ran in the watch (the save point's own, sc_e_0009, on some approaches)
+        internal static string LastStep = "";
+
+        static void Watch()
+        {
+            if (watchFrames <= 0) return;
+            worstFrame = Mathf.Max(worstFrame, Time.unscaledDeltaTime);
+            if (scriptSeen == null && MapScripts.MainCoreAlive(global::Last.Interpreter.Integrator.Instance)) scriptSeen = MapScripts.Current ?? "?";
+            if (--watchFrames > 0) return;
+            LastStep = $"heal {healMs:0.0} ms (sound {soundMs:0.0}), longest frame of the next {WatchFrames} {worstFrame * 1000f:0.0} ms, " +
+                       (scriptSeen != null ? $"script {scriptSeen} ran" : "no script ran") + $"; trigger colliders off {TriggersMuted}";
+            Plugin.L.LogInfo("[events] recovery point step: " + LastStep);
+        }
+
         public static void Update()
         {
             if (!Enabled) return;
-            ++frame;
             try
             {
-                if (frame % 6 == 0) CheckStep();
-                ScanIfNeeded();
+                Watch();
+                ++frame;
+                var field = PrKit.FieldMaps.Active;
+                bool changed = field != activeField;
+                if (changed)
+                {
+                    activeField = field;
+                    scansLeft = field.HasValue ? ScanWindow : 0;
+                    stable = 0;
+                }
+                if (field is not { } current) return;
+                if (changed || frame % 30 == 0) Scan(current);
             }
             catch (Exception e) { Hooks.WarnOnce("RecoveryPoints", e); }
         }
 
-        // the party stepped onto a recovery cell: start the full recovery (once per step onto it)
-        static void CheckStep()
+        static void Scan(PrKit.ActiveField field)
         {
-            if (cells.Count == 0) { wasOn = false; return; }
-            var udm = global::Last.Management.UserDataManager.Instance();
-            if (udm == null || udm.CurrentMapId != lastMap) return;
-            var fc = global::PrKit.FieldMaps.Controller;
-            if (fc?.player == null) return;
-            var at = Cell(fc, fc.player.transform.position);
-            bool on = cells.Contains(at);
-            if (on && !wasOn && armed)
-            {
-                if (PrKit.MapScripts.Busy)
-                {
-                    Hooks.NoteOnce("bnw-recovery-busy-" + lastMap, () => $"[events] recovery point at {at.x},{at.y} on map {lastMap}: a script runs (the trigger's own?), not started again");
-                }
-                else
-                {
-                    var why = PrKit.MapScripts.Start(ScriptName);
-                    if (why == null) Heals++;
-                    Plugin.L.LogInfo($"[events] recovery point at {at.x},{at.y} on map {lastMap}: {(why ?? "full recovery started")}");
-                }
-            }
-            wasOn = on;
-            armed = true;
-        }
-
-        static void ScanIfNeeded()
-        {
-            if (PrKit.FieldMaps.Current == null) { hadField = false; return; }
-            var udm = global::Last.Management.UserDataManager.Instance();
-            if (udm == null) return;
-            int map = udm.CurrentMapId;
-            int field = PrKit.FieldMaps.Changes;
-            bool changed = !hadField || map != scanMap || field != scanField;
-            if (changed)
-            {
-                hadField = true;
-                scanMap = map;
-                scanField = field;
-                scansLeft = ScanWindow;
-                stable = 0;
-            }
-            if (scansLeft <= 0 || (!changed && frame % 30 != 0)) return;
+            int map = field.MapId;
+            bool changed = field != scannedField;
+            if (scansLeft <= 0) return;
             scansLeft--;
-            Scan(map, changed);
-        }
-
-        static void Scan(int map, bool changed)
-        {
             var ents = Object.FindObjectsOfType<FieldEntity>();
             if (ents == null) return;
-            if (!changed && map == lastMap && ents.Length == lastCount)
+            if (!changed && ents.Length == lastCount)
             {
                 if (++stable >= StableScans) scansLeft = 0;
                 return;
             }
             stable = 0;
-            if (map != lastMap)
-            {
-                recolored.Clear();
-                FreeCopies();
-                wasOn = false;
-                armed = false;   // arriving on the cell (a map load, a save loaded there) doesn't heal: stepping onto it does
-            }
-            lastMap = map;
-            lastCount = ents.Length;
-            cells.Clear();
             var fc = global::PrKit.FieldMaps.Controller;
+            if (fc == null) return;
             var triggers = new List<Vector3>();
             var effects = new List<FieldEntity>();
             int type10 = 0, effectClass = 0;
@@ -408,7 +489,7 @@ namespace BraveNewWorld.PR
                 if (e == null) continue;
                 var p = e.Property;
                 var ev = p?.TryCast<PropertyEvent>();
-                if (ev != null && ev.ScriptId == RecoveryScript) { triggers.Add(e.transform.position); continue; }
+                if (ev != null && ev.ScriptId == RecoveryScript) { triggers.Add(e.transform.position); Mute(e); continue; }
                 // the sparkle: an effect entity (the PR's field effects are these two classes), or an object of type 10
                 bool isEffect = e.TryCast<FieldEffectParticleEntity>() != null || e.TryCast<FieldEffectBoardEntity>() != null;
                 bool is10 = p != null && p.ObjectType == 10;
@@ -416,9 +497,19 @@ namespace BraveNewWorld.PR
                 if (is10) type10++;
                 if (isEffect || is10) effects.Add(e);
             }
+            // Publish the new map and cells only after the controller can convert every trigger.
+            var newCells = new List<Vector2Int>(triggers.Count);
+            foreach (var trigger in triggers) newCells.Add(Cell(fc, trigger));
+            if (changed)
+            {
+                recolored.Clear();
+                FreeCopies();
+            }
+            scannedField = field;
+            lastCount = ents.Length;
+            cells.Clear();
+            cells.AddRange(newCells);
             if (triggers.Count == 0) return;
-            if (fc != null)
-                foreach (var t in triggers) cells.Add(Cell(fc, t));
             int n = 0;
             var dists = new List<string>();
             foreach (var t in triggers)

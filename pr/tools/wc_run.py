@@ -288,6 +288,39 @@ def main():
     except Exception as e:  # noqa: BLE001 - the PR's own start skills
         print(f"skills dump: {e}", file=sys.stderr)
 
+    # WC's flags as its own argparse read them (min/max pairs split, derived lists such as the spells no one may
+    # learn) and the tier tables its randomizers draw from: -bnw re-applies WC's flags to BNW's data with them
+    # (tools/wc_bnw_random.py), so a flag means there what it means in WC
+    try:
+        import args as wc_args
+        import data.esper_spell_tiers as est
+        import data.chest_item_tiers as cit
+        import data.item_custom_values as icv
+
+        def plain(v):
+            if isinstance(v, (bool, int, float, str)) or v is None:
+                return v
+            if isinstance(v, (list, tuple, set)) and all(isinstance(x, (bool, int, float, str)) for x in v):
+                return list(v)
+            raise TypeError
+        flat = {}
+        for k, v in vars(wc_args).items():
+            if k.startswith("_"):
+                continue
+            try:
+                flat[k] = plain(v)
+            except TypeError:
+                pass
+        with open(os.path.splitext(dump)[0] + "_args.json", "w", encoding="utf-8") as f:
+            json.dump({"args": flat,
+                       "esper_spell_tiers": {"tiers": [[int(x) for x in t] for t in est.tiers],
+                                             "weights": [float(w) for w in est.weights],
+                                             "tier_s": [[int(s), float(w)] for s, w in est.tier_s_distribution]},
+                       "chest_item_tiers": [[int(x) for x in t] for t in cit.tiers],
+                       "item_custom_values": {str(k): int(v) for k, v in icv.custom_values.items()}}, f)
+    except Exception as e:  # noqa: BLE001 - -bnw seeds need it (wc_seed.py stops without it)
+        print(f"args dump: {e}", file=sys.stderr)
+
     # WC's boss / dragon / statue shuffles and random fixed encounters: event pack -> the pack its
     # event now calls (boss shuffles), and every pack's formations before and after (fixed ones)
     try:

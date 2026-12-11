@@ -153,6 +153,69 @@ namespace BraveNewWorld.Rules
 
         public int[] StartingLores, ObsoleteStartingLores = Array.Empty<int>();
 
+        // One esper of the "espers" schema (bnw_data.json, or a host's own esper section: SetEspers); null for a slot
+        // without a magicite (no content id)
+        public static Esper ParseEsper(JsonElement e)
+        {
+            if (e.GetProperty("content_id").ValueKind != JsonValueKind.Number) return null;
+            var q = e.GetProperty("equip_bonus");
+            var esper = new Esper
+            {
+                SnesId = e.GetProperty("snes_id").GetInt32(),
+                ContentId = e.GetProperty("content_id").GetInt32(),
+                ElBonus = e.GetProperty("el_bonus").GetInt32(),
+                Name = e.GetProperty("name").GetString() ?? "",
+                ElBonusText = Str(e, "el_bonus_text"),
+                EquipBonusText = Str(e, "equip_bonus_text"),
+                UserStatusIds = Ints(e.GetProperty("user_status_ids")),
+                Equip = new EquipBonus
+                {
+                    Power = q.GetProperty("power").GetInt32(), Agility = q.GetProperty("agility").GetInt32(),
+                    Vitality = q.GetProperty("vitality").GetInt32(), Magic = q.GetProperty("magic").GetInt32(),
+                    Defense = q.GetProperty("defense").GetInt32(), AbilityDefense = q.GetProperty("ability_defense").GetInt32(),
+                    EvasionRate = q.GetProperty("evasion_rate").GetInt32(),
+                    AbilityEvasionRate = q.GetProperty("ability_evasion_rate").GetInt32(),
+                    PhysicalPct = q.GetProperty("physical_pct").GetInt32(), MagicPct = q.GetProperty("magic_pct").GetInt32(),
+                    MaxHpPct = q.GetProperty("max_hp_pct").GetInt32(), MaxMpPct = q.GetProperty("max_mp_pct").GetInt32(),
+                    HalfAttributes = Ints(q.GetProperty("half_attributes")),
+                    ProtectConditions = Ints(q.GetProperty("protect_conditions")),
+                    AutoConditions = Ints(q.GetProperty("auto_conditions")),
+                },
+            };
+            if (e.TryGetProperty("spells", out var spells))
+                esper.Spells = spells.EnumerateArray()
+                    .Where(s => s.TryGetProperty("ability_id", out var a) && a.ValueKind == JsonValueKind.Number)
+                    .Select(s => new EsperSpell
+                    {
+                        AbilityId = s.GetProperty("ability_id").GetInt32(),
+                        Sp = s.GetProperty("sp").GetInt32(),
+                        Name = Str(s, "name").Trim(),
+                    }).ToArray();
+            return esper;
+        }
+
+        // A host's own esper section (a randomized game's: users, spells and SP, EL bonus, equip bonus), the same
+        // schema as bnw_data.json's "espers", in place of BNW's until ResetEspers; every rule reads them through
+        // EsperByContent / Espers, so the switch takes effect at once. Returns the count.
+        public int SetEspers(string espersJson)
+        {
+            using var doc = JsonDocument.Parse(espersJson);
+            var list = doc.RootElement.EnumerateArray().Select(ParseEsper).Where(x => x != null).ToList();
+            UseEspers(list);
+            return list.Count;
+        }
+
+        public void ResetEspers() => UseEspers(bnwEspers);
+
+        void UseEspers(List<Esper> list)
+        {
+            Espers = list.ToList();
+            byContent.Clear();
+            foreach (var e in Espers) byContent[e.ContentId] = e;
+        }
+
+        List<Esper> bnwEspers = new List<Esper>();   // bnw_data.json's own
+
         public static BnwData Load(string path) => Parse(File.ReadAllText(path));
 
         public static BnwData Parse(string json)
@@ -179,43 +242,12 @@ namespace BraveNewWorld.Rules
                 });
             foreach (var e in root.GetProperty("espers").EnumerateArray())
             {
-                if (e.GetProperty("content_id").ValueKind != JsonValueKind.Number) continue;
-                var q = e.GetProperty("equip_bonus");
-                var esper = new Esper
-                {
-                    SnesId = e.GetProperty("snes_id").GetInt32(),
-                    ContentId = e.GetProperty("content_id").GetInt32(),
-                    ElBonus = e.GetProperty("el_bonus").GetInt32(),
-                    Name = e.GetProperty("name").GetString() ?? "",
-                    ElBonusText = Str(e, "el_bonus_text"),
-                    EquipBonusText = Str(e, "equip_bonus_text"),
-                    UserStatusIds = Ints(e.GetProperty("user_status_ids")),
-                    Equip = new EquipBonus
-                    {
-                        Power = q.GetProperty("power").GetInt32(), Agility = q.GetProperty("agility").GetInt32(),
-                        Vitality = q.GetProperty("vitality").GetInt32(), Magic = q.GetProperty("magic").GetInt32(),
-                        Defense = q.GetProperty("defense").GetInt32(), AbilityDefense = q.GetProperty("ability_defense").GetInt32(),
-                        EvasionRate = q.GetProperty("evasion_rate").GetInt32(),
-                        AbilityEvasionRate = q.GetProperty("ability_evasion_rate").GetInt32(),
-                        PhysicalPct = q.GetProperty("physical_pct").GetInt32(), MagicPct = q.GetProperty("magic_pct").GetInt32(),
-                        MaxHpPct = q.GetProperty("max_hp_pct").GetInt32(), MaxMpPct = q.GetProperty("max_mp_pct").GetInt32(),
-                        HalfAttributes = Ints(q.GetProperty("half_attributes")),
-                        ProtectConditions = Ints(q.GetProperty("protect_conditions")),
-                        AutoConditions = Ints(q.GetProperty("auto_conditions")),
-                    },
-                };
-                if (e.TryGetProperty("spells", out var spells))
-                    esper.Spells = spells.EnumerateArray()
-                        .Where(s => s.TryGetProperty("ability_id", out var a) && a.ValueKind == JsonValueKind.Number)
-                        .Select(s => new EsperSpell
-                        {
-                            AbilityId = s.GetProperty("ability_id").GetInt32(),
-                            Sp = s.GetProperty("sp").GetInt32(),
-                            Name = Str(s, "name").Trim(),
-                        }).ToArray();
+                var esper = ParseEsper(e);
+                if (esper == null) continue;
                 d.Espers.Add(esper);
                 d.byContent[esper.ContentId] = esper;
             }
+            d.bnwEspers = d.Espers.ToList();
             if (root.TryGetProperty("procs", out var procs))
             {
                 d.Procs = new ProcRules

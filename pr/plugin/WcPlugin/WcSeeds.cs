@@ -45,6 +45,7 @@ namespace WorldsCollide.PR
             // -ccrs: WC's item / gil order for the n-th chest opened, and the chests of each kind (flag ids)
             public int[] ScaledItems = Array.Empty<int>(), ScaledGold = Array.Empty<int>(), ScaledItemFlags = Array.Empty<int>(), ScaledGoldFlags = Array.Empty<int>();
             public Dictionary<int, int[]> EsperEquip = new Dictionary<int, int[]>();   // -eer/-eebr: magicite -> who may equip it
+            public string BnwEspers;   // -bnw: the seed's own BNW esper section (tools/wc_bnw_random.py), raw JSON; null: BNW's
             public Dictionary<int, int> AuctionItems = new Dictionary<int, int>();   // -ari: vanilla sale content -> the seed's
             public Dictionary<string, int[]> CommandWeapons = new Dictionary<string, int[]>();   // runic / bushido: weapon content ids
             public Dictionary<string, List<int>> StartSkills = new Dictionary<string, List<int>>();   // -srr/-slr/-sdr: PR abilities
@@ -194,6 +195,7 @@ namespace WorldsCollide.PR
                 if (r.TryGetProperty("esper_equip", out var eeq))
                     foreach (var p in eeq.EnumerateObject())
                         s.EsperEquip[int.Parse(p.Name)] = p.Value.EnumerateArray().Select(x => x.GetInt32()).ToArray();
+                if (r.TryGetProperty("bnw_espers", out var bne) && bne.ValueKind == JsonValueKind.Array) s.BnwEspers = bne.GetRawText();
                 if (r.TryGetProperty("cursed_shield_battles", out var csb)) s.CursedShieldBattles = csb.GetInt32();
                 if (r.TryGetProperty("clock", out var clk))
                 {

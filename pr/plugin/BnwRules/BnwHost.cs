@@ -82,6 +82,30 @@ namespace BraveNewWorld.PR
         }
         static BepInEx.Logging.ManualLogSource L => Plugin.L;
 
+        // a host: the running game's own esper section (a randomizer's: users, spells and SP, EL and equip bonuses; the
+        // schema of bnw_data.json's "espers"), or null for BNW's own; a log line when it changes
+        public static string SetEspers(string espersJson)
+        {
+            var d = EsperHooks.D;
+            if (d == null || espersJson == espersFor) return null;
+            espersFor = espersJson;
+            if (espersJson == null)
+            {
+                d.ResetEspers();
+                return "[bnw] espers: BNW's own";
+            }
+            try
+            {
+                return $"[bnw] espers: the game's own section ({d.SetEspers(espersJson)} espers)";
+            }
+            catch (Exception e)
+            {
+                d.ResetEspers();
+                return $"[bnw] espers: the game's own section didn't load ({e.Message}); BNW's own";
+            }
+        }
+        static string espersFor;
+
         // a host's Load, before Magicite scans its folder (on Magicite's first frame; Install may come later): BNW's
         // monster pictures into o.ImageDir, which Magicite only serves if they're there when it scans
         public static void MakeImages(Options o)
@@ -235,6 +259,7 @@ namespace BraveNewWorld.PR
             // wield...), which the game never gives; HP/MP percentages are SnesEquipmentMax's (it reads every slot)
             PrKit.Ff6.EquipAbilitySlots.Apply(harmony, "[bnw]", new[] { 244, 245, 286, 287, 288, 289 }, () => BnwGate.Active);
             EsperHooks.Apply(harmony);
+            if (o.Standalone) RecoveryPoints.Apply(harmony);   // the recovery-point heal on a player step (kit FieldCellEntry)
             BattleRewards.Apply(harmony);
             BattleExtras.Apply(harmony, Config);   // audit C: spear/dual-wield pairing in equip lists; NoGainz (Config "Exp. Gain") + Veldt no EXP / x2 gil
             WeaponProcs.Apply(harmony);

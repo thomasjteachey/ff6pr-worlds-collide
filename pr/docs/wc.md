@@ -4,6 +4,25 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
 
 ## Live progress (newest first)
 
+- 2026-12-10: **0.6.54: -bnw is a BNW randomizer** (the user: "with the bnw flag, you still need to randomize esper shit.
+  i'm trying to DESIGN a BNW randomizer based on WC basically"; every WC flag randomizes BNW's version of the same thing,
+  a flag that's off leaves BNW's; the equip bonus follows the EL bonus flags; gear equipability keeps BNW's locks).
+  tools/wc_bnw_random.py runs after the overlay, on WC's flags as WC's argparse read them (wc_run.py dumps
+  <dump>_args.json with WC's spell / chest tier tables) and on a random stream of the seed's own: espers (-ess/-essrr/
+  -esr/-esrt spells, a spell keeping its BNW SP; -elr/-elrt SP via SP_FOR_RATE; -ebs/-ebr EL bonus from BNW's 16 kinds and
+  the equip bonus from BNW's 26; -eer/-eebr users, never Gogo/Umaro; -emps/-emprv/-emprp summon MP; WC's removed
+  learnables), natural magic (-nm1/-nm2 move BNW's Terra/Celes lists to WC's learners read from WC's ROM; -rnl/-rns),
+  Bushido/Blitz at BNW's levels for the seed's command holders (-sel/-bel: all), -csrp on BNW's stats, -mmp*/-lmp* MP
+  (and -scan/-warp/-u254), -das dance steps, -ie*/-ier* + -mca (BNW's no-encounter relic) with BNW's locks (an item BNW
+  gives no one stays no one's; Thief Glove / Heiji's Coin: the seed's Steal / Slot holders and Gogo; Dragoon Seal, Sage
+  Stone, Soul Box, Gem Box, Daryl's Soul: BNW's characters; no shield for Cyan or Sabin), -npi/-sebr/-sesb/-sprv/-sprp
+  prices. Every equipable item's job group is found again by its character set (the overlay could replace a job_group
+  row the seed's port had made). The espers go to wc_seed.json `bnw_espers` (BnwData's schema) and to learning type 2;
+  the plugin loads them while the seed is active (WcSeeds.BnwEspers -> BnwHost.SetEspers -> BnwData.SetEspers; BNW's
+  own for a seed made before 0.6.54). With -sl the spoiler gets BNW Espers / Natural Magic / Dances sections. Not yet
+  re-applied (BNW's values stand): steal/drop shuffles (-ss/-sd/-ssd), monster flags BNW's rows replace (-escr, -bnu,
+  -scan's Scan-all), -rnc, -saw, -stra. Tests: pr/tests/test_wc_bnw_random.py (14), WcTest `bnw_rules` (the seed's
+  espers live, unlike BNW's, as in the spoiler, switching back and forth; stats/MP in range; the locks).
 - 2026-12-10: **0.6.51: Use BNW Rules (`-bnw`)** (the user: "use BNW rules: EL/SP, enemies/spell behaviors ported
   over, all combat rules from BNW"; BNW's combat over a normal seed, BNW wins conflicts; ships publicly). The flag sits
   in its own section after WC's (wc_flags_export PORT_SECTIONS); wc_seed.py takes it out before WC runs, then
