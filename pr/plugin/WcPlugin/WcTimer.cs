@@ -152,6 +152,7 @@ namespace WorldsCollide.PR
             Follow(WcSeeds.Active);
             try { PollSplits(); } catch (Exception) { }   // the last second's checks and objectives into the record first
             if (!clock.Finish()) return;
+            WcSeeds.Runs.Finish(WcSeeds.Active, clock.Practice ? 0 : clock.Final);
             dirty = true;
             Save(force: true);
             if (!clock.Practice) ls?.Final(clock.Final);

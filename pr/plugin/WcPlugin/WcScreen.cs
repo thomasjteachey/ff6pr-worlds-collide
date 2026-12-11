@@ -415,7 +415,8 @@ namespace WorldsCollide.PR
                 Label = active == null ? "None: the game's own data" : $"{active.SeedText}",
                 Hash = active == null ? "" : active.Hash,
                 Indent = 1,
-                Help = active == null ? "Generate a seed to play Worlds Collide." : $"Flags: {active.Flags}\nMade {active.Created} (WC {active.WcVersion}). A: copy its seed and flags into the fields above.",
+                Help = active == null ? "Generate a seed to play Worlds Collide. With no seed, Load shows the saves made without one." :
+                       $"Flags: {active.Flags}\nMade {active.Created} (WC {active.WcVersion}). {SavesLine(active)}{RunLine(active)}A: copy its seed and flags into the fields above.",
                 Activate = active == null ? (Action)null : () =>
                 {
                     values.Parse(active.Flags);
@@ -443,8 +444,8 @@ namespace WorldsCollide.PR
                         Indent = 1,
                         Disabled = !title || JoiningRoom,
                         Help = !title ? "Return to the title screen to switch or delete seeds."
-                             : del ? $"Deletes seed {s.SeedText} ({s.Hash}, made {s.Created}) from this game. Not if a save still uses it."
-                             : $"Flags: {s.Flags}",
+                             : del ? $"Deletes seed {s.SeedText} ({s.Hash}, made {s.Created}) and its {Saves(WcSeeds.SaveCount(s))} from this game. What you've done with it stays on record."
+                             : $"Flags: {s.Flags}\n{SavesLine(s)}{RunLine(s)}",
                         Step = (d, _) => { deleteId = deleteId == s.Id ? null : s.Id; deleteSure = false; },
                         Activate = () =>
                         {
@@ -453,11 +454,11 @@ namespace WorldsCollide.PR
                             {
                                 deleteId = null; deleteSure = false;
                                 var derr = WcSeeds.Delete(s);
-                                Say(derr == null ? $"Seed {s.SeedText} ({s.Hash}) deleted." : "Not deleted: " + derr, 8);
+                                Say(derr == null ? $"Seed {s.SeedText} ({s.Hash}) and its saves deleted." : "Not deleted: " + derr, 8);
                                 return;
                             }
                             var err = WcSeeds.Apply(s);
-                            Say(err == null ? $"Seed {s.SeedText} ({s.Hash}) is back. Start a New Game or load one of its saves." : "Couldn't apply: " + err, 8);
+                            Say(err == null ? $"Seed {s.SeedText} ({s.Hash}) is back. Start a New Game or load one of its {Saves(WcSeeds.SaveCount(s))}." : "Couldn't apply: " + err, 8);
                         },
                     });
                 }
@@ -507,7 +508,21 @@ namespace WorldsCollide.PR
             var err = WcSeeds.Apply(s);
             WcSeeds.Prune();
             if (err == null && room != null) ConnectRoom(room);
-            else Say(err == null ? $"Seed {s.SeedText} ({s.Hash}) is ready: start a New Game." : "Couldn't apply the seed: " + err, 12);
+            else
+            {
+                var before = RunLine(s);
+                Say(err == null ? $"Seed {s.SeedText} ({s.Hash}) is ready: start a New Game." + (before != "" ? " You've played it before: " + before : "") : "Couldn't apply the seed: " + err, 12);
+            }
+        }
+
+        // each seed has its own save list (issue 13): Load and Continue show only the current seed's
+        static string Saves(int n) => n == 1 ? "1 save" : $"{n} saves";
+        static string SavesLine(WcSeeds.Seed s) => $"{Saves(WcSeeds.SaveCount(s))} (its own list, autosave and quick save included). ";
+        // the seed's record (PrKit SeedRuns): kept when its saves or the seed itself are deleted
+        static string RunLine(WcSeeds.Seed s)
+        {
+            var r = WcSeeds.Runs.Describe(s, t => RunClock.Format(t));
+            return r == "" ? "" : r + " ";
         }
 
         static List<UiRow> FlagRows(Section sec)
