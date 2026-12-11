@@ -79,10 +79,11 @@ def lock_seed(out):
         raise SystemExit(1)
 
 
-def port_in_process(rom, name, log, out=None):
+def port_in_process(rom, name, log, out=None, status_links=None):
     """port.py's main in this process (it was a second Python: start-up and imports again, seconds
     under Proton on the Deck); its report goes to the log as before. `out`: the folder it ports
-    into (a generation's own, in its .work folder); else the porter's shared mods/<name>."""
+    into (a generation's own, in its .work folder); else the porter's shared mods/<name>.
+    status_links: the porter's linked statuses (profile.status_links; [] = none: -bnw links after its overlay)."""
     import contextlib
     t = time.time()
     cwd = os.getcwd()
@@ -96,6 +97,8 @@ def port_in_process(rom, name, log, out=None):
         prof = cls()
         prof.rom, prof.mod_name = rom, name
         prof.rage_second_attack = True   # WC's Rage menu (menus/rage.py): a rage's second attack described
+        if status_links is not None:
+            prof.status_links = status_links
         with contextlib.redirect_stdout(log):
             port.main(prof)
     except SystemExit as e:
@@ -111,6 +114,24 @@ def port_in_process(rom, name, log, out=None):
         os.chdir(cwd)
     log.write(f"(port: {time.time() - t:.1f} s)\n")
     log.flush()
+
+
+def link_statuses(port_dir, log):
+    """-bnw: the game's linked statuses (Regen/Sap, Haste/Slow: the kit's port_resist) on the final armor and
+    monster rows, once BNW's overlay and randomizer are in. The port leaves them out for -bnw: the overlay
+    takes BNW's cells only where BNW differs from vanilla, so WC's linked cells would stay on rows whose
+    statuses are BNW's (WC's armor 92 wears Regen, BNW's doesn't). Returns the rows changed per table."""
+    import port_resist
+    import seed_live
+    master = os.path.join(port_dir, *seed_live.MASTER_PATH.split("/"))
+    loaded = {t: seed_live.full_table(t, os.path.join(master, t + ".csv")) for t in ("armor", "monster", "condition_group")}
+    changed = port_resist.apply_links(None, {t: tc[0] for t, tc in loaded.items()}, log, port_resist.GAME_LINKS)
+    for t, ids in changed.items():
+        table, ch = loaded[t]
+        ch.update(ids)
+        with open(os.path.join(master, t + ".csv"), "w", encoding="utf-8", newline="") as f:
+            f.write(table.to_csv(sorted(ch)))
+    return {t: len(ids) for t, ids in changed.items()}
 
 
 def run(cmd, cwd, log):
@@ -450,7 +471,8 @@ def generate(a, flags, out):
     # this run's own port folder (it was the shared mods/WCSeed: two generations at once ported into
     # one folder and the first to finish deleted it under the other); same drive as out: files move
     port_dir = os.path.join(work, "port")
-    port_in_process(rom, name, log, port_dir)
+    bnw = "-bnw" in shlex.split(flags)
+    port_in_process(rom, name, log, port_dir, status_links=[] if bnw else None)
     import port_ai
     snes_ai = getattr(port_ai.port, "snes_ai", None)
     # WC's check NPCs show their reward (tools/wc_npcs.py), in the port's copies of their maps
@@ -458,7 +480,7 @@ def generate(a, flags, out):
     import wc_npcs
     npc_dump = os.path.splitext(dump)[0] + "_npcs.json"
     wc_npcs.apply(npc_dump, shlex.split(wc_flags_only(flags)), port_dir, lambda m: log.write(m + "\n"))
-    if "-bnw" in shlex.split(flags):
+    if bnw:
         say("laying Brave New World's rules over the seed")
         import wc_bnw_overlay
         if not os.path.exists(os.path.join(BNW_DIR, "overlay.json")):
@@ -478,6 +500,7 @@ def generate(a, flags, out):
         info["bnw_espers"] = rb["espers"]
         bnw_spoiler = rb["spoiler"] if json.load(open(wcdata, encoding="utf-8"))["args"].get("spoiler_log") else []
         bnw_weapons = rb.get("command_weapons")   # BNW's Runic / Bushido weapons (-stra: all), for start data below
+        info["bnw_links"] = link_statuses(port_dir, lambda m: log.write(m + "\n"))
     else:
         bnw_spoiler, bnw_weapons = [], None
     info["ghost_shop"] = wc_events.ghost_shop_seed(npc_dump, port_dir)
