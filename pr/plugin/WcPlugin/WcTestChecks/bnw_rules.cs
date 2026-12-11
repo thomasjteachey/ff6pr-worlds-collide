@@ -20,8 +20,9 @@ namespace WorldsCollide.PR
             // vanilla 4 / 22), the switch follows the seed's flags, BNW's ATB numbers and enemy AI are the ones in use,
             // and a battle runs on BNW's formulas (its damage log grows).
             // BNW's monster pictures (WC 0.6.52): made in WC's Magicite folder, Retainer (monster 8) drawn from BNW's
-            // recolor (monster_asset 2007, mn_ff6_005 b007), the final tower BNW's while the rules are on and the PR's
-            // when they're off (BnwMonsterImages.Switch). A tower part that dies leaving the picture: bnw_tower.
+            // recolor (monster_asset 2007, mn_ff6_005 b007), the final tower (BNW's picture in the final battle's
+            // background, BG_FF6_50) on while the rules are on and off when they're off (BnwMonsterImages.Switch). The
+            // tower on screen and a part that dies leaving it: bnw_tower.
             long logAt = 0;
             string log = Path.Combine(BepInEx.Paths.BepInExRootPath, "bnw_damage.csv");
             long Lines()
@@ -33,21 +34,19 @@ namespace WorldsCollide.PR
                 while (r.ReadLine() != null) n++;
                 return n;
             }
-            const string RetGroup = "mn_ff6_005", RetKey = "MN_FF6_005_B007", TowerGroup = "mn_ff6_147", TowerKey = "MN_FF6_147_C00";
+            const string RetGroup = "mn_ff6_005", RetKey = "MN_FF6_005_B007";
             void Load(string g, string k) => ResourceManager.Instance?.RequestLoadAssetBundle<Sprite>(g, k, false);
             Sprite Loaded(string g, string k)
             {
                 var rm = ResourceManager.Instance;
                 return rm != null && rm.CheckLoadAssetCompleted(g, k) ? rm.GetAssetData<Sprite>(g, k) : null;
             }
-            // the tower as loaded now: how many of its first part's pixels it shows (BNW's: all)
-            (int, int) Tower(string when)
+            // BNW's tower for the final battle's background: on or off now
+            bool Tower(string when)
             {
-                var sp = Loaded(TowerGroup, TowerKey);
-                var r = BnwImages.TowerPartPixels(sp?.texture);
-                Plugin.L.LogInfo($"[wc test] bnw_rules: tower {when}: {(sp == null ? "not loaded" : $"{sp.texture?.width}x{sp.texture?.height}")}, " +
-                                 $"part pixels {r.Matched}/{r.Of}; {BnwImages.LastSwitch}");
-                return r;
+                Plugin.L.LogInfo($"[wc test] bnw_rules: tower {when}: {(BnwImages.TowerEnabled ? "BNW's" : "the game's")} " +
+                                 $"({BnwImages.Tower?.Key}, background {BnwImages.Tower?.Background}); {BnwImages.LastSwitch}");
+                return BnwImages.TowerEnabled;
             }
             return new List<(float, Func<bool>)>
             {
@@ -71,7 +70,6 @@ namespace WorldsCollide.PR
                     Check(asset != null && asset.GroupName == RetGroup && asset.AssetName == "b007",
                           $"bnw_rules: monster_asset 2007 = {asset?.GroupName}/{asset?.AssetName}");
                     Load(RetGroup, RetKey);
-                    Load(TowerGroup, TowerKey);
                     return true;
                 })),
                 (4f, (Func<bool>)(() =>
@@ -79,24 +77,19 @@ namespace WorldsCollide.PR
                     var sp = Loaded(RetGroup, RetKey);
                     Check(sp != null && sp.rect.width == 56 && sp.rect.height == 64,
                           $"bnw_rules: BNW's Retainer picture loads ({(sp == null ? "not loaded" : $"{sp.rect.width}x{sp.rect.height}")})");
-                    var (n, of) = Tower("with BNW's rules");
-                    Check(of > 0 && n == of, $"bnw_rules: the final tower is BNW's ({n}/{of} part pixels)");
+                    Check(Tower("with BNW's rules") && BnwImages.Tower?.Background == true, "bnw_rules: the final tower is BNW's (a background picture)");
                     BnwImages.Switch(false);   // a seed without -bnw: the PR's tower
-                    Load(TowerGroup, TowerKey);
                     return true;
                 })),
                 (8f, (Func<bool>)(() =>
                 {
-                    var (n, of) = Tower("switched off");
-                    Check(of > 0 && n >= 0 && n < of / 2, $"bnw_rules: switched off, the final tower is the PR's ({n}/{of} part pixels)");
+                    Check(!Tower("switched off"), "bnw_rules: switched off, the final tower is the PR's");
                     BnwImages.Switch(true);
-                    Load(TowerGroup, TowerKey);
                     return true;
                 })),
                 (12f, (Func<bool>)(() =>
                 {
-                    var (n, of) = Tower("switched back on");
-                    Check(of > 0 && n == of, $"bnw_rules: switched back on, BNW's tower again ({n}/{of} part pixels)");
+                    Check(Tower("switched back on"), "bnw_rules: switched back on, BNW's tower again");
                     logAt = Lines();
                     WcBattles.Queue(7);
                     return true;
@@ -119,7 +112,8 @@ namespace WorldsCollide.PR
         }
 
         // -bnw: the final tower's first tier (the seed's party with BNW's statue parts 344 and 345; the PR's 472), and a
-        // part that dies leaves BNW's tower picture (BnwMonsterImages.Track/Erase, in the loaded texture)
+        // part that dies leaves BNW's tower picture (BnwMonsterImages.Track/Erase: BNW's picture in place of the battle
+        // background BG_FF6_50, PrKit BattleBackdrop)
         static List<(float, Func<bool>)> Plan_bnw_tower(string name)
         {
             int towerParty = 0;
@@ -147,6 +141,10 @@ namespace WorldsCollide.PR
                     if (!inBattle) return true;
                     var units = b.GetEnemyUnits().ToArray();
                     Plugin.L.LogInfo($"[wc test] bnw_tower: monsters [{string.Join(",", units.Select(u => $"{u?.GetMonster()?.Id ?? 0}:{u?.BattleUnitDataInfo?.Parameter?.CurrentHP}"))}]; {BnwImages.TowerNote}");
+                    var shown = BnwImages.TowerShown;
+                    var (n0, of0) = BnwImages.TowerPartPixels(shown);
+                    Check(shown != null && of0 > 0 && n0 == of0,
+                          $"bnw_tower: BNW's tower is the battle's background ({(shown == null ? "not shown" : $"{shown.width}x{shown.height}")}, part 344 pixels {n0}/{of0})");
                     var part = units.FirstOrDefault(u => u?.GetMonster()?.Id == 344);
                     Check(part != null, "bnw_tower: tower part 344 in the battle");
                     var p = part?.BattleUnitDataInfo?.Parameter;
@@ -172,6 +170,8 @@ namespace WorldsCollide.PR
                     var note = BnwImages.TowerNote ?? "";
                     Plugin.L.LogInfo($"[wc test] bnw_tower: {note}");
                     Check(note.StartsWith("erased monster 344"), $"bnw_tower: part 344 left the tower picture ({note})");
+                    var (n1, of1) = BnwImages.TowerPartPixels(BnwImages.TowerShown);
+                    Check(of1 > 0 && n1 < of1 / 2, $"bnw_tower: part 344's pixels gone from the shown picture ({n1}/{of1} left)");
                     BraveNewWorld.PR.TestKitHotkey.WinBattle();
                     return true;
                 })),
