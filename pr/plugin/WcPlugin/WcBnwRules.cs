@@ -12,7 +12,10 @@ namespace WorldsCollide.PR
     // wc_bnw_overlay.py: monsters, their AI, spells, items, statuses, growth, BNW's monster pictures), and this
     // turns on BNW's rules (../BnwRules, BNW's own source, synced by the workshop's tools/wc_bnw_sync.py):
     // Esper Levels and Spell Points, its formulas, statuses, commands, ATB, waits, relics, items and enemy AI.
-    // Where WC randomized the same thing, BNW's wins: WC's own steal, esper bonus and equip, Bushido charge,
+    // Since 0.6.54 BNW is the seed's base game (the user, 2026-12-10: "a BNW randomizer based on WC"): WC's flags
+    // randomize BNW's version of what they randomize (tools/wc_bnw_random.py: espers, natural magic, stats, MP, dances,
+    // who equips what with BNW's locks, prices), and a flag that's off leaves BNW's. The espers come as the seed's own
+    // section (WcSeeds.Seed.BnwEspers -> BnwHost.SetEspers). WC's own steal, esper bonus and equip, Bushido charge,
     // relic penalty and Suplex rules stand down while it's on (WcBnwRules.On). The seed's characters, commands,
     // checks, rewards, shops, formations, bosses, scaling and challenges stay WC's.
     // The rules switch with the active seed (each frame); see BnwHost.SetActive for what stays until a restart.
@@ -81,6 +84,10 @@ namespace WorldsCollide.PR
                 seedHasFlag = HasFlag(flags);
             }
             var line = BraveNewWorld.PR.BnwHost.SetActive(seedHasFlag);
+            if (line != null) Plugin.L.LogInfo(line);
+            // a -bnw seed randomizes BNW's espers (tools/wc_bnw_random.py): its own esper section while it's active;
+            // a seed made before 0.6.54 has none and plays BNW's
+            line = BraveNewWorld.PR.BnwHost.SetEspers(seedHasFlag && Plugin.WcMode ? WcSeeds.Active?.BnwEspers : null);
             if (line != null) Plugin.L.LogInfo(line);
         }
 

@@ -38,13 +38,16 @@ HELP = {
     "-frm": "Removes most flashes from story scenes (the Pixel Remaster's battle effects are its own).",
 }
 # The port's own flags (no flag of WC's: wc_seed.py takes them out before WC runs and acts on them itself),
-# in a section of their own after WC's. -bnw: Brave New World's combat over the seed (the user, 2026-12-10).
+# in a section of their own after WC's. -bnw: a BNW randomizer, WC's flags on BNW's data (the user, 2026-12-10).
 PORT_SECTIONS = [
     {"title": "Brave New World", "port": "yes", "flags": [
         {"flag": "-bnw", "label": "Use BNW Rules", "type": "bool",
-         "help": "Play the seed by Brave New World's combat rules: Esper Levels and Spell Points, BNW's monsters, "
-                 "their AI and spells, its items, statuses, formulas, commands and ATB. Where WC randomized the same "
-                 "thing, BNW's wins; the seed's characters, checks, rewards, shops, bosses and scaling stay WC's."},
+         "help": "Make the seed a Brave New World randomizer. BNW is the base game: Esper Levels and Spell Points, "
+                 "BNW's monsters, their AI and spells, its items, statuses, formulas, commands and ATB. WC's flags "
+                 "randomize BNW's version of what they randomize: esper spells, SP, EL and equip bonuses, esper users, "
+                 "natural magic, stats, spell, Lore and summon MP, dances, who equips what (BNW's command relics and "
+                 "shields kept) and prices; a flag that's off leaves BNW's. The seed's characters, commands, checks, "
+                 "rewards, shops, bosses and scaling are WC's."},
     ]},
 ]
 PORT_FLAGS = {f["flag"] for s in PORT_SECTIONS for f in s["flags"]}

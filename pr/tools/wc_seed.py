@@ -456,6 +456,20 @@ def generate(a, flags, out):
             say(f"error: BNW's data for -bnw isn't installed ({BNW_DIR})")
             raise SystemExit(1)
         info["bnw"] = wc_bnw_overlay.apply(port_dir, BNW_DIR, lambda m: log.write(m + "\n"))
+        # BNW is the base game: WC's flags randomize BNW's version of what they randomize (tools/wc_bnw_random.py);
+        # the espers go to the plugin as the seed's own esper section (BNW's rules load it while the seed is active)
+        say("randomizing Brave New World's espers, magic and gear")
+        import wc_bnw_random
+        wcdata = os.path.splitext(dump)[0] + "_args.json"
+        if not os.path.exists(wcdata):
+            say("error: WC's flags weren't recorded (wc_run.py), needed for -bnw")
+            raise SystemExit(1)
+        rb = wc_bnw_random.apply(port_dir, BNW_DIR, S.rom_bytes(rom), wcdata, flags, lambda m: log.write(m + "\n"))
+        info["bnw_random"] = rb["summary"]
+        info["bnw_espers"] = rb["espers"]
+        bnw_spoiler = rb["spoiler"] if json.load(open(wcdata, encoding="utf-8"))["args"].get("spoiler_log") else []
+    else:
+        bnw_spoiler = []
     info["ghost_shop"] = wc_events.ghost_shop_seed(npc_dump, port_dir)
 
     say("packing the seed")
@@ -518,6 +532,11 @@ def generate(a, flags, out):
     for fn in os.listdir(work):
         if fn.endswith(".txt") and fn.startswith("wc"):
             shutil.copyfile(os.path.join(work, fn), os.path.join(out, "wc_log.txt"))
+    if bnw_spoiler and os.path.exists(os.path.join(out, "wc_log.txt")):
+        # -bnw with -sl: what the BNW randomizer made, after WC's own sections
+        nl = "\r\n" if b"\r\n" in open(os.path.join(out, "wc_log.txt"), "rb").read(4096) else "\n"
+        with open(os.path.join(out, "wc_log.txt"), "a", encoding="utf-8", newline="") as f:
+            f.write("".join(line + nl for line in bnw_spoiler))
     try:
         info["start"] = start_state(rom)
         # the characters WC dealt MagiTek (SNES command 29) as a command: the plugin lists and

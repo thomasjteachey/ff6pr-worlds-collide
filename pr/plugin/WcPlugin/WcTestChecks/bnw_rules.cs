@@ -55,9 +55,11 @@ namespace WorldsCollide.PR
                     Check(WcBnwRules.Installed, $"bnw_rules: BNW's rules installed ({WcBnwRules.Error})");
                     Check(WcBnwRules.HasFlag(WcSeeds.Active?.Flags), $"bnw_rules: the seed has -bnw ({WcSeeds.Active?.Flags})");
                     Check(WcBnwRules.On, "bnw_rules: BNW's rules on");
+                    // Fire: BNW's power 25; its MP BNW's 18 x the seed's -mmprp (moogle cup: 75-115%)
                     var fire = MasterManager.Instance.GetData<Ability>(32);
-                    Check(fire != null && fire.UseValue == 18 && fire.StandardValue == 25,
-                          $"bnw_rules: Fire = BNW's ({fire?.UseValue} MP, power {fire?.StandardValue})");
+                    Check(fire != null && fire.StandardValue == 25 && fire.UseValue >= 13 && fire.UseValue <= 20,
+                          $"bnw_rules: Fire = BNW's ({fire?.UseValue} MP of BNW's 18 x 75-115%, power {fire?.StandardValue})");
+                    BnwRandom();
                     Check(SnesAtbRules.NormalK == BraveNewWorld.Rules.BnwAtb.NormalK,
                           $"bnw_rules: ATB K = BNW's ({SnesAtbRules.NormalK} vs {BraveNewWorld.Rules.BnwAtb.NormalK})");
                     var ai = SnesAiHost.Mod;
@@ -109,6 +111,110 @@ namespace WorldsCollide.PR
                     return true;
                 })),
             };
+        }
+
+        // -bnw as a BNW randomizer (WC 0.6.54, tools/wc_bnw_random.py): with the test's moogle cup flags (-esr 2 5,
+        // -elr, -ebr 100, -emprp, -csrp 100 125, -mmprp 75 115, -ieor 45, -ieror 45, and -sl) the seed's esper section
+        // is the one BNW's rules use, differs from BNW's own, and is the spoiler's; stats and MP are within the flags'
+        // range of BNW's; BNW's locks hold (Thief Glove / Heiji's Coin: the seed's Steal / Slot holders and Gogo;
+        // Dragoon Seal: Edgar, Mog, Gogo; no shield for Cyan or Sabin)
+        static void BnwRandom()
+        {
+            var seed = WcSeeds.Active;
+            var D = BraveNewWorld.PR.EsperHooks.D;
+            Check(seed?.BnwEspers != null, "bnw_rules: the seed has its own BNW esper section");
+            if (seed?.BnwEspers == null || D == null) return;
+            List<BraveNewWorld.Rules.Esper> own;
+            using (var doc = System.Text.Json.JsonDocument.Parse(seed.BnwEspers))
+                own = doc.RootElement.EnumerateArray().Select(BraveNewWorld.Rules.BnwData.ParseEsper).Where(e => e != null).ToList();
+            string Spells(BraveNewWorld.Rules.Esper e) => string.Join(",", e.Spells.Select(x => $"{x.AbilityId}:{x.Sp}"));
+            string Users(BraveNewWorld.Rules.Esper e) => string.Join(",", e.UserStatusIds);
+            int live = own.Count(e =>
+            {
+                var l = D.EsperByContent(e.ContentId);
+                return l != null && Spells(l) == Spells(e) && Users(l) == Users(e) && l.ElBonus == e.ElBonus && l.EquipBonusText == e.EquipBonusText;
+            });
+            Check(own.Count == 27 && live == own.Count, $"bnw_rules: BNW's rules use the seed's espers ({live}/{own.Count})");
+            var bnw = BraveNewWorld.Rules.BnwData.Load(WcBnwRules.DataPath);
+            int spells = own.Count(e => Spells(e) != Spells(bnw.EsperByContent(e.ContentId) ?? e));
+            int bonus = own.Count(e => e.ElBonus != (bnw.EsperByContent(e.ContentId)?.ElBonus ?? e.ElBonus));
+            Check(spells >= 20 && bonus >= 10, $"bnw_rules: the seed's espers aren't BNW's ({spells} spell lists, {bonus} EL bonuses differ)");
+            var ramuh = own.First(e => e.Name == "Ramuh");
+            Plugin.L.LogInfo($"[wc test] bnw_rules: Ramuh: spells {Spells(ramuh)}, EL bonus {ramuh.ElBonus} ({ramuh.ElBonusText}), " +
+                             $"equip {ramuh.EquipBonusText.Replace("\n", " ")}, users {Users(ramuh)}");
+            // the spoiler (-sl) lists them as they are
+            var logPath = Path.Combine(seed.Dir ?? "", "wc_log.txt");
+            var spoiler = File.Exists(logPath) ? File.ReadAllLines(logPath) : Array.Empty<string>();
+            int listed = own.Count(e =>
+            {
+                var line = spoiler.FirstOrDefault(x => x.StartsWith(e.Name + ": "));
+                return line != null && e.Spells.All(x => line.Contains($"{x.Name} {x.Sp} SP")) &&
+                       line.Contains($"EL bonus: {(e.ElBonusText == "" ? "none" : e.ElBonusText)};");
+            });
+            Check(listed == own.Count, $"bnw_rules: the spoiler lists the seed's espers ({listed}/{own.Count}, {logPath})");
+            // the section switches with the seed: BNW's own, then the seed's again
+            Plugin.L.LogInfo("[wc test] bnw_rules: " + BraveNewWorld.PR.BnwHost.SetEspers(null));
+            var r0 = D.EsperByContent(ramuh.ContentId);
+            Check(Spells(r0) == Spells(bnw.EsperByContent(ramuh.ContentId)), $"bnw_rules: switched off, Ramuh is BNW's ({Spells(r0)})");
+            Plugin.L.LogInfo("[wc test] bnw_rules: " + BraveNewWorld.PR.BnwHost.SetEspers(seed.BnwEspers));
+            Check(Spells(D.EsperByContent(ramuh.ContentId)) == Spells(ramuh), "bnw_rules: switched back, Ramuh is the seed's");
+            // stats and MP: within the flags' range of BNW's (the overlay's values)
+            var mm = MasterManager.Instance;
+            var ov = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(WcDataDir.Root, "bnw", "overlay.json"))).RootElement.GetProperty("tables");
+            int statsIn = 0, statsOut = 0, statsMoved = 0;
+            string Pascal(string c) => string.Concat(c.Split('_').Select(w => char.ToUpperInvariant(w[0]) + w.Substring(1)));
+            foreach (var row in ov.GetProperty("character_status").EnumerateObject())
+            {
+                var cs = mm.GetData<CharacterStatus>(int.Parse(row.Name));
+                foreach (var col in row.Value.EnumerateObject())
+                {
+                    var prop = typeof(CharacterStatus).GetProperty(Pascal(col.Name));
+                    if (cs == null || prop == null || !int.TryParse(col.Value.GetString(), out int v) || v == 0) continue;
+                    int got = (int)prop.GetValue(cs);
+                    if (got >= v && got <= v * 125 / 100 + 1) statsIn++; else statsOut++;
+                    if (got != v) statsMoved++;
+                }
+            }
+            Check(statsIn > 50 && statsOut == 0 && statsMoved > 10, $"bnw_rules: stats 100-125% of BNW's ({statsIn} in, {statsOut} out, {statsMoved} moved)");
+            int mpIn = 0, mpOut = 0;
+            var abilities = ov.GetProperty("ability");
+            for (int id = 31; id <= 84; id++)
+            {
+                if (!abilities.TryGetProperty(id.ToString(), out var a) || !a.TryGetProperty("use_value", out var uv) || !int.TryParse(uv.GetString(), out int v)) continue;
+                int got = mm.GetData<Ability>(id)?.UseValue ?? -1;
+                if (got >= v * 75 / 100 && got <= Math.Min(254, v * 115 / 100)) mpIn++; else mpOut++;
+            }
+            Check(mpIn > 10 && mpOut == 0, $"bnw_rules: spell MP 75-115% of BNW's ({mpIn} in, {mpOut} out)");
+            // who may equip what: BNW's locks
+            HashSet<int> Jobs(int armor)
+            {
+                var g = mm.GetData<JobGroup>(mm.GetData<Armor>(armor)?.EquipJobGroupId ?? 0);
+                var set = new HashSet<int>();
+                if (g == null) return set;
+                for (int j = 1; j <= 14; j++)
+                    if ((int)(typeof(JobGroup).GetProperty($"Job{j}Accept")?.GetValue(g) ?? 0) == 1) set.Add(j);
+                return set;
+            }
+            HashSet<int> Holders(int command)
+            {
+                var set = new HashSet<int>();
+                for (int c = 1; c <= 14; c++)
+                {
+                    var cs = mm.GetData<CharacterStatus>(c);
+                    if (cs != null && new[] { cs.CommandId1, cs.CommandId2, cs.CommandId3, cs.CommandId4, cs.CommandId5, cs.CommandId6 }.Contains(command)) set.Add(c);
+                }
+                return set;
+            }
+            string S(HashSet<int> x) => string.Join(",", x.OrderBy(v => v));
+            foreach (var (armor, cmd, what) in new[] { (110, 10, "Thief Glove"), (117, 20, "Heiji's Coin") })
+            {
+                var want = Holders(cmd);
+                want.Add(13);
+                Check(S(Jobs(armor)) == S(want), $"bnw_rules: {what} = the seed's command {cmd} holders and Gogo ({S(Jobs(armor))} vs {S(want)})");
+            }
+            Check(S(Jobs(94)) == "5,11,13", $"bnw_rules: Dragoon Seal = BNW's Edgar, Mog, Gogo ({S(Jobs(94))})");
+            var shields = Enumerable.Range(5, 15).Where(a => Jobs(a).Overlaps(new[] { 3, 6 })).ToList();
+            Check(shields.Count == 0, $"bnw_rules: no shield for Cyan or Sabin ({string.Join(",", shields)})");
         }
 
         // -bnw: the final tower's first tier (the seed's party with BNW's statue parts 344 and 345; the PR's 472), and a

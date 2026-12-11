@@ -16,11 +16,14 @@ works from out of your own copy of the game (no game files are distributed).
 On the title screen choose **Worlds Collide**, pick a preset or paste flags, then
 **Generate and play this seed** and start a New Game.
 
-Brave New World rules: the flag screen's last section, **Brave New World > Use BNW Rules** (`-bnw`),
-plays the seed by Brave New World's combat: Esper Levels and Spell Points, BNW's monsters with their
-AI and spells, its items, statuses, formulas, commands and ATB. The seed itself is made as usual
-(characters, checks, rewards, shops, bosses and scaling stay WC's); where WC randomized the same
-thing, BNW's wins. Seeds without the flag play exactly as before.
+Brave New World randomizer: the flag screen's last section, **Brave New World > Use BNW Rules** (`-bnw`),
+makes Brave New World the seed's base game: Esper Levels and Spell Points, BNW's monsters with their
+AI and spells, its items, statuses, formulas, commands and ATB. WC's flags then randomize BNW's version
+of what they randomize: esper spells and SP costs, EL and equip bonuses, who may equip each esper,
+natural magic, character stats, spell, Lore and summon MP, dances, who equips what (BNW's command relics
+and shield rules kept) and prices. A flag that's off leaves BNW's. Characters, commands, checks, rewards,
+shops, bosses and scaling are WC's. With the spoiler log on, the BNW espers, natural magic and dances are
+listed after WC's sections. Seeds without the flag play exactly as before.
 
 Racing: the field menu's **Track** has a **Timer** page with the run's load-free time (map and
 save loads don't count, so a PC and a Steam Deck race on equal terms), its splits, and options:
