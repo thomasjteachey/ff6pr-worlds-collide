@@ -60,6 +60,7 @@ namespace WorldsCollide.PR
                     Check(fire != null && fire.StandardValue == 25 && fire.UseValue >= 13 && fire.UseValue <= 20,
                           $"bnw_rules: Fire = BNW's ({fire?.UseValue} MP of BNW's 18 x 75-115%, power {fire?.StandardValue})");
                     BnwRandom();
+                    BnwCaps();
                     BnwMonsters();
                     Check(SnesAtbRules.NormalK == BraveNewWorld.Rules.BnwAtb.NormalK,
                           $"bnw_rules: ATB K = BNW's ({SnesAtbRules.NormalK} vs {BraveNewWorld.Rules.BnwAtb.NormalK})");
@@ -115,6 +116,36 @@ namespace WorldsCollide.PR
                     return true;
                 })),
             };
+        }
+
+        // BNW's caps (WC 0.6.57): the seed's game_constant_int (attack 65535, level 50) is what the game's caps read.
+        // The game keeps a key -> row lookup (GameConstantIntUtility) built from the rows it saw first; a seed applied
+        // in game (kit LiveData) sets new row objects, so the lookup has to be built again, or the caps stay the ones
+        // the game started with (a -bnw seed made in game showed Attack 255 at level 2 on the Deck, 2026-12-11).
+        // Checked twice: the caps now, and the in-game case (the lookup built, then the row replaced by a new object).
+        static void BnwCaps()
+        {
+            int atk = Last.Systems.GameConstantIntUtility.GetValue1ByKey("MAX_ATTACK");
+            int lv = Last.Systems.GameConstantIntUtility.GetValue1ByKey("MAX_LV");
+            Check(atk == 65535 && lv == 50, $"bnw_rules: BNW's caps live (attack {atk}, level {lv})");
+            try
+            {
+                var list = MasterManager.Instance.GetList<GameConstantInt>();
+                var row = list[122];
+                var probe = new GameConstantInt("122,MAX_ATTACK,4321,0") { Value1 = 4321 };
+                list[122] = probe;
+                PrKit.LiveData.Caches["game_constant_int"]();
+                int seen = Last.Systems.GameConstantIntUtility.GetValue1ByKey("MAX_ATTACK");
+                list[122] = row;
+                PrKit.LiveData.Caches["game_constant_int"]();
+                int back = Last.Systems.GameConstantIntUtility.GetValue1ByKey("MAX_ATTACK");
+                Check(seen == 4321 && back == atk, $"bnw_rules: a table set in game reaches the caps (new row {seen}, restored {back})");
+            }
+            catch (Exception e) { Check(false, $"bnw_rules: caps lookup rebuild ({e.Message})"); }
+            var party = UserDataManager.Instance()?.GetOwnedCharactersClone(false);
+            if (party != null)
+                foreach (var c in party)
+                    Plugin.L.LogInfo($"[wc test] bnw_rules: {c?.Name} Lv {c?.Parameter?.ConfirmedLevel()} attack {c?.Parameter?.ConfirmedAttack()}");
         }
 
         // -bnw as a BNW randomizer (WC 0.6.54, tools/wc_bnw_random.py): with the test's moogle cup flags (-esr 2 5,

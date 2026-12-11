@@ -4,6 +4,12 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
 
 ## Live progress (newest first)
 
+- 2026-12-11: **0.6.57: -bnw seeds made in game get BNW's caps** (the user's Deck: level-2 Edgar and Cyan at Attack 255
+  in a -bnw seed generated in game). The seed's game_constant_int (BNW: attack 65535, level 50, stats 255) was set, but
+  the game reads every cap through GameConstantIntUtility's key -> row dictionary, built once from the rows it first
+  saw; LiveData sets new row objects, so the startup caps (the PR's 255 / 99 / 128) stayed until a restart. Kit
+  LiveData.Caches (kit branch wc-0.6.57-constants) drops that dictionary after game_constant_int rows are set. WcTest
+  bnw_rules checks the caps and a row replaced in game reaching GetValue1ByKey.
 - 2026-12-10: **0.6.55: -bnw re-applies WC's monster and weapon flags to BNW's data** (follow-up of 0.6.54).
   tools/wc_bnw_random.py: -ss/-sd/-ssd shuffle BNW's steals / drops (the PR's drop_rate 100/87/12 read back as the
   SNES's common + rare slots) among BNW's named monsters, that percent random from WC's pool with get_excluded's items
