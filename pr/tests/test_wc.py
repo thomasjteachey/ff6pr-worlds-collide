@@ -2648,6 +2648,44 @@ class WcScripts(unittest.TestCase):
                          "the plugin uses Morph's flag constant: 297 is ScenarioFlag2 41 (after the collapse)")
 
 
+class WcPortFlagsHash(unittest.TestCase):
+    """The port's own flags (-bnw, -prc) change a seed's hash and its game, as WC's own flags do: a race
+    can't drop one unseen (player report 2026-12-11: one Moogle Cup seed had one hash with and without them)."""
+
+    def test_port_flags_in_fixed_order(self):
+        import wc_seed
+        self.assertEqual(wc_seed.port_flags_of("-cg -prc -oa 2 -bnw"), "-bnw -prc")
+        self.assertEqual(wc_seed.port_flags_of("-cg -oa 2"), "")
+        self.assertEqual(wc_seed.wc_flags_only("-cg -prc -bnw -oa 2"), "-cg -oa 2")
+
+    def test_each_combination_has_its_own_hash_and_game(self):
+        warnings.simplefilter("ignore", ResourceWarning)
+        import hashlib
+        import subprocess
+        import prdata as P
+        wc_dir = os.path.join(PR, "..", "mods", "worlds-collide")
+        flags = json.load(open(os.path.join(PR, "..", "mods", "worlds-collide-presets.json"), encoding="utf-8"))["moogle cup"]
+        tmp = tempfile.mkdtemp(prefix="wc_hash_")
+        try:
+            seen = {}
+            for port_flags in ("", "-prc", "-bnw", "-bnw -prc"):
+                rom = os.path.join(tmp, "wc.sfc")
+                p = subprocess.run([sys.executable, os.path.join(PR, "tools", "wc_run.py"), os.path.join(tmp, "d.json"),
+                                    "-i", P.VANILLA_ROM, "-o", rom, "-s", "hashtest1", "-slog"] + flags.split(),
+                                   cwd=wc_dir, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                   env={**os.environ, "WC_PORT_FLAGS": port_flags})
+                if p.returncode != 0 or not os.path.exists(rom):
+                    raise unittest.SkipTest(f"WC didn't run: {(p.stderr or p.stdout)[-300:]}")
+                hash_ = next(x.split(None, 1)[1].strip() for x in p.stdout.splitlines() if x.startswith("Hash"))
+                flags_line = next(x for x in p.stdout.splitlines() if x.startswith("Flags"))
+                self.assertTrue(flags_line.endswith(" " + port_flags) if port_flags else not flags_line.endswith(("-bnw", "-prc")))
+                seen[port_flags] = (hash_, hashlib.md5(open(rom, "rb").read()).hexdigest())
+            self.assertEqual(len({h for h, _ in seen.values()}), 4, seen)
+            self.assertEqual(len({g for _, g in seen.values()}), 4, seen)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
 class WcPort(unittest.TestCase):
     """The port of a real WC seed (WC run on the vanilla ROM, seed "unittest"): chests and shops."""
 
