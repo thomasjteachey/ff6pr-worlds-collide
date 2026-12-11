@@ -18,7 +18,7 @@ namespace WorldsCollide.PR
     public class Plugin : BasePlugin
     {
         public const string Guid = "ff6mod.worldscollide";
-        public const string Version = "0.6.60";
+        public const string Version = "0.6.62";
         internal static ManualLogSource L;
         internal static string Folder;
         internal static bool WcMode;
@@ -135,6 +135,9 @@ namespace WorldsCollide.PR
                 ("recruits", WcRecruits.Patch), ("rages", WcRages.Patch), ("items", WcItems.Patch), ("challenges", WcChallenges.Patch),
                 ("achievements", WcAchievements.Patch), ("magitek", WcMagitek.Patch), ("veldt", WcVeldt.Patch),
                 ("autobattle", SnesAutobattle.Patch), ("auto targets", h => AutoTargets.Apply(h, "[wc]")), ("throw recovery", h => PrKit.Ff6.ThrowRecovery.Apply(h, "[wc]")),
+                // worn statuses stay at battle entry as on the SNES: gear whose Sap block now also blocks Regen
+                // (the porter's linked statuses) leaves another piece's Auto-Regen on
+                ("worn statuses", h => PrKit.Ff6.EquipmentConditionPriority.Apply(h, () => WcMode, allWorn: true)),
                 ("ability sort", h => { if (WcMode) AbilitySorting(h); }),
                 ("ability scaling", WcAbilityScaling.Patch), ("atb", SnesAtb.Patch), ("status ticks", SnesStatusTicks.Patch), ("encounters", WcEncounters.Patch), ("entrances", WcEntrances.Patch), ("warp", WcWarp.Patch), ("minimap", WcMinimap.Patch), ("enemy ai", WcEnemyAi.Patch),
                 ("snes rules", WcSnesRules.Patch), ("join levels", WcJoinLevels.Patch), ("swdtech", WcSwdTech.Patch),
