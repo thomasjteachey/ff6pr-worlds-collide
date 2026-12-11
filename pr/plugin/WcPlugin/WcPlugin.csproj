@@ -17,6 +17,8 @@
   <ItemGroup>
     <Compile Include="..\BnwRules\**\*.cs" />
     <None Include="wc_flags.json" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="hash_sprites.png" LogicalName="hash_sprites.png" />
+    <EmbeddedResource Include="hash_sprites.txt" LogicalName="hash_sprites.txt" />
   </ItemGroup>
   <!-- dotnet build -c Release -p:Deploy=true  (game must be closed). The generator bundle and
        the Magicite baseline come from tools/wc_bundle.py (deploy.sh runs it). -->

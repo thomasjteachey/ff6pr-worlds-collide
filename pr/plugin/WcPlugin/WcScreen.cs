@@ -42,6 +42,7 @@ namespace WorldsCollide.PR
         sealed class UiRow
         {
             public string Label, Value = "", Help = "", Key;   // Key: an earlier seed's id
+            public string Hash = "";                             // a seed's hash: its pictures before the value
             public bool Header, Disabled;
             public int Indent;
             public Action Activate;
@@ -97,6 +98,7 @@ namespace WorldsCollide.PR
                 WcScreenState.Active = true;
                 Init(Defs);
             }
+            RowsChanged();
             if (show == Open) return;
             Open = show;
             if (show && track != Track) { Track = track; page = 0; cursor = 0; scroll = 0; slot = 0; }
@@ -156,8 +158,12 @@ namespace WorldsCollide.PR
             }
             int up = WcInput.Repeat(0, Key.Up), down = WcInput.Repeat(1, Key.Down);
             int left = WcInput.Repeat(2, Key.Left), right = WcInput.Repeat(3, Key.Right);
-            Nav(up, down, left, right, WcInput.Down(Key.Left), WcInput.Down(Key.Action), WcInput.Down(Key.Cancel),
-                WcInput.Down(Key.PageUp) || WcInput.Down(Key.SwitchLeft), WcInput.Down(Key.PageDown) || WcInput.Down(Key.SwitchRight));
+            bool a = WcInput.Down(Key.Action), b = WcInput.Down(Key.Cancel), leftPress = WcInput.Down(Key.Left);
+            bool prev = WcInput.Down(Key.PageUp) || WcInput.Down(Key.SwitchLeft), next = WcInput.Down(Key.PageDown) || WcInput.Down(Key.SwitchRight);
+            bool any = up > 0 || down > 0 || left > 0 || right > 0 || a || b || leftPress || prev || next;
+            if (any) RowsChanged();
+            Nav(up, down, left, right, leftPress, a, b, prev, next);
+            if (any) RowsChanged();
         }
 
         // one frame of buttons (counts from key repeat, presses as bools)
@@ -171,7 +177,7 @@ namespace WorldsCollide.PR
                 // the page list: Up/Down pick a page (its rows show at once), A/Right go into it
                 if (up > 0) Page(-1);
                 if (down > 0) Page(+1);
-                if (right > 0 || a) { onPages = false; rows = Rows(); if (rows.Count > 0 && rows[cursor].Header) Move(rows, +1); }
+                if (right > 0 || a) { onPages = false; RowsChanged(); rows = Rows(); if (rows.Count > 0 && rows[cursor].Header) Move(rows, +1); }
                 else if (b) Show(false);
                 return;
             }
@@ -264,6 +270,7 @@ namespace WorldsCollide.PR
             cursor = 0;
             scroll = 0;
             slot = 0;
+            RowsChanged();
             var rows = Rows();
             if (rows.Count > 0 && rows[0].Header) Move(rows, +1);
         }
@@ -286,15 +293,39 @@ namespace WorldsCollide.PR
 
         // --- rows -------------------------------------------------------------------------
 
-        static List<UiRow> Rows() => Track ? TrackRows() : page == 0 ? MainRows() : FlagRows(Defs.Sections[page - 1]);
+        // built once a frame (the frame's update and each of its GUI passes share them); input that
+        // can change them builds them again
+        static List<UiRow> rowsCache;
+        static int rowsFrame = -1;
+        static List<UiRow> Rows()
+        {
+            if (rowsCache != null && rowsFrame == Time.frameCount) return rowsCache;
+            rowsCache = Track ? TrackRows() : page == 0 ? MainRows() : FlagRows(Defs.Sections[page - 1]);
+            rowsFrame = Time.frameCount;
+            return rowsCache;
+        }
+        static void RowsChanged() => rowsFrame = -1;
 
         // for WcTest: the first page's rows as "label = value", and Left/Right on the row with a given label
-        internal static List<string> MainRowTexts() => MainRows().Select(r => (r.Header ? "# " : "") + r.Label + (r.Value != "" ? " = " + r.Value : "")).ToList();
+        internal static List<string> MainRowTexts() => MainRows().Select(r => (r.Header ? "# " : "") + r.Label + (r.Value != "" || r.Hash != "" ? " = " + string.Join("   ", new[] { r.Hash, r.Value }.Where(x => x != "")) : "")).ToList();
         internal static bool StepMainRow(string label, int dir)
         {
             var row = MainRows().FirstOrDefault(r => !r.Header && r.Label == label && r.Step != null);
             row?.Step(dir, 1);
             return row != null;
+        }
+
+        // test (wcrows): the first page is rebuilt every frame and every GUI pass while it's open
+        internal static string RowsCommand(string[] a)
+        {
+            if (Defs == null) return "wcrows: the screen's flags aren't loaded";
+            Init(Defs);
+            int n = a.Length > 0 && int.TryParse(a[0], out int k) ? Math.Max(1, k) : 20;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            int rows = 0;
+            for (int i = 0; i < n; i++) rows = MainRows().Count;
+            sw.Stop();
+            return $"wcrows: {n} builds, {sw.Elapsed.TotalMilliseconds / n:0.00} ms each, {rows} rows, {WcSeeds.All().Count} seeds";
         }
 
         static List<UiRow> MainRows()
@@ -382,7 +413,7 @@ namespace WorldsCollide.PR
             rows.Add(new UiRow
             {
                 Label = active == null ? "None: the game's own data" : $"{active.SeedText}",
-                Value = active == null ? "" : active.Hash,
+                Hash = active == null ? "" : active.Hash,
                 Indent = 1,
                 Help = active == null ? "Generate a seed to play Worlds Collide." : $"Flags: {active.Flags}\nMade {active.Created} (WC {active.WcVersion}). A: copy its seed and flags into the fields above.",
                 Activate = active == null ? (Action)null : () =>
@@ -407,7 +438,8 @@ namespace WorldsCollide.PR
                     {
                         Key = s.Id,
                         Label = $"{s.SeedText}",
-                        Value = !del ? $"{s.Hash}   {s.Created}" : deleteSure ? "Delete it? A: yes, Left/Right: no" : "Delete   (A)",
+                        Value = !del ? s.Created : deleteSure ? "Delete it? A: yes, Left/Right: no" : "Delete   (A)",
+                        Hash = !del ? s.Hash : "",
                         Indent = 1,
                         Disabled = !title || JoiningRoom,
                         Help = !title ? "Return to the title screen to switch or delete seeds."
@@ -829,8 +861,16 @@ namespace WorldsCollide.PR
             Label(px + 20, py + 8, 800, 36, mode, sTitle);
             var status = WcGenerator.Waiting ? $"{WcGenerator.WaitingText} ({WcGenerator.Seconds:0} s)"
                        : WcGenerator.Running ? $"Generating: {WcGenerator.Status} ({WcGenerator.Seconds:0} s)"
-                       : WcSeeds.Active != null ? $"Seed: {WcSeeds.Active.SeedText}  {WcSeeds.Active.Hash}" : "No seed";
-            if (Plugin.WcMode) Label(px + 600, py + 8, 630, 36, status, Style2(sValue));
+                       : WcSeeds.Active != null ? $"Seed: {WcSeeds.Active.SeedText}" : "No seed";
+            var statusHash = WcGenerator.Waiting || WcGenerator.Running ? "" : WcSeeds.Active?.Hash ?? "";
+            if (Plugin.WcMode)
+            {
+                var sr = R(px + 600, py + 8, 630, 36);
+                float pics = HashPixels(statusHash, sr.height);
+                if (pics <= 0 && statusHash != "") status += "  " + statusHash;
+                Label(px + 600, py + 8, 630, 36, status, Style2(sValue));
+                if (pics > 0) DrawHash(statusHash, sr.x + Style2(sValue).CalcSize(C(status)).x + 12 * S, sr.y, sr.height);
+            }
 
             // pages
             int pages = Track ? TrackPages.Length : Defs.Sections.Count + 1;
@@ -844,7 +884,7 @@ namespace WorldsCollide.PR
                 if (i == page) GUI.Box(R(r), C(""), onPages ? sSel : sSelDim);
                 int on = Track || i == 0 ? 0 : CountOn(Defs.Sections[i - 1]);
                 Shadowed(R(r.x + 10, r.y, r.width - 12, r.height), title + (on > 0 ? $"  ({on})" : ""), i == page ? sPageSel : port == "no" ? sPageDim : sPage);
-                if (GUI.Button(R(r), C(""), sClick)) { page = i; cursor = 0; scroll = 0; slot = 0; onPages = false; }
+                if (GUI.Button(R(r), C(""), sClick)) { page = i; cursor = 0; scroll = 0; slot = 0; onPages = false; RowsChanged(); }
             }
 
             // rows
@@ -870,7 +910,7 @@ namespace WorldsCollide.PR
                 float ix = rx + 12 + row.Indent * 28;
                 if (row.Header) { Label(ix, y, rw - 24, rh, row.Label, sHeader); continue; }
                 Label(ix, y, 560 - row.Indent * 28, rh, row.Label, row.Disabled ? sDim : sText);
-                if (row.Value != "") Label(rx + 420, y, rw - 432, rh, row.Value, row.Disabled ? sDim : sValue);
+                if (row.Value != "" || row.Hash != "") ValueWithHash(rx + 420, y, rw - 432, rh, row.Value, row.Hash, row.Disabled ? sDim : sValue);
                 if (Click(rect.x, rect.y, rect.width, rect.height))
                 {
                     if (cursor == i && !row.Disabled)
@@ -883,6 +923,7 @@ namespace WorldsCollide.PR
                     }
                     cursor = i;
                     slot = 0;
+                    RowsChanged();
                 }
             }
             if (rows.Count > visible)
@@ -904,6 +945,100 @@ namespace WorldsCollide.PR
             Label(rx, py + 668, rw, 24, Time.unscaledTime < noteUntil ? note : keys, Time.unscaledTime < noteUntil ? Style2(sValue) : sPage);
 
             if (editing != null) DrawEditor(w, h);
+        }
+
+        // --- a seed's hash as WC's pictures (the SNES save screen's), not names --------------------
+        // hash_sprites.png (tools/wc_hash_sprites.py, embedded): WC's 43 hash sprites, 16x24 each, in
+        // hash_sprites.txt's order. The build strips GUI.DrawTexture, so each sprite is a box's background,
+        // drawn at a whole number of screen pixels per sprite pixel.
+        const int HashW = 16, HashH = 24;
+        static Dictionary<string, GUIStyle> hashStyles;
+        static bool hashTried;
+
+        static bool HashReady()
+        {
+            if (hashTried) return hashStyles != null;
+            hashTried = true;
+            try
+            {
+                var asm = typeof(WcScreen).Assembly;
+                byte[] Read(string n)
+                {
+                    using var s = asm.GetManifestResourceStream(n);
+                    if (s == null) return null;
+                    using var m = new System.IO.MemoryStream();
+                    s.CopyTo(m);
+                    return m.ToArray();
+                }
+                var png = Read("hash_sprites.png");
+                var txt = Read("hash_sprites.txt");
+                if (png == null || txt == null) { Plugin.L.LogWarning("[wc screen] hash sprites not in the plugin: names shown"); return false; }
+                var names = System.Text.Encoding.UTF8.GetString(txt).Split('\n').Select(x => x.Trim()).Where(x => x != "").ToList();
+                var atlas = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                if (!ImageConversion.LoadImage(atlas, png) || atlas.width < names.Count * HashW) return false;
+                var styles = new Dictionary<string, GUIStyle>();
+                for (int i = 0; i < names.Count; i++)
+                {
+                    var t = new Texture2D(HashW, HashH, TextureFormat.RGBA32, false);
+                    t.SetPixels(atlas.GetPixels(i * HashW, 0, HashW, HashH));
+                    t.Apply();
+                    t.filterMode = FilterMode.Point;
+                    t.wrapMode = TextureWrapMode.Clamp;
+                    t.hideFlags = HideFlags.HideAndDontSave;
+                    var st = new GUIStyle();
+                    st.normal.background = t;
+                    styles[names[i]] = st;
+                }
+                Object.Destroy(atlas);
+                hashStyles = styles;
+            }
+            catch (Exception e) { WcRunner.WarnOnce("hash-sprites", e); }
+            return hashStyles != null;
+        }
+
+        static List<string> HashParts(string hash)
+        {
+            if (string.IsNullOrEmpty(hash) || !HashReady()) return null;
+            var parts = hash.Split(',').Select(p => p.Trim()).Where(p => p != "").ToList();
+            return parts.Count > 0 && parts.All(hashStyles.ContainsKey) ? parts : null;
+        }
+
+        static int HashScale(float rowPixels) => Math.Max(1, (int)((rowPixels - 2) / HashH));
+
+        // width in screen pixels of the hash's pictures in a row that tall (0: drawn as text instead)
+        static float HashPixels(string hash, float rowPixels)
+        {
+            var parts = HashParts(hash);
+            if (parts == null) return 0;
+            int k = HashScale(rowPixels);
+            return parts.Count * HashW * k + (parts.Count - 1) * 2 * k;
+        }
+
+        // the hash's pictures from screen pixel x, centred in a row (top, height in screen pixels)
+        static void DrawHash(string hash, float x, float top, float rowPixels)
+        {
+            var parts = HashParts(hash);
+            if (parts == null) return;
+            int k = HashScale(rowPixels);
+            float w = HashW * k, h = HashH * k;
+            x = Mathf.Round(x);
+            float y = Mathf.Round(top + (rowPixels - h) / 2);
+            foreach (var p in parts)
+            {
+                GUI.Box(new Rect(x, y, w, h), C(""), hashStyles[p]);
+                x += w + 2 * k;
+            }
+        }
+
+        // a row's value with the seed's hash pictures before it (right-aligned like any value)
+        static void ValueWithHash(float x, float y, float w, float h, string value, string hash, GUIStyle st)
+        {
+            var r = R(x, y, w, h);
+            float pics = HashPixels(hash, r.height);
+            if (pics <= 0) { Label(x, y, w, h, (hash != "" && value != "" ? hash + "   " : hash) + value, st); return; }
+            float text = value == "" ? 0 : st.CalcSize(C(value)).x + 12 * S;
+            DrawHash(hash, r.xMax - text - pics, r.y, r.height);
+            if (value != "") Label(x, y, w, h, value, st);
         }
 
         static GUIStyle leftValue;
