@@ -59,6 +59,12 @@ namespace WorldsCollide.PR
                     var fire = MasterManager.Instance.GetData<Ability>(32);
                     Check(fire != null && fire.StandardValue == 25 && fire.UseValue >= 13 && fire.UseValue <= 20,
                           $"bnw_rules: Fire = BNW's ({fire?.UseValue} MP of BNW's 18 x 75-115%, power {fire?.StandardValue})");
+                    // Quake & co.: BNW's ability ids miss a floating target (bnw_data float_miss -> kit FloatMiss): the
+                    // hook's own prefix builds the list the game reads, the finalizer puts the game's back
+                    FloatMiss.Check_Prefix(out var gameList);
+                    FloatMiss.Check_Finalizer(gameList);
+                    Check(FloatMiss.Applied && FloatMiss.ModList.Contains(52) && !FloatMiss.ModList.Contains(61),
+                          $"bnw_rules: float miss = BNW's ids (game [{string.Join(",", FloatMiss.GameList)}] -> [{string.Join(",", FloatMiss.ModList)}])");
                     BnwRandom();
                     BnwCaps();
                     BnwMonsters();

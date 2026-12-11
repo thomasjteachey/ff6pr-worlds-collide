@@ -48,6 +48,28 @@ namespace WorldsCollide.PR
             BraveNewWorld.PR.BnwHost.HostHitRates = () => WcPrCombat.ApplyHitRates(true);   // WC's lists (-prc: the PR's)
             Installed = BraveNewWorld.PR.BnwHost.Install(h, cfg, Options());
             if (!Installed) Error = "BNW's data didn't load (see the log)";
+            else ApplyFloatMiss(h);
+        }
+
+        // bnw_data.json's float_miss (the porter's port_spells.float_miss) -> the kit's FloatMiss while BNW's rules are
+        // on: a -bnw seed's spells are BNW's (Quake is ability 52, not vanilla's 61), so the PR's own list of abilities
+        // that miss a floating target (vanilla's ids) let BNW's Quake hit floating fighters (BNW 0.26.102's fix)
+        static void ApplyFloatMiss(Harmony h)
+        {
+            var on = new System.Collections.Generic.List<int>();
+            var off = new System.Collections.Generic.List<int>();
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(DataPath));
+                if (doc.RootElement.TryGetProperty("float_miss", out var fm) && fm.ValueKind == System.Text.Json.JsonValueKind.Object)
+                {
+                    if (fm.TryGetProperty("on", out var a)) foreach (var v in a.EnumerateArray()) on.Add(v.GetInt32());
+                    if (fm.TryGetProperty("off", out var b)) foreach (var v in b.EnumerateArray()) off.Add(v.GetInt32());
+                }
+            }
+            catch (Exception e) { Plugin.L.LogWarning($"[bnw] float miss: can't read {DataPath}: {e.Message}"); return; }
+            if (on.Count == 0 && off.Count == 0) { Plugin.L.LogWarning("[bnw] float miss: no float_miss in bnw_data.json"); return; }
+            FloatMiss.Apply(h, on, off, "[bnw]", () => On);
         }
 
         static BraveNewWorld.PR.BnwHost.Options Options() => new BraveNewWorld.PR.BnwHost.Options
