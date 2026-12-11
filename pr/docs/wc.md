@@ -498,7 +498,8 @@ items as they land; P0 first (they affect every or most seeds).
 **P2: large / low value**
 - [x] -rc (Zozo clock: WC's time and clues, 2026-11-06)
 - [x] -npctips, Y NPC (-y*): left out by choice (cosmetic; off the options screen, 2026-11-06)
-- N/A in the PR (no work): -cpal, -cspp (SNES palettes), -wmhc (PR minimap), -emi (PR has it), -rr (deprecated), SNES bug fixes -fe/-fvd/-fs/-fedc/-fr/-fj/-fc (PR's own engine)
+- N/A in the PR (no work): -cpal, -cspp (SNES palettes), -emi (PR has it), -rr (deprecated), SNES bug fixes -fe/-fvd/-fs/-fedc/-fr/-fj/-fc (PR's own engine)
+- -wmhc (high contrast world minimap): ported (WcMinimap = the kit's HighContrastMinimap: the minimap opaque, colours stretched, party point larger; opaque since 0.6.59)
 
 ## Worlds Collide port design (user, 2026-11-05)
 
