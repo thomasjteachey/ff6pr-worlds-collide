@@ -4,6 +4,14 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
 
 ## Live progress (newest first)
 
+- 2026-12-11: **Use PR Combat Rules (`-prc`)** (the user: "add a flag to revert the snes combat rules and defer to PR").
+  A port flag (wc_flags_export.PORT_SECTIONS "Pixel Remaster"; wc_seed.py takes it out before WC runs, nothing to
+  generate). WcPrCombat follows the active seed each frame and turns off WcParity's kit rules (SnesAtb,
+  SnesStatusTicks, SnesAutobattle), WcSwdTech's gauge and WcSnesRules (SnesUmaro, the hit-rate lists via
+  SnesHitRates.Set, SnesRelicPenalties, SnesSuplex). Kept: WC's data and SNES enemy scripts (WcEnemyAi), ability
+  scaling, steals, rewards, and the kit fixes that aren't SNES rules (AutoTargets, ThrowRecovery, SnesEquipmentMax).
+  `-bnw` wins (BNW's rules are built on the SNES engine); BNW's HostHitRates puts back the lists WcPrCombat picks.
+  WcTest check `pr_combat`; batch build/batches/wc-pr-combat.json (workshop).
 - 2026-12-11: **0.6.57: -bnw seeds made in game get BNW's caps** (the user's Deck: level-2 Edgar and Cyan at Attack 255
   in a -bnw seed generated in game). The seed's game_constant_int (BNW: attack 65535, level 50, stats 255) was set, but
   the game reads every cap through GameConstantIntUtility's key -> row dictionary, built once from the rows it first

@@ -213,6 +213,7 @@ namespace WorldsCollide.PR
                 Plugin.Features?.Update(); t = WcPerf.Lap(0, "kit", t);
                 InputDiag.Update(); t = WcPerf.Lap(1, "inputlog", t);
                 WcSeeds.Update(); t = WcPerf.Lap(2, "seeds", t);
+                WcPrCombat.Update();   // -prc: the PR's combat rules follow the active seed (before BNW's: its HostHitRates reads it)
                 WcBnwRules.Update();   // -bnw: BNW's rules follow the active seed
                 if (++sceneCheck % 10 == 1) onTitle = GameScene.OnTitle();
                 WcSeeds.UpdateNewGame(onTitle);

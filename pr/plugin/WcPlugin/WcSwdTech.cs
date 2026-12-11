@@ -45,7 +45,7 @@ namespace WorldsCollide.PR
         {
             try
             {
-                if (!Enabled || WcBnwRules.On || !Plugin.WcMode || WcSeeds.Active == null || battleActData == null || !SnesAtb.CommandWaits) return;
+                if (!Enabled || WcBnwRules.On || WcPrCombat.On || !Plugin.WcMode || WcSeeds.Active == null || battleActData == null || !SnesAtb.CommandWaits) return;
                 if ((battleActData.Command?.Id ?? 0) != Command || battleActData.isCopiedAct || battleActData.isManipulateAttack) return;
                 var abilities = battleActData.abilityList;
                 var ab = abilities != null && abilities.Count > 0 ? abilities[0] : null;

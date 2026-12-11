@@ -17,7 +17,8 @@ namespace WorldsCollide.PR
     //  * Suplex misses the monsters that can't be suplexed (SnesSuplex: the SNES's monster byte $13 bit 2; the PR's
     //    Suplex never misses for it). WC never changes the bit (its data/enemy.py only reads it back), so vanilla's list,
     //    with the PR's Coliseum copies of those monsters (ids 500+: SnesSuplexRules.VanillaWithCopies).
-    // WcTest "check=snes_rules" plays them in a real battle.
+    // WcTest "check=snes_rules" plays them in a real battle. A -prc seed turns them all off (WcPrCombat: the PR's rules;
+    // its hit-rate lists switch there).
     static class WcSnesRules
     {
         internal static string HitRates;
@@ -25,16 +26,18 @@ namespace WorldsCollide.PR
 
         public static void Patch(Harmony h)
         {
-            SnesUmaro.Apply(h, new SnesUmaroMod { Name = "WC", Rows = SnesUmaro.VanillaRows, MogToss = true });
+            SnesUmaro.Apply(h, new SnesUmaroMod { Name = "WC", Rows = SnesUmaro.VanillaRows, MogToss = true, On = () => !WcPrCombat.On });
             HitRates = SnesHitRates.Fix("WC", SnesHitRates.NotOnSnes, null);
             if (HitRates != null) Plugin.L.LogInfo(HitRates);
             SnesRelicPenalties.Apply(h, new SnesRelicPenaltiesMod
             {
-                Name = "WC", Offering = true, Genji = Genji, Enabled = () => Plugin.WcMode && WcSeeds.Active != null && !WcBnwRules.On,
+                Name = "WC", Offering = true, Genji = Genji,
+                Enabled = () => Plugin.WcMode && WcSeeds.Active != null && !WcBnwRules.On && !WcPrCombat.On,
             });
             SnesSuplex.Apply(h, new SnesSuplexMod
             {
-                Name = "WC", NoSuplex = SnesSuplexRules.VanillaWithCopies, Enabled = () => Plugin.WcMode && WcSeeds.Active != null && !WcBnwRules.On,
+                Name = "WC", NoSuplex = SnesSuplexRules.VanillaWithCopies,
+                Enabled = () => Plugin.WcMode && WcSeeds.Active != null && !WcBnwRules.On && !WcPrCombat.On,
             });
         }
     }

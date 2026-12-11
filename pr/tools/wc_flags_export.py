@@ -50,6 +50,14 @@ PORT_SECTIONS = [
                  "weapons; a flag that's off leaves BNW's. The seed's characters, commands, checks, "
                  "rewards, shops, bosses and scaling are WC's."},
     ]},
+    # -prc: the PR's own battle engine instead of the SNES rules WC puts back (the user, 2026-12-11; WcPrCombat.cs)
+    {"title": "Pixel Remaster", "port": "yes", "flags": [
+        {"flag": "-prc", "label": "Use PR Combat Rules", "type": "bool",
+         "help": "Fight by the Pixel Remaster's own battle rules instead of the SNES rules Worlds Collide puts back: "
+                 "the PR's ATB and command waits, status timers, auto-battle and Bushido charge, Umaro's attack odds, Charm in the hit-rate statuses, the Offering and Genji Glove "
+                 "penalties on Attack only, and Suplex never missing. The seed's monsters, their scripts, steals and "
+                 "rewards stay WC's. No effect with Use BNW Rules."},
+    ]},
 ]
 PORT_FLAGS = {f["flag"] for s in PORT_SECTIONS for f in s["flags"]}
 

@@ -9,7 +9,8 @@ namespace WorldsCollide.PR
     {
         internal static void Setup()
         {
-            System.Func<bool> on = () => Plugin.WcMode && WcSeeds.Active != null;
+            // off in a -prc seed: the PR's own ATB, status timers and auto-battle (WcPrCombat)
+            System.Func<bool> on = () => Plugin.WcMode && WcSeeds.Active != null && !WcPrCombat.On;
             System.Func<bool> testing = () => WcTestState.Running;
             SnesAtb.On = on; SnesAtb.Testing = testing; SnesAtb.Tag = "[wc]";
             SnesAtb.PerfNow = WcPerf.Now; SnesAtb.PerfLap = (slot, name, since) => WcPerf.Lap(slot, name, since);
