@@ -18,7 +18,7 @@ namespace WorldsCollide.PR
     public class Plugin : BasePlugin
     {
         public const string Guid = "ff6mod.worldscollide";
-        public const string Version = "0.6.62";
+        public const string Version = "0.6.63";
         internal static ManualLogSource L;
         internal static string Folder;
         internal static bool WcMode;
@@ -92,7 +92,8 @@ namespace WorldsCollide.PR
             Lap("flags");
             FlagDefs = defs;
             var harmony = new Harmony(Guid);
-            // WC's own saves, apart from vanilla's (the user, 2026-11-19), synced by Steam Cloud (PrKit/ModSaves.cs)
+            // WC's own saves, apart from vanilla's (the user, 2026-11-19; PrKit/ModSaves.cs): a list per seed
+            // (WcSeeds SavesPerSeed, issue 13) in folders Steam Cloud doesn't sync
             if (WcMode)
             {
                 ModSaves.IsTestRun = () => WcTestState.Running || TestRun.Running;

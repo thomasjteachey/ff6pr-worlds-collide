@@ -2,8 +2,9 @@
 
 [Worlds Collide](https://github.com/ff6wc/WorldsCollide) 1.4.3, the FF6 open-world randomizer,
 played in the Steam Pixel Remaster: make seeds in the game with every option of the website
-(presets, pasted flag strings, a seed field), play them, switch between them; saves remember
-their seed. Seeds match the website's for the same seed and flags.
+(presets, pasted flag strings, a seed field), play them, switch between them. Each seed has its
+own saves, autosave and quick save (`WorldsCollide/<seed>/` in the game's save folder; Steam Cloud
+doesn't sync them). Seeds match the website's for the same seed and flags.
 
 ## Play
 

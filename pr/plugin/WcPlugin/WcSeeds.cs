@@ -94,7 +94,14 @@ namespace WorldsCollide.PR
             Warn = _ => WcScreen.Toast("Couldn't load this seed's data at startup: restart the game, or pick the seed again on the Worlds Collide screen."),
             OnLoading = () => loadingSave = true,
             Describe = s => s == null ? "none" : $"{s.SeedText} ({s.Hash})",
+            // each seed its own saves (issue 13, 2026-12-11): WorldsCollide/<seed id>/ in the save folder,
+            // WorldsCollide/Base/ with no seed (PrKit ModSaves lists); Steam Cloud doesn't sync them
+            SavesPerSeed = true,
         };
+
+        // what the player has done with a seed, kept when its saves or the seed are deleted
+        internal static SeedRuns Runs => Lib.Runs;
+        internal static int SaveCount(Seed s) => Lib.SaveCount(s);
 
         internal static int Keep { get => Lib.Keep; set => Lib.Keep = value; }
         public static Seed Active => (Seed)Lib.Active;
@@ -357,6 +364,7 @@ namespace WorldsCollide.PR
             {
                 wasOnTitle = false;
                 bool newGame = !loadingSave && SaveRoster.RestoreRevision == titleRestoreRevision;
+                if (newGame) Runs.NewGame(Active);
                 WcTimer.LeftTitle(newGame);
                 pendingStart = newGame && Active != null && (Active.Gold > 0 || Active.Items.Count > 0 || Active.Espers.Count > 0);
                 if (pendingStart) Plugin.L.LogInfo($"[wc] New Game with seed {Describe(Active)}: its starting gil/items/espers come once the first map is up");

@@ -23,8 +23,9 @@ namespace WorldsCollide.PR
     //   savesandbox=<dir> (use an existing test-only save directory)
     //   inspect=21 (load that real save slot and report its completed / unfinished WC checks;
     //   read-only, with no seed generation or save)
-    //   delete=1 (with seed2: the seed list's Delete refuses the current seed and one a save
-    //   uses, then deletes the first seed through the screen's rows)
+    //   delete=1 (with seed2: the seed list's Delete refuses the current seed, then deletes the
+    //   first seed through the screen's rows)
+    //   seedsaves=1 (with savesandbox, seed and seed2: each seed's own save list, WcTestChecks/seed_saves.cs)
     //   msgs=1 (enemies' battle lines run the game's own Msg instead of the test answering them)
     //   newgame=1 (after the seed: New Game from the title; WC's start must put the seed's party
     //   on the Blackjack's deck, airship outside Narshe; WcEvents)
@@ -53,8 +54,8 @@ namespace WorldsCollide.PR
         internal static bool NoAssetChange => req != null && req.GetValueOrDefault("noasset", "0") == "1";
         // nopark=1: WC:park_actors does nothing, to see the leftover scene stand-ins (issue 7)
         internal static bool NoPark => req != null && req.GetValueOrDefault("nopark", "0") == "1";
-        internal static bool AllowsSave(int slot) => req != null && req.GetValueOrDefault("checkpoint", "") == "opera" &&
-            int.TryParse(req.GetValueOrDefault("slot", "20"), out int wanted) && slot == wanted;
+        internal static bool AllowsSave(int slot) => req != null && (req.GetValueOrDefault("checkpoint", "") == "opera" &&
+            int.TryParse(req.GetValueOrDefault("slot", "20"), out int wanted) && slot == wanted || SeedSavesRun && slot == 20);
         static float since = -1, stepAt;
         static readonly List<string> made = new List<string>();
         static int failures;
@@ -3612,6 +3613,13 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                         stepAt = now;
                         return;
                     }
+                    if (SeedSavesRun)
+                    {
+                        plan = SeedSavesPlan();
+                        step = Step.Plan;
+                        stepAt = now;
+                        return;
+                    }
                     if (req.TryGetValue("aproom", out var roomLink))
                     {
                         plan = RoomJoinPlan(roomLink, req.GetValueOrDefault("aproomslot", "PRPlayer"));
@@ -4484,8 +4492,9 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
         }
 
         // the seed list's Delete (WcScreen, WcSeeds.Delete; the user asked 2026-11-06 whether the
-        // history grows forever): never the current seed or one a save uses; through the
-        // screen's own rows (Right, A, A) the seed's folder goes and the list drops it
+        // history grows forever): never the current seed; through the screen's own rows (Right, A, A)
+        // the seed's folder goes and the list drops it. A seed with saves can go too since each seed
+        // has its own save list (issue 13: its saves go with it; seedsaves=1 checks that)
         static void DeleteChecks()
         {
             var first = made.Count > 1 ? WcSeeds.Load(made[0]) : null;
@@ -4494,13 +4503,6 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
             if (first == null || current == null) return;
             var err = WcSeeds.Delete(current);
             Check(err != null && Directory.Exists(current.Dir), $"the current seed isn't deleted: {err ?? "it was"}");
-            WcSeeds.TestSlot(99, first.Id);
-            try
-            {
-                err = WcSeeds.Delete(first);
-                Check(err != null && err.Contains("slot 99") && Directory.Exists(first.Dir), $"a seed a save uses isn't deleted: {err ?? "it was"}");
-            }
-            finally { WcSeeds.TestSlot(99, null); }
             var steps = WcScreen.DeleteTest(first.Id);
             Check(steps.EndsWith("A: gone") && steps.Contains("Delete it?") && !Directory.Exists(first.Dir) && WcSeeds.All().All(s => s.Id != first.Id),
                   $"deleted from the seed list: {steps}");
