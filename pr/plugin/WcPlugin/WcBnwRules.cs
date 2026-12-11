@@ -47,9 +47,27 @@ namespace WorldsCollide.PR
                 var line = SnesHitRates.Set("WC", SnesHitRates.NotOnSnes, null);
                 if (line != null) Plugin.L.LogInfo(line);
             };
-            Installed = BraveNewWorld.PR.BnwHost.Install(h, cfg,
-                new BraveNewWorld.PR.BnwHost.Options { Standalone = false, DataPath = DataPath });
+            Installed = BraveNewWorld.PR.BnwHost.Install(h, cfg, Options());
             if (!Installed) Error = "BNW's data didn't load (see the log)";
+        }
+
+        static BraveNewWorld.PR.BnwHost.Options Options() => new BraveNewWorld.PR.BnwHost.Options
+        {
+            Standalone = false, DataPath = DataPath,
+            ImageDir = Plugin.WcMode ? PrKit.MagiciteDir.FolderPath("WorldsCollide") : null,
+            ImageSwitchDir = Path.Combine(WcDataDir.Root, "bnw", "images"),
+        };
+
+        // Plugin.Load, after WcGameData's setup and before Magicite scans the folder on its first frame (Patch waits for
+        // the game's frames, too late): BNW's monster pictures, made from this game into WC's Magicite folder. -bnw
+        // seeds' monster rows name them; the final tower's (the PR's own key) switches with the rules, its two
+        // versions kept in bnw/images.
+        internal static void MakeImages()
+        {
+            if (!Plugin.WcMode || !File.Exists(DataPath)) return;
+            BraveNewWorld.PR.Plugin.L = Plugin.L;
+            try { BraveNewWorld.PR.BnwHost.MakeImages(Options()); }
+            catch (Exception e) { Plugin.L.LogWarning($"[bnw] monster pictures: {e.Message}"); }
         }
 
         // each frame (WcRunner): the active seed decides
