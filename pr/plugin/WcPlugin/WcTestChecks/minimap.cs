@@ -28,6 +28,8 @@ namespace WorldsCollide.PR
                     foreach (var m in UnityEngine.Object.FindObjectsOfType<GpsOverlayController>()) Plugin.L.LogInfo("[wc test] minimap after: " + WcMinimap.Describe(m));
                     TestShot("minimap_after");
                     Check(WcMinimap.Last.StartsWith("high contrast"), $"minimap: {WcMinimap.Last}");
+                    foreach (var m in UnityEngine.Object.FindObjectsOfType<GpsOverlayController>())
+                        Check(WcMinimap.Describe(m).Contains("_hc;"), "minimap: the opaque high contrast picture is shown");
                     return false;
                 }),
             };
