@@ -382,7 +382,8 @@ def box_pools():
 
 # The port's own flags (wc_flags_export.PORT_SECTIONS): taken out before WC runs (its argparse doesn't know
 # them), kept in the seed's flags (the plugin reads them there). -bnw: BNW's combat (tools/wc_bnw_overlay.py).
-PORT_FLAGS = {"-bnw"}
+# -prc: the PR's combat rules (the plugin's WcPrCombat; nothing to generate).
+PORT_FLAGS = {"-bnw", "-prc"}
 # BNW's data for -bnw: WC_BNW_DIR, else the WC data folder's bnw/ beside the generator bundle (a player's game:
 # BepInEx/WorldsCollide/bnw), else the development PC's build/wc-bnw/bnw (tools/wc_bnw_overlay.py build)
 BNW_DIR = os.environ.get("WC_BNW_DIR") or next(

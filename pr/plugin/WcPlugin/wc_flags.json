@@ -2441,6 +2441,12 @@
    "label": "Use BNW Rules",
    "type": "bool",
    "help": "Make the seed a Brave New World randomizer. BNW is the base game: Esper Levels and Spell Points, BNW's monsters, their AI and spells, its items, statuses, formulas, commands and ATB. WC's flags randomize BNW's version of what they randomize: esper spells, SP, EL and equip bonuses, esper users, natural magic, stats, spell, Lore and summon MP, dances, who equips what (BNW's command relics and shields kept), prices, steals and drops, escapes, undead bosses, Rages and the Runic/Bushido weapons; a flag that's off leaves BNW's. The seed's characters, commands, checks, rewards, shops, bosses and scaling are WC's."
+  },
+  "-prc": {
+   "flag": "-prc",
+   "label": "Use PR Combat Rules",
+   "type": "bool",
+   "help": "Fight by the Pixel Remaster's own battle rules instead of the SNES rules Worlds Collide puts back: the PR's ATB and command waits, status timers, auto-battle and Bushido charge, Umaro's attack odds, Charm in the hit-rate statuses, the Offering and Genji Glove penalties on Attack only, and Suplex never missing. The seed's monsters, their scripts, steals and rewards stay WC's. No effect with Use BNW Rules."
   }
  },
  "sections": [
@@ -3738,6 +3744,16 @@
     {
      "kind": "flag",
      "flag": "-bnw"
+    }
+   ],
+   "port": "yes"
+  },
+  {
+   "title": "Pixel Remaster",
+   "rows": [
+    {
+     "kind": "flag",
+     "flag": "-prc"
     }
    ],
    "port": "yes"

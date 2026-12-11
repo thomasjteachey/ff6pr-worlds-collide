@@ -2435,6 +2435,7 @@ namespace WorldsCollide.PR
             if (name == "rage_text") return Plan_rage_text(name);
             if (name == "bushido_charge") return Plan_bushido_charge(name);
             if (name == "snes_rules") return Plan_snes_rules(name);
+            if (name == "pr_combat") return Plan_pr_combat(name);
             if (name == "mp_numbers") return Plan_mp_numbers(name);
             if (name == "equipment_max") return Plan_equipment_max(name);
             if (name == "timer") return Plan_timer(name);

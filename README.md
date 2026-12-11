@@ -25,6 +25,12 @@ and shield rules kept) and prices. A flag that's off leaves BNW's. Characters, c
 shops, bosses and scaling are WC's. With the spoiler log on, the BNW espers, natural magic and dances are
 listed after WC's sections. Seeds without the flag play exactly as before.
 
+Pixel Remaster combat: **Pixel Remaster > Use PR Combat Rules** (`-prc`) fights by the Pixel Remaster's
+own battle rules instead of the SNES rules Worlds Collide puts back: the PR's ATB and command waits,
+status timers, auto-battle and Bushido charge, Umaro's attack odds, Charm in the hit-rate statuses, the
+Offering and Genji Glove penalties on Attack only, and Suplex never missing. The seed itself is the
+same: its monsters, their scripts, steals and rewards are WC's. It has no effect together with `-bnw`.
+
 Racing: the field menu's **Track** has a **Timer** page with the run's load-free time (map and
 save loads don't count, so a PC and a Steam Deck race on equal terms), its splits, and options:
 the timer in the screen's corner, what splits (objectives, bosses, checks), and LiveSplit. With

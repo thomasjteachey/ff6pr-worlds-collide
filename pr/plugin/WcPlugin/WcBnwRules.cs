@@ -45,11 +45,7 @@ namespace WorldsCollide.PR
             // BNW's own options (the BNW mod's names and defaults) in a file of their own
             var cfg = new ConfigFile(Path.Combine(BepInEx.Paths.ConfigPath, "ff6mod.worldscollide.bnwrules.cfg"), true);
             BraveNewWorld.PR.BnwHost.HostClock = SnesClockRules.Vanilla;
-            BraveNewWorld.PR.BnwHost.HostHitRates = () =>
-            {
-                var line = SnesHitRates.Set("WC", SnesHitRates.NotOnSnes, null);
-                if (line != null) Plugin.L.LogInfo(line);
-            };
+            BraveNewWorld.PR.BnwHost.HostHitRates = () => WcPrCombat.ApplyHitRates(true);   // WC's lists (-prc: the PR's)
             Installed = BraveNewWorld.PR.BnwHost.Install(h, cfg, Options());
             if (!Installed) Error = "BNW's data didn't load (see the log)";
         }
