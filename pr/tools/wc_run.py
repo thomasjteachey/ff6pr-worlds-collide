@@ -296,6 +296,7 @@ def main():
         import data.esper_spell_tiers as est
         import data.chest_item_tiers as cit
         import data.item_custom_values as icv
+        import data.bosses as wc_boss_ids
 
         def plain(v):
             if isinstance(v, (bool, int, float, str)) or v is None:
@@ -317,7 +318,11 @@ def main():
                                              "weights": [float(w) for w in est.weights],
                                              "tier_s": [[int(s), float(w)] for s, w in est.tier_s_distribution]},
                        "chest_item_tiers": [[int(x) for x in t] for t in cit.tiers],
-                       "item_custom_values": {str(k): int(v) for k, v in icv.custom_values.items()}}, f)
+                       "item_custom_values": {str(k): int(v) for k, v in icv.custom_values.items()},
+                       # data/bosses.py: the bosses WC's monster flags skip (-escr, -bnu) and the final battle's
+                       # monsters (no drops shuffled, -sd)
+                       "bosses": sorted(int(k) for k in wc_boss_ids.enemy_name),
+                       "final_battle": sorted(int(k) for k in wc_boss_ids.final_battle_enemy_name)}, f)
     except Exception as e:  # noqa: BLE001 - -bnw seeds need it (wc_seed.py stops without it)
         print(f"args dump: {e}", file=sys.stderr)
 

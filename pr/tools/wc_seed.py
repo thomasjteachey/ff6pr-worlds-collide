@@ -468,8 +468,9 @@ def generate(a, flags, out):
         info["bnw_random"] = rb["summary"]
         info["bnw_espers"] = rb["espers"]
         bnw_spoiler = rb["spoiler"] if json.load(open(wcdata, encoding="utf-8"))["args"].get("spoiler_log") else []
+        bnw_weapons = rb.get("command_weapons")   # BNW's Runic / Bushido weapons (-stra: all), for start data below
     else:
-        bnw_spoiler = []
+        bnw_spoiler, bnw_weapons = [], None
     info["ghost_shop"] = wc_events.ghost_shop_seed(npc_dump, port_dir)
 
     say("packing the seed")
@@ -554,6 +555,8 @@ def generate(a, flags, out):
             # the weapons that allow Runic / Bushido (SNES weapon byte 19 bit 7 / bit 1; -stra: all):
             # PR weapon content ids, vanilla's and the seed's (the plugin sets the PR's two lists)
             info["command_weapons"] = seed_info.command_weapons(P.VANILLA_ROM, rom)
+            if bnw_weapons:
+                info["command_weapons"] = bnw_weapons     # -bnw: BNW's weapons (tools/wc_bnw_random.py)
             # WC's -ari (the auction's normal items random): its GetItem item in each sale (Cherub Down,
             # Cure Ring, Hero Ring, Zephyr Cape: the PR's content ids 287 288 300 291) -> the seed's
             # (WC calls its own routine there: Call (B2) addr - A0000 -> AddItem (80) item)

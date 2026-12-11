@@ -21,6 +21,12 @@ the flags), so a seed and its flags always give the same BNW game.
            BNW's locks kept (LOCKS); -mca: BNW's no-encounter relic for everyone. Every item's equip group is found
            again by its character set, so no item points at a job_group row the overlay replaced.
   prices   -npi (a price for BNW's priceless items), -sebr / -sesb, -sprv / -sprp on BNW's prices.
+  monsters -ss / -sd / -ssd: BNW's steals / drops shuffled among BNW's named monsters, that percent of them random
+           items (WC's pool, its challenge flags' exclusions by the item's role in BNW); -escr: each monster but the
+           bosses can't run at WC's odds, else BNW's own "can't run" (bnw/monsters.json), on WC's battle parties;
+           -bnu: BNW's bosses not undead; -rnc: Nightshade's Rage uses its BNW special in place of Charm.
+           -scan (every monster scannable) and -saw (the Atma Weapon's x2) are the plugin's, on BNW's rules too.
+  weapons  the Runic / Bushido weapons are BNW's (bnw_data.json command_weapons); -stra: every weapon.
 
 The espers go to the plugin as the seed's own esper section (wc_seed.json "bnw_espers", BnwData's espers schema),
 which BNW's rules load while the seed is active; their spell lists also go to learning type 2 (the PR's esper menu).
@@ -61,6 +67,20 @@ UNIVERSAL_COMMANDS = {1, 7}
 # abilities a relic grants that BNW keeps to its own characters: 253 Offering (Daryl's Soul), 291 (Soul Box, Gem Box)
 LOCKED_GRANTS = {253, 291}
 SKILL_COMMANDS = {"-sel": (12, 3, range(124, 132)), "-bel": (15, 6, range(132, 140))}   # flag: PR command, job, abilities
+
+# monsters (SNES ids; PR monster = SNES + 1). data/enemies.py: -escr skips the bosses, SrBehemoth's second form and
+# the Invincible Guardian; -bnu takes undead off the bosses and SrBehemoth's second form
+SRBEHEMOTH2, INVINCIBLE_GUARDIAN = 127, 273
+NIGHTSHADE = 51                     # data/rages.py NIGHTSHADE_RAGE_ID
+UNDEAD_SPECIES = 1                  # monster species bit 0 (killer weapons); the battle reads monster flag 2
+PARTIES = 576                       # the PR's battle parties from the SNES formations (later ones are its own)
+# data/items.py get_excluded: the items a challenge flag keeps out of random loot, by their role (BNW moved some:
+# its no-encounter relic is Dirty Undies, it has no dash item); SNES item ids
+ILLUMINA, CURSED_SHLD, PALADIN_SHLD, FENIX_DOWN = 26, 102, 103, 240
+EMPTY = 255
+# the PR's drop odds (monster drop_rate) for the SNES's two drop slots: both 100, the common alone 87 (7 in 8), the
+# rare alone 12 (1 in 8); drop_content_id1 the common, 2 the rare (one item: both)
+DROP_BOTH, DROP_COMMON, DROP_RARE = 100, 87, 12
 
 
 def _load(path):
@@ -147,6 +167,8 @@ class BnwRandomizer:
         self.a = wcdata["args"]
         self.overlay = _load(os.path.join(bnw_dir, "overlay.json"))
         self.data = _load(os.path.join(bnw_dir, "bnw_data.json"))
+        mpath = os.path.join(bnw_dir, "monsters.json")
+        self.monster_facts = _load(mpath) if os.path.exists(mpath) else None
         self.T = Tables(port_dir, self.overlay)
         self.rom_data = rom_data
         self.rng = random.Random(f"{self.a.get('seed', '')}|{' '.join(sorted(self.flags))}|bnw")
@@ -752,6 +774,168 @@ class BnwRandomizer:
             n += self.T.set(table, rid, buy=p, sell=p // d if d else 0)
         self.summary.append(f"prices: {', '.join(done)} ({n} changed)")
 
+    # --- monsters: steals and drops (-ss / -sd / -ssd) ---------------------------------------------------------
+    def _named(self):
+        """BNW's monsters with a name (WC's shuffles take `len(enemy.name) > 0`), SNES ids."""
+        mo = self.T.base("monster")
+        named = self.monster_facts["named"] if self.monster_facts else range(384)
+        return [e for e in named if e + 1 in mo.rows]
+
+    def _loot_pool(self):
+        """data/items.py get_random's items as content ids: every item but the empty one and those a challenge
+        flag keeps out (get_excluded), each by what it is in BNW."""
+        a = self.a
+        out = {EMPTY}
+        if a.get("no_moogle_charms"):
+            out.add(self._hard_item("NonEncountItemId"))       # BNW's no-encounter relic
+        # -nee (no Exp. Eggs): BNW has no EXP-up relic (the Exp. Egg's slot is Daryl's Soul): nothing to keep out
+        if a.get("no_illuminas"):
+            out.add(ILLUMINA)
+        if a.get("no_sprint_shoes") or a.get("movement") in ("as", "bd"):
+            out.add(self._hard_item("DashItemId"))             # BNW: none (everyone dashes)
+        if a.get("no_free_paladin_shields"):
+            out |= {CURSED_SHLD, PALADIN_SHLD}
+        if a.get("permadeath"):
+            out.add(FENIX_DOWN)
+        return [self.M.item_content(i) for i in range(255) if i not in out and self.M.item(i)]
+
+    @staticmethod
+    def _drop_pair(row):
+        """A monster row's drops as the SNES's (common, rare) slots, content ids (0: empty)."""
+        rate = int(row.get("drop_rate") or 0)
+        d1, d2 = int(row.get("drop_content_id1") or 0), int(row.get("drop_content_id2") or 0)
+        if not rate or not (d1 or d2):
+            return 0, 0
+        if rate == DROP_RARE:
+            return 0, d2 or d1
+        if rate == DROP_COMMON:
+            return d1 or d2, 0
+        return d1, d2
+
+    @staticmethod
+    def _drop_cols(common, rare):
+        rate, d1, d2 = ((DROP_BOTH, common, rare) if common and rare else (DROP_COMMON, common, common) if common
+                        else (DROP_RARE, rare, rare) if rare else (0, 0, 0))
+        return {"drop_rate": rate, "drop_content_id1": d1, "drop_content_id1_value": 1 if d1 else 0,
+                "drop_content_id2": d2, "drop_content_id2_value": 1 if d2 else 0}
+
+    def _shuffle_slots(self, slots, pct, pool):
+        """data/enemies.py shuffle_steals_random / shuffle_drops_random: pct% of the slots get a random item, then
+        all of them are shuffled."""
+        n = int(pct / 100.0 * len(slots))
+        which = list(range(len(slots)))
+        self.rng.shuffle(which)
+        for k in which[:n]:
+            slots[k] = self.rng.choice(pool)
+        self.rng.shuffle(slots)
+        return slots
+
+    def loot(self):
+        a = self.a
+        if not (a.get("shuffle_steals") or a.get("shuffle_drops")):
+            return
+        mo = self.T.base("monster")
+        named = self._named()
+        pool = self._loot_pool()
+        done = []
+        if a.get("shuffle_steals"):
+            slots = [int(mo.rows[e + 1].get(c) or 0) for e in named for c in ("steal_content_id1", "steal_content_id2")]
+            slots = self._shuffle_slots(slots, a.get("shuffle_steals_random_percent") or 0, pool)
+            n = sum(self.T.set("monster", e + 1, steal_content_id1=slots[2 * k], steal_content_id2=slots[2 * k + 1])
+                    for k, e in enumerate(named))
+            done.append(f"steals shuffled, {a.get('shuffle_steals_random_percent') or 0}% random ({n} monsters changed)")
+        if a.get("shuffle_drops"):
+            final = set(self.wc.get("final_battle", []))
+            who = [e for e in named if e not in final]
+            slots = [x for e in who for x in self._drop_pair(mo.rows[e + 1])]
+            slots = self._shuffle_slots(slots, a.get("shuffle_drops_random_percent") or 0, pool)
+            n = sum(self.T.set("monster", e + 1, **self._drop_cols(slots[2 * k], slots[2 * k + 1]))
+                    for k, e in enumerate(who))
+            done.append(f"drops shuffled, {a.get('shuffle_drops_random_percent') or 0}% random ({n} monsters changed)")
+        self.summary.append("loot: " + ", ".join(done) + f" over BNW's {len(named)} named monsters")
+
+    # --- monsters: escapes (-escr), undead bosses (-bnu), Nightshade's Rage (-rnc) --------------------------------
+    def escapes(self):
+        """The PR keeps "can't run" on the battle party (not_escape 2: one of its monsters can't run; 3, the PR's
+        own, stays): WC's parties with BNW's monsters' bits, or with -escr WC's odds for all but the bosses (data/
+        enemies.py set_escapable). Only a party whose answer differs from the game's own monsters' is changed, as
+        the port does (port.port_escape)."""
+        if self.monster_facts is None:
+            self.summary.append("escapes: WC's (no bnw/monsters.json)")
+            return
+        import prdata as P
+        a = self.a
+        van_bits = set(self.monster_facts["no_run"]["vanilla"])
+        bits = set(self.monster_facts["no_run"]["bnw"])
+        pct = a.get("encounters_escapable_random")
+        if pct is not None:
+            skip = set(self.wc.get("bosses", [])) | {SRBEHEMOTH2, INVINCIBLE_GUARDIAN}
+            for e in range(384):
+                if e in skip:
+                    continue
+                if self.rng.random() >= pct / 100.0:
+                    bits.add(e)
+                else:
+                    bits.discard(e)
+        van = P.Table("monster_party")
+        mp = self.T.port("monster_party")
+        n = 0
+        for pid in sorted(mp.rows):
+            r = mp.rows[pid]
+            if pid > PARTIES or pid not in van.rows or "3" in (r["not_escape"], van.rows[pid]["not_escape"]):
+                continue
+            mons = [int(r[f"monster{i}"] or 0) for i in range(1, 10)]
+            mons = [m for m in mons if m]
+            if not mons:
+                continue
+            old, new = any(m - 1 in van_bits for m in mons), any(m - 1 in bits for m in mons)
+            want = (2 if new else 0) if old != new else int(van.rows[pid]["not_escape"] or 0)
+            n += self.T.set("monster_party", pid, not_escape=want)
+        how = f"-escr {pct}% (bosses BNW's)" if pct is not None else "BNW's"
+        self.summary.append(f"escapes: {how}, {len(bits)} monsters can't run ({n} parties changed)")
+
+    def undead(self):
+        """-bnu: data/enemies.py no_undead_bosses on BNW's rows (species bit and the battle's Undead flag group, as
+        the port writes them: port.flag_group_with)."""
+        if not self.a.get("boss_no_undead"):
+            return
+        import port as PT
+        groups = self.T.port("monster_flag_group")
+        new_rows = set()
+        n = 0
+        for e in sorted(set(self.wc.get("bosses", [])) | {SRBEHEMOTH2}):
+            row = self.T.port("monster").rows.get(e + 1)
+            if row is None:
+                continue
+            gid = PT.flag_group_with(groups, int(row["monster_flag_group_id"] or 0), PT.UNDEAD_FLAG, False, new_rows)
+            n += self.T.set("monster", e + 1, species=int(row["species"] or 0) & ~UNDEAD_SPECIES, monster_flag_group_id=gid)
+        self.T.t["monster_flag_group"][1].update(new_rows)
+        self.summary.append(f"bosses not undead ({n} BNW monsters changed)")
+
+    def rages(self):
+        """-rnc: data/rages.py no_charm, Nightshade's second Rage attack (Charm) -> its special, BNW's."""
+        if not self.a.get("rages_no_charm"):
+            return
+        special = (self.monster_facts or {}).get("specials", {}).get(str(NIGHTSHADE))
+        if special is None:
+            self.summary.append("-rnc: Nightshade's special unknown (no bnw/monsters.json): BNW's Rage kept")
+            return
+        g = self.T.base("monster").rows[NIGHTSHADE + 1]["rage_ability_random_group_id"]
+        arg = self.T.base("ability_random_group")
+        rows = [rid for rid in sorted(arg.rows) if arg.rows[rid]["group_id"] == g and arg.rows[rid]["ability_id"] != "1"]
+        n = sum(self.T.set("ability_random_group", rid, ability_id=special) for rid in rows)
+        self.summary.append(f"Nightshade's Rage: {self.name(special)} for Charm ({n} rows)")
+
+    # --- the Runic / Bushido weapons ---------------------------------------------------------------------------
+    def command_weapons(self):
+        """The seed's lists for the plugin (wc_seed.json command_weapons, PR weapon content ids): BNW's, or with -stra
+        every weapon (data/items.py swdtech_runic_all)."""
+        weapons = sorted({self.M.item_content(i) for i in range(255) if self.M.item(i) and self.M.item(i)[0] == "weapon"})
+        allw = bool(self.a.get("swdtech_runic_all"))
+        self.weapons = {cmd: {"vanilla": d["vanilla"], "seed": weapons if allw else d["bnw"]}
+                        for cmd, d in self.data.get("command_weapons", {}).items()}
+        self.summary.append("Runic/Bushido: " + ("every weapon" if allw else "BNW's weapons"))
+
     def run(self):
         self.stats()
         self.mp()
@@ -760,9 +944,14 @@ class BnwRandomizer:
         self.dances()
         self.equipment()
         self.prices()
+        self.loot()
+        self.escapes()
+        self.undead()
+        self.rages()
+        self.command_weapons()
         self.T.save()
         return {"espers": self.esper_list, "summary": "bnw random: " + "; ".join(self.summary),
-                "spoiler": self.spoiler}
+                "spoiler": self.spoiler, "command_weapons": self.weapons}
 
 
 def apply(port_dir, bnw_dir, rom_data, wcdata_path, flags, log=lambda m: None):

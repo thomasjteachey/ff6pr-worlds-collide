@@ -46,7 +46,8 @@ PORT_SECTIONS = [
                  "BNW's monsters, their AI and spells, its items, statuses, formulas, commands and ATB. WC's flags "
                  "randomize BNW's version of what they randomize: esper spells, SP, EL and equip bonuses, esper users, "
                  "natural magic, stats, spell, Lore and summon MP, dances, who equips what (BNW's command relics and "
-                 "shields kept) and prices; a flag that's off leaves BNW's. The seed's characters, commands, checks, "
+                 "shields kept), prices, steals and drops, escapes, undead bosses, Rages and the Runic/Bushido "
+                 "weapons; a flag that's off leaves BNW's. The seed's characters, commands, checks, "
                  "rewards, shops, bosses and scaling are WC's."},
     ]},
 ]
