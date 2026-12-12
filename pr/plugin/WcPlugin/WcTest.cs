@@ -3474,7 +3474,7 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
             return item?.Count ?? 0;
         }
 
-        public static void Init()
+        public static void Init(HarmonyLib.Harmony h)
         {
             var path = Path.Combine(BepInEx.Paths.BepInExRootPath, "wc_test.request");
             if (!File.Exists(path)) return;
@@ -3484,6 +3484,14 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
             WcTestState.Running = true;
             if (req.TryGetValue("savesandbox", out var sandbox) && Directory.Exists(sandbox))
                 ModSaves.Sandbox = Path.GetFullPath(sandbox);
+            // a test run never saves: the kit's save block, as in kit runs (its "[test] saves blocked" line is what the
+            // runner's results ledger checks), unless a save sandbox takes the saves (seed_saves writes them there)
+            else if (TestRun.BlockSaves(h) == 0)
+            {
+                Plugin.L.LogError("[wc test] saves couldn't be blocked: quitting rather than risk writing one");
+                Application.Quit();
+                return;
+            }
             WcTestState.RealBattleLines = req.GetValueOrDefault("msgs", "0") == "1";
             WcScreenState.Active = true;
             WcScreen.Init(Plugin.FlagDefs);

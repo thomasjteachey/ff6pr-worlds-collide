@@ -148,7 +148,7 @@ namespace WorldsCollide.PR
             // WcTest is intentionally not touched in a normal launch: its large IL2CPP type
             // costs about six seconds to initialize on the Deck. The cheap file check lives here.
             if (File.Exists(Path.Combine(BepInEx.Paths.BepInExRootPath, "wc_test.request")))
-                WcTest.Init();
+                WcTest.Init(harmony);
             LiveData.InitSelfTest();     // only when BepInEx/live_apply.request exists
             Lap("tests");
             var (py, script, err) = WcGenerator.Resolve();
