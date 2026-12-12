@@ -990,8 +990,14 @@ def esper_mountain():
     # actors, which outlive the map, and the game can show them again where they were left (issue 7
     # reopened on 0.6.38: Terra and Locke standing in the next Esper Mountain rooms), so the plugin
     # parks them too (WC:park_actors, PrKit.Ff6.ResidentActors).
+    # The room's own objects go too, as vanilla's first Call does (0_05, delete_trigger): Ultros
+    # (entity 1, who dropped in during the statue scene) and the fight's trigger (entity 2).
+    # Without them Ultros stood in the room until the next map load (issue 7, 0.6.50).
     assert [ms[i]["operands"]["iValues"][1] for i in (82, 83, 84, 117, 118)] == [-1, -2, -8, -1, -1001], \
         "Esper Mountain's actors changed"
+    assert ms[30]["operands"]["iValues"][1] == 1 and ms[50]["mnemonic"] == "Hide" and \
+        ms[129]["operands"]["iValues"][1] == 2 and ms[133]["mnemonic"] == "Hide", "Esper Mountain's Ultros/trigger changed"
+    gone = (-1, -2, -8, 1, 2, -1001)
     S.hook(sc, 1, "wc_finish", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
         flag("ScenarioFlag2", 24),
@@ -1000,7 +1006,7 @@ def esper_mountain():
         fade_in(),
     ] + give("esper_mountain") + [
         S.op("Exit"),
-    ] + puppets("wc_actors_gone", (-1, -2, -8, -1001), lambda k: [S.op("Show" if k == 3 else "Hide", kind=2)]))
+    ] + puppets("wc_actors_gone", gone, lambda k: [S.op("Show" if gone[k] == -1001 else "Hide", kind=2)]))
     return sc
 
 
