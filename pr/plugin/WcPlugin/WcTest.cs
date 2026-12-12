@@ -2399,6 +2399,7 @@ namespace WorldsCollide.PR
             if (name == "reward_wallet") return Plan_reward_wallet(name);
             if (name == "reward_mp") return Plan_reward_mp(name);
             if (name == "worn_regen") return Plan_worn_regen(name);
+            if (name == "made_parties") return Plan_made_parties(name);
             if (name == "thamasa_town") return ThamasaTownPlan();
             if (name == "thamasa_inn") return ThamasaInnPlan();
             if (name == "mt_zozo_books") return MtZozoBooksPlan();
