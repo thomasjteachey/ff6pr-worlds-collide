@@ -1627,7 +1627,8 @@ class WcScripts(unittest.TestCase):
         calls = r.did("Call")
         self.assertEqual(len(calls), 1, "no post-Ultros performance")
         actions = {iv[1]: r.ms[iv[2] + 1]["mnemonic"] for _, _, iv, _ in r.did("SetPuppet")}
-        self.assertEqual(actions, {-1: "Hide", -2: "Hide", -8: "Hide", -1001: "Show"})
+        # and the room's Ultros (entity 1) and fight trigger (entity 2), as vanilla's tail does
+        self.assertEqual(actions, {-1: "Hide", -2: "Hide", -8: "Hide", 1: "Hide", 2: "Hide", -1001: "Show"})
         self.assertEqual(st.get("ScenarioFlag2", 24), 1, "Ultros defeated")
         self.assertFalse(r.black)
 
