@@ -1,0 +1,21 @@
+# pr/plugin/BnwRules is generated from Brave New World's plugin by pr/tools/wc_bnw_sync.py (see its README.md).
+# This fails when a file there was edited by hand: change BNW's source and run the sync instead.
+name: BNW rules copy
+
+on:
+  push:
+    paths: ["pr/plugin/BnwRules/**", "pr/tools/wc_bnw_sync.py", ".github/workflows/bnw-rules.yml"]
+  pull_request:
+    paths: ["pr/plugin/BnwRules/**", "pr/tools/wc_bnw_sync.py", ".github/workflows/bnw-rules.yml"]
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Generated copy is untouched
+        run: python pr/tools/wc_bnw_sync.py --wc . --verify
