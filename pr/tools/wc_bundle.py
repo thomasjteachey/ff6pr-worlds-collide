@@ -70,7 +70,8 @@ PRESETS = os.path.join(PROJECT, "mods", "worlds-collide-presets.json")
 # the parts of pr/vanilla the porter reads (traced with an audit hook on WC seeds), whole
 # directories so other flags reading other files there still work
 VANILLA_DIRS = ["master", "message", "monster_ai", "battle_script", "battleextradata", "assetspath"]
-VANILLA_GLOBS = ["map_*/**/entity_default.json"]
+VANILLA_GLOBS = ["map_*/**/entity_default.json", "map_100[12]0/**/encount_grid.json",
+                 "map_100[12]0/**/attribute.json"]
 # not needed to run Python scripts that only use the standard library
 LIB_SKIP = {"site-packages", "test", "tests", "tkinter", "idlelib", "turtledemo", "ensurepip", "lib2to3",
             "pydoc_data", "__pycache__", "venv", "unittest", "distutils"}
@@ -708,7 +709,8 @@ def build(out):
     shutil.copy2(PRESETS, os.path.join(gen, "wc_presets.json"))
     os.makedirs(os.path.join(gen, "data"))
     import port_encounters   # vanilla monsters' boxes (coordinates only): grid parties' feet with no graphics in the input
-    shutil.copy2(port_encounters.VANILLA_BOXES, os.path.join(gen, "data", os.path.basename(port_encounters.VANILLA_BOXES)))
+    for path in (port_encounters.VANILLA_BOXES, port_encounters.SNES_PR_MAPS):
+        shutil.copy2(path, os.path.join(gen, "data", os.path.basename(path)))
     # no SNES ROM in the bundle: the generator is ROM-free (wc_seed.py ROMFREE), WC's input the
     # ROM's data tables only (tools/wc_basedata.py), made here from the ROM on this machine
     import wc_basedata
