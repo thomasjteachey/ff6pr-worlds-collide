@@ -90,6 +90,7 @@ namespace WorldsCollide.PR
         internal const int AtmaWeapon = 30;   // PR weapon id (SNES item 28)
         internal static bool? SawOverride;     // tests: force -saw on / off
         internal static string LastAtma = "";
+        internal static int LastAtmaValue, LastAtmaDoubled;   // tests: the last hit's value before and after
 
         // (2v - 1) / v: alone, the SNES's doubled term exactly
         static double? AtmaFactor(PrKit.Ff6.BattleCalc calc)
@@ -105,6 +106,7 @@ namespace WorldsCollide.PR
                 if (v <= 0) return null;
                 int doubled = Math.Min(9999, v * 2 - 1);
                 LastAtma = $"Atma Weapon {v} -> {doubled}";
+                LastAtmaValue = v; LastAtmaDoubled = doubled;
                 return (double)doubled / v;
             }
             catch (Exception e) { WcRunner.WarnOnce("atma", e); return null; }

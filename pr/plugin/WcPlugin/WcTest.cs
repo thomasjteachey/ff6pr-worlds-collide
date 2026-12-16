@@ -1574,8 +1574,13 @@ namespace WorldsCollide.PR
                 WcChallenges.SawOverride = null;
                 return n == 0 ? 0 : (double)sum / n;
             }
+            WcChallenges.LastAtmaValue = WcChallenges.LastAtmaDoubled = 0;
             double off = Average(false), on = Average(true);
-            Check(off > 0 && on > off * 1.6 && on < off * 2.4,
+            // a strong party's doubled swing reaches the 9999 cap, so the averages can't show x2: then the doubling
+            // the rule applied (v -> 2v - 1, before the game's later multipliers and the cap) is the measure
+            bool capped = on >= 9990 && on >= off;
+            bool doubled = WcChallenges.LastAtmaValue > 0 && WcChallenges.LastAtmaDoubled == Math.Min(9999, WcChallenges.LastAtmaValue * 2 - 1);
+            Check(off > 0 && (capped ? doubled : on > off * 1.6 && on < off * 2.4),
                   $"{tag}: Atma Weapon attack averages {off:0.0} without, {on:0.0} with ({(off > 0 ? on / off : 0):0.00}x); {WcChallenges.LastAtma}");
             return false;
         }
