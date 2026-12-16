@@ -48,12 +48,14 @@ namespace BraveNewWorld.PR
         const int GripAbility = 251;        // the two-handed grip (vanilla's Gauntlet; BNW weapon byte 12 bit 3)
         const float RelicBoost = 0.25f;     // +25% from a physical or magic relic
         static bool constantsSet;
-        static float counterGate = 1f;  // the game's own Black Belt chance, when it can't be lifted
 
         public static void Apply(Harmony h)
         {
-            Hooks.Patch(h, typeof(ActUtility), "GetBlackBeltCounterAct", typeof(RelicRules), prefix: nameof(Counter_Prefix));
+            if (!PrKit.Ff6.BlackBeltCounters.RegisterChance(h, "bnw black belt", BlackBeltChance))
+                Plugin.L.LogWarning("[relics] Black Belt keeps the game's 75%: the shared Black Belt hook is missing");
             Hooks.Patch(h, typeof(Serial.FF6.Management.SerialBattleUtility), "CanContiniusJumpAttack", typeof(RelicRules), postfix: nameof(Jump_Postfix));
+            Hooks.Patch(h, typeof(JumpEffectActFunction), "SetContiniusJumpData", typeof(RelicRules), prefix: nameof(JumpQueue_Prefix));
+            Hooks.Patch(h, typeof(JumpEffectActFunction), "InitPrepareState", typeof(RelicRules), prefix: nameof(JumpPrepare_Prefix));
             Hooks.Patch(h, typeof(JumpEffectActFunction), "SetAddtiionAbility", typeof(RelicRules), prefix: nameof(JumpHand_Prefix));
             Hooks.Patch(h, typeof(FightActFunctionToAddAbility), "SetAddtiionAbility", typeof(RelicRules), prefix: nameof(XFightProc_Prefix), postfix: nameof(XFightProc_Postfix));
             var calc = typeof(CalcExecuteCorrection);
@@ -289,51 +291,38 @@ namespace BraveNewWorld.PR
                 var equip = Serial.ProviderManager.Instance?.EquipmentAbilityProvider?.serialData
                     ?.TryCast<Serial.FF6.Management.EquipmentAbilityData>();
                 if (equip == null) return;  // not created yet: try again later
-                HardItems.InitClass(typeof(BattlePassiveConstants));
+                PrKit.Ff6.ItemTables.InitClass(typeof(BattlePassiveConstants));
                 int twoHand = equip.TwoHandedMagnification;
-                int counter = BattlePassiveConstants.BlackBeltCounterPercentage;
-                // the BNW roll happens in Counter_Prefix; the game's own gate must always pass
-                // (only if it's a real field: writing a game constant crashes the game)
-                var problem = HardItems.WriteProblem(typeof(BattlePassiveConstants), nameof(BattlePassiveConstants.BlackBeltCounterPercentage));
-                if (problem == null) BattlePassiveConstants.BlackBeltCounterPercentage = 100;
-                else
-                {
-                    // the game rolls its own counter% too: ask ours for BNW's chance divided by it
-                    counterGate = Math.Max(0.01f, counter / 100f);
-                    Plugin.L.LogInfo($"[relics] Black Belt counter % is {problem} in the game ({counter}%): BNW's chance is divided by it, so up to {counter}%");
-                }
                 constantsSet = true;
                 Plugin.L.LogInfo($"[relics] two-handed grip: the game's x{twoHand} -> BNW's x1.5 (grip hooks)" +
-                                 $"; Black Belt counter {counter}% -> BNW's (Stamina + 32) / 129");
+                                 "; Black Belt counter: the game's 75% roll -> BNW's (Stamina + 32) / 129 (the kit's Black Belt policy)");
             }
             catch (Exception e) { constantsSet = true; Hooks.WarnOnce("RelicRules.Constants", e); }
         }
 
         // --- Black Belt counter ------------------------------------------------------------
 
-        public static bool Counter_Prefix(BattleUnitData attack, BattleUnitData target, ref BattleActData __result)
+        // the kit asks in place of the game's 75% roll (GetBlackBeltCounterAct uses a literal 75,
+        // not BattlePassiveConstants.BlackBeltCounterPercentage), only for a Black Belt wearer hit
+        // by the other side
+        static bool? BlackBeltChance(PrKit.Ff6.BlackBeltCheck c)
         {
-            if (!BnwGate.Active) return true;
-            if (!Enabled || !constantsSet || target == null) return true;
-            try
-            {
-                int stamina = target.BattleUnitDataInfo?.Parameter?.ConfirmedVitality() ?? 0;
-                double chance = Math.Min(1.0, (stamina + 32) / 129.0 / counterGate);
-                bool counters = Rng.NextDouble() < chance;
-                Hooks.NoteOnce("counter", () => $"[relics] first Black Belt counter check: Stamina {stamina} -> {(stamina + 32) * 100 / 129}% ({(counters ? "counters" : "no counter")})");
-                if (counters) return true;
-                __result = null;
-                return false;
-            }
-            catch (Exception e) { Hooks.WarnOnce("RelicRules.Counter", e); return true; }
+            if (!BnwGate.Active) return null;
+            if (!Enabled || c.Target == null) return null;
+            int stamina = c.Target.BattleUnitDataInfo?.Parameter?.ConfirmedVitality() ?? 0;
+            bool counters = Rng.NextDouble() < Math.Min(1.0, (stamina + 32) / 129.0);
+            Hooks.NoteOnce("counter", () => $"[relics] first Black Belt counter check: Stamina {stamina} -> {(stamina + 32) * 100 / 129}% ({(counters ? "counters" : "no counter")})");
+            return counters;
         }
 
         // --- Dragon Horn -------------------------------------------------------------------
 
         static readonly Dictionary<IntPtr, (float At, int Bounces)> jumps = new Dictionary<IntPtr, (float, int)>();
+        internal static bool? ForceBounce;   // test only (harness bnwhorn): the 25% roll's answer
 
-        // The game keys Dragon Horn on an item id (a constant) that BNW gave to another item,
-        // so the check is redone on BNW's Dragon Horn items (Dragon Helm).
+        // The game keys Dragon Horn on an item id (a constant) that BNW gave to another item; the
+        // kit's ItemTables redoes that check on BNW's Dragon Horn items (Dragon Helm) at this reader
+        // first (HardItems), and this postfix applies BNW's bounce to its answer.
         // BNW (c2.asm:1145, C2/1805 CLC): a dual-wielder's Jump always strikes with the right hand. The PR picks a
         // random hand when the act has no arm set (JumpEffectActFunction.SetAddtiionAbility: GetRandPlus(1)).
         internal static int JumpRightHand;
@@ -354,28 +343,70 @@ namespace BraveNewWorld.PR
             catch (Exception e) { Hooks.WarnOnce("RelicRules.JumpHand", e); }
         }
 
+        // The game asks CanContiniusJumpAttack more than once for one landing (JumpEffectActFunction.InitPrepareState and
+        // StartLoadEffect both run CheckContiniusJump, and each extra jump's act asks again), and InitPrepareState queues the
+        // extra jump only from its own answer. So the 25% is rolled once per jump and every later question about the same
+        // jump gets the same answer (answering "no" to the repeats lost the bounce whenever another check came first).
+        internal static int HornChecks, HornQueued;   // harness bnwhorn: checks answered, extra jumps the game queued
+        internal static string HornLast = "none";
         public static void Jump_Postfix(BattleUnitData battleUnitData, ref bool __result)
         {
             if (!BnwGate.Active) return;
             if (!Enabled || battleUnitData == null) return;
             try
             {
-                var horn = D?.HardItems.Find(h => h.Member == "ArmorIdHornOfDragon");
-                if (horn != null)
-                {
-                    if (!HardItems.Wears(battleUnitData.GetOwnedCharacterData(), horn.Bnw)) { __result = false; return; }
-                }
-                else if (!__result) return;
+                if (!__result) return;
                 float now = Time.unscaledTime;
                 var key = battleUnitData.Pointer;
-                // a new jump if this unit's last bounce check was a while ago
-                if (!jumps.TryGetValue(key, out var j) || now - j.At > 4f) j = (now, 0);
-                bool bounce = j.Bounces == 0 && Rng.Next(4) == 0;
-                jumps[key] = (now, j.Bounces + 1);
-                Hooks.NoteOnce("dragon-horn", () => $"[relics] first Dragon Horn check: {(bounce ? "one extra bounce" : "no extra bounce")} (BNW: 25%, once)");
-                __result = bounce;
+                // a new jump if this unit's roll is a while old (one jump's checks come within a second or two)
+                if (!jumps.TryGetValue(key, out var j) || now - j.At > 4f)
+                {
+                    j = (now, (ForceBounce ?? Rng.Next(4) == 0) ? 1 : 0);
+                    jumps[key] = j;
+                    bool rolled = j.Bounces == 1;
+                    Hooks.NoteOnce("dragon-horn", () => $"[relics] first Dragon Horn check: {(rolled ? "one extra bounce" : "no extra bounce")} (BNW: 25%, once)");
+                }
+                __result = j.Bounces == 1;
+                HornChecks++;
             }
             catch (Exception e) { Hooks.WarnOnce("RelicRules.Jump", e); }
+        }
+
+        // BNW's Dragon Helm bounces once; the PR rolls how many extra jumps follow (continiusJumpAbilityCount, set just
+        // before this call: 1 = one, the end act). Pin it to one.
+        public static void JumpQueue_Prefix(JumpEffectActFunction __instance)
+        {
+            if (!BnwGate.Active) return;
+            if (!Enabled) return;
+            try
+            {
+                int was = JumpEffectActFunction.continiusJumpAbilityCount;
+                JumpEffectActFunction.continiusJumpAbilityCount = 1;
+                HornQueued++;
+                hornQueuedFrame = Time.frameCount;
+                var act = __instance?.BattleActData;
+                HornLast = $"queued after act type {(int)(act?.UseActAbilityType ?? 0)} (the game's count {was} -> 1)";
+                Hooks.NoteOnce("horn-queue", () => $"[relics] Dragon Horn extra jump queued: {HornLast}");
+            }
+            catch (Exception e) { Hooks.WarnOnce("RelicRules.JumpQueue", e); }
+        }
+
+        // the extra jump's own act starting (UseActAbilityType 15/16): how long after the landing that queued it
+        static int hornQueuedFrame = -1;
+        internal static int HornLanded;
+        public static void JumpPrepare_Prefix(JumpEffectActFunction __instance)
+        {
+            if (!BnwGate.Active) return;
+            if (!Enabled) return;
+            try
+            {
+                var act = __instance?.BattleActData;
+                if (act == null || !PrKit.Ff6.SnesAtbRules.IsExtraJump((int)act.UseActAbilityType)) return;
+                HornLanded++;
+                int frames = hornQueuedFrame < 0 ? -1 : Time.frameCount - hornQueuedFrame;
+                Hooks.NoteOnce("horn-land", () => $"[relics] Dragon Horn extra jump lands {frames} frames after it was queued (act type {(int)act.UseActAbilityType})");
+            }
+            catch (Exception e) { Hooks.WarnOnce("RelicRules.JumpPrepare", e); }
         }
 
         // --- MP critical hits --------------------------------------------------------------

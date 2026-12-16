@@ -508,7 +508,6 @@ namespace BraveNewWorld.PR
         // The bonus row under the spells.
         static void Enter(DetailsController c)
         {
-            if (!BnwGate.Active) return;
             var v = c.view;
             if (v?.LevelUpText == null) return;
             var desc = v.DescriptionText;
@@ -528,7 +527,6 @@ namespace BraveNewWorld.PR
 
         static void Leave(DetailsController c, bool restoreCursor)
         {
-            if (!BnwGate.Active) return;
             try
             {
                 RestoreBonusDescription(c?.view);

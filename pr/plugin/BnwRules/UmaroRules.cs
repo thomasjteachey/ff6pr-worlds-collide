@@ -18,10 +18,10 @@ namespace BraveNewWorld.PR
             SnesUmaro.Apply(h, new SnesUmaroMod
             {
                 Name = "BNW",
+                On = () => BnwGate.Active,   // a host mod's own Umaro rules (applied before) while BNW's are off
                 Rows = d.UmaroRows.Length == 4 ? d.UmaroRows : null,
                 Columns = d.UmaroColumns,
                 MogToss = true,
-                On = () => BnwGate.Active,   // a host mod's own Umaro rules (applied before) while BNW's are off
             });
         }
 

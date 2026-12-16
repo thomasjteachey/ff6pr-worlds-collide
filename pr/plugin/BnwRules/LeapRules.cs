@@ -4,8 +4,9 @@ using HarmonyLib;
 using Last.Battle;
 using Last.Data;
 using Last.Defaine;
+using Last.Systems;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using Hooks = PrKit.Hooks;
-using SysCall = Last.Interpreter.Instructions.SystemCall.Current;
 
 namespace BraveNewWorld.PR
 {
@@ -20,9 +21,48 @@ namespace BraveNewWorld.PR
         {
             Hooks.Patch(h, typeof(DiveConditionFunction), "Start", typeof(LeapRules), postfix: nameof(Learn));
             Hooks.Patch(h, typeof(DiveConditionFunction), "ActEndUpdate", typeof(LeapRules), prefix: nameof(KeepFighting));
-            Hooks.Patch(h, typeof(SysCall), "RemoveGauInBattle", typeof(LeapRules), prefix: nameof(KeepGau));
             Hooks.Patch(h, typeof(BattleController), "ResultStateMove", typeof(LeapRules), prefix: nameof(ReturnToParty));
             Hooks.Patch(h, typeof(BattleProgressATB), "IsActSelectCheck", typeof(LeapRules), postfix: nameof(ActSelect));
+            Hooks.Patch(h, typeof(ConditionUtility), "IsGameOverByUnits", typeof(LeapRules), postfix: nameof(GameOverWithoutJumpers));
+        }
+
+        // C2/480C: a leapt Gau has left the battle ($2F4C), so he doesn't keep the party alive. When everyone
+        // still fighting is down, the battle is lost (the user, Deck 2026-12-14: Edgar and Mog KO'd after Gau's
+        // Leap, no game over, nobody left to act). The game's own rule asked again about everyone but the jumpers.
+        static bool asking;
+        public static void GameOverWithoutJumpers(Il2CppReferenceArray<CharacterParameterBase> parameters, ref bool __result)
+        {
+            if (!BnwGate.Active) return;
+            if (__result || !Active || asking || parameters == null) return;
+            try
+            {
+                var away = new HashSet<IntPtr>();
+                foreach (var p in jumping.Values)
+                {
+                    var a = p.BattleUnitDataInfo?.Parameter;
+                    var b = p.ownedCharacterData?.Parameter;
+                    if (a != null) away.Add(a.Pointer);
+                    if (b != null) away.Add(b.Pointer);
+                }
+                var rest = new List<CharacterParameterBase>();
+                int skipped = 0;
+                foreach (var p in parameters)
+                {
+                    if (p == null) continue;
+                    if (away.Contains(p.Pointer)) skipped++;
+                    else rest.Add(p);
+                }
+                if (skipped == 0 || rest.Count == 0) return;
+                var others = new Il2CppReferenceArray<CharacterParameterBase>(rest.Count);
+                for (int i = 0; i < rest.Count; i++) others[i] = rest[i];
+                asking = true;
+                bool lost = ConditionUtility.IsGameOverByUnits(others);
+                if (!lost) return;
+                __result = true;
+                Plugin.L.LogInfo($"[leap] everyone still fighting is down ({rest.Count} left, {skipped} leapt): the battle is lost");
+            }
+            catch (Exception e) { Hooks.WarnOnce("Leap.gameover", e); }
+            finally { asking = false; }
         }
 
         public static void Learn(DiveConditionFunction __instance)
@@ -51,14 +91,6 @@ namespace BraveNewWorld.PR
             if (!BnwGate.Active) return;
             if (__result && Active && battleUnitData != null && jumping.ContainsKey(battleUnitData.Pointer))
                 __result = false;
-        }
-
-        public static bool KeepGau(ref int __result)
-        {
-            if (!BnwGate.Active) return true;
-            if (!Active) return true;
-            __result = 0;
-            return false;
         }
 
         public static void ReturnToParty()

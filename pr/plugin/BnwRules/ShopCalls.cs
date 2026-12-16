@@ -1,7 +1,6 @@
 using System;
 using HarmonyLib;
 using Last.Interpreter;
-using Last.Interpreter.Instructions;
 using Hooks = PrKit.Hooks;
 
 namespace BraveNewWorld.PR
@@ -25,9 +24,8 @@ namespace BraveNewWorld.PR
 
         public static void Apply(Harmony h)
         {
-            var m = AccessTools.Method(typeof(External.Misc), "SystemCall");
-            if (m == null) { Plugin.L.LogWarning("[shop] no External.Misc.SystemCall: the mod's merchants are off"); return; }
-            h.Patch(m, prefix: new HarmonyMethod(typeof(ShopCalls), nameof(SystemCall_Prefix)));
+            if (!PrKit.EventSystemCalls.RegisterNamespace(h, "BNW", RunSystemCall))
+                Plugin.L.LogWarning("[shop] no External.Misc.SystemCall: the mod's merchants are off");
         }
 
         static int OpenFlags(global::Last.Map.Encount.BeastFieldEncount beast)
@@ -38,25 +36,16 @@ namespace BraveNewWorld.PR
             return n;
         }
 
-        public static bool SystemCall_Prefix(MainCore mc, ref int __result)
+        static int RunSystemCall(MainCore mc, string command)
         {
-            if (!BnwGate.Active) return true;
-            string name;
+            int result = 0;
             try
             {
-                var sv = mc?.op?.sValues;
-                name = sv != null && sv.Length > 0 ? sv[0] : null;
-            }
-            catch { return true; }
-            if (name == null || !name.StartsWith("BNW:")) return true;
-            __result = 0;
-            try
-            {
-                var parts = name.Substring(4).Split(' ');
+                var parts = command.Split(' ');
                 if (parts.Length == 2 && parts[0] == "shop" && int.TryParse(parts[1], out int group))
                 {
                     bool first = mc.IsFirstClock();
-                    __result = global::Last.Interpreter.Instructions.SystemCall.Current.OpenShopCommon(group, first);
+                    result = global::Last.Interpreter.Instructions.SystemCall.Current.OpenShopCommon(group, first);
                     if (first)
                     {
                         Opened++;
@@ -114,15 +103,16 @@ namespace BraveNewWorld.PR
                     if (beast == null) Plugin.L.LogWarning("[shop] veldt_open: no BeastFieldEncount");
                     else
                     {
-                        int before = OpenFlags(beast);
-                        int n = PrKit.Ff6.VeldtEncounters.OpenParties(beast, parts[1..]);
+                        int before = OpenFlags(beast), n = 0;
+                        for (int i = 1; i < parts.Length; i++)
+                            if (int.TryParse(parts[i], out int party)) { beast.EncounterMonsterParty(party); n++; }
                         Plugin.L.LogInfo($"[shop] veldt_open: {n} parties; Veldt entries open {before} -> {OpenFlags(beast)}");
                     }
                 }
-                else Plugin.L.LogWarning($"[shop] unknown call {name}");
+                else Plugin.L.LogWarning($"[shop] unknown call BNW:{command}");
             }
-            catch (Exception e) { __result = 0; Hooks.WarnOnce("ShopCalls", e); }
-            return false;
+            catch (Exception e) { result = 0; Hooks.WarnOnce("ShopCalls", e); }
+            return result;
         }
     }
 }

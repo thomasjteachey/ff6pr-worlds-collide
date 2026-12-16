@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using HarmonyLib;
 using Last.Battle;
 using Last.Management;
-using Last.Systems;
+using PrKit.Ff6;
 using UnityEngine;
 using Hooks = PrKit.Hooks;
 
@@ -30,8 +30,8 @@ namespace BraveNewWorld.PR
         {
             try
             {
-                var battle = BattlePlugManager.Instance();
-                if (battle == null || !battle.IsBattle()) return;
+                var battle = PrKit.BattleLifecycle.Current;
+                if (battle == null) return;
                 battleParty = battle.MonsterParty?.Id ?? -1;
             }
             catch (Exception e) { Hooks.WarnOnce("BattleRewards.Track", e); }
@@ -45,13 +45,33 @@ namespace BraveNewWorld.PR
             winAt = now;
         }
 
-        public static void Apply(Harmony h) =>
-            Hooks.Patch(h, typeof(BattleResultProvider), "Genelate", typeof(BattleRewards), prefix: nameof(Result_Prefix));
-
-        public static void Result_Prefix(BattleResultProvider __instance, ref int expValue, int gilValue)
+        // BNW's reward policy (the kit's SnesBattleRewards keeps one): a host mod installs its own and asks this one
+        // while BNW's rules are on (Worlds Collide's WcRewards)
+        internal static readonly BattleRewardMod Mod = new BattleRewardMod
         {
-            if (!BnwGate.Active) return;
-            if (!Hooks.IsA<BattleResultProvider>(__instance)) return;
+            GilTotal = BattleExtras.AdjustGil,
+            Prepare = Prepare,
+        };
+
+        public static void Apply(Harmony h)
+        {
+            if (BnwHost.Standalone) SnesBattleRewards.Apply(h, Mod);
+        }
+
+        internal static Action<Last.Data.BattleResultData> Prepare(BattleRewardContext reward)
+        {
+            RestoreMonsterExperience(reward);
+            bool suppressExp = BattleExtras.SuppressExperience(reward);
+            return result =>
+            {
+                EsperHooks.ApplyBattleProgression(result, reward.Experience);
+                if (suppressExp) BattleExtras.BankSkillPoints(result);
+            };
+        }
+
+        static void RestoreMonsterExperience(BattleRewardContext reward)
+        {
+            int expValue = reward.Experience, gilValue = reward.Gil;
             bool f10 = winAt >= 0f && Time.unscaledTime - winAt < 300f;
             int f10Exp = f10 ? winExp : 0;
             winAt = -1f;
@@ -82,6 +102,7 @@ namespace BraveNewWorld.PR
                     var cheat = CheatSettingsClient.Instance();
                     expValue = Math.Max(expValue, cheat != null ? cheat.GetResultExp(target) : target);
                 }
+                reward.Experience = expValue;
                 if (logged++ < 3 || expValue != before)
                 {
                     int boost = CheatSettingsClient.Instance()?.GetResultExp(100) ?? -1;

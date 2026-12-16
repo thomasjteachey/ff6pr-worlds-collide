@@ -11,10 +11,11 @@ using UnityEngine;
 
 namespace BraveNewWorld.PR
 {
-    // BNW's rules, installed by a plugin: BNW's own (Standalone: its saves, story and field rules
-    // too), or another mod that turns them on per game (BnwGate.Active under BNW_RULES_SWITCH), which
-    // brings its own saves, events, encounters and kit hooks and takes BNW's battle rules, espers
-    // (EL/SP), items and monster AI. The data (bnw_data.json, the game tables) is the host's to supply.
+    // BNW's rules, installed by a plugin: BNW's own (Standalone: its saves, story and field rules too), or another
+    // mod that turns them on per game (BnwGate.Active under BNW_RULES_SWITCH: Worlds Collide's -bnw), which brings its
+    // own saves, events, encounters, Coliseum and kit hooks and takes BNW's battle rules, espers (EL/SP), items and
+    // monster AI. The data (bnw_data.json, the game tables) is the host's to supply. Worlds Collide compiles every file
+    // of this folder but Plugin.cs, so a rule added here reaches its -bnw games with its next sync of this repository.
     public static class BnwHost
     {
         public sealed class Options
@@ -27,6 +28,7 @@ namespace BraveNewWorld.PR
         }
 
         public static bool Standalone = true;
+        public static bool NoMagicite;   // BNW's own install without its Magicite data: nothing installed, no runner
 
         // --- a host's switch (BNW_RULES_SWITCH) --------------------------------------------------------------
         // Hooks follow BnwGate.Active as they run. The SNES ATB numbers and the status clock are kit settings both
@@ -40,18 +42,18 @@ namespace BraveNewWorld.PR
 
         static void SaveHost()
         {
-            hNormal = PrKit.Ff6.SnesAtbRules.NormalK; hHaste = PrKit.Ff6.SnesAtbRules.HasteK; hSlow = PrKit.Ff6.SnesAtbRules.SlowK;
-            hChar = PrKit.Ff6.SnesAtbRules.CharBias; hMonster = PrKit.Ff6.SnesAtbRules.MonsterBias;
-            hBattleSpeed = PrKit.Ff6.SnesAtbRules.MonsterBattleSpeed; hHalfMore = PrKit.Ff6.SnesAtbRules.MonsterHalfMore;
+            hNormal = SnesAtbRules.NormalK; hHaste = SnesAtbRules.HasteK; hSlow = SnesAtbRules.SlowK;
+            hChar = SnesAtbRules.CharBias; hMonster = SnesAtbRules.MonsterBias;
+            hBattleSpeed = SnesAtbRules.MonsterBattleSpeed; hHalfMore = SnesAtbRules.MonsterHalfMore;
             hostSaved = true;
         }
 
         static void RestoreHost()
         {
-            PrKit.Ff6.SnesAtbRules.NormalK = hNormal; PrKit.Ff6.SnesAtbRules.HasteK = hHaste; PrKit.Ff6.SnesAtbRules.SlowK = hSlow;
-            PrKit.Ff6.SnesAtbRules.CharBias = hChar; PrKit.Ff6.SnesAtbRules.MonsterBias = hMonster;
-            PrKit.Ff6.SnesAtbRules.MonsterBattleSpeed = hBattleSpeed; PrKit.Ff6.SnesAtbRules.MonsterHalfMore = hHalfMore;
-            PrKit.Ff6.SnesStatusClock.Use(HostClock);
+            SnesAtbRules.NormalK = hNormal; SnesAtbRules.HasteK = hHaste; SnesAtbRules.SlowK = hSlow;
+            SnesAtbRules.CharBias = hChar; SnesAtbRules.MonsterBias = hMonster;
+            SnesAtbRules.MonsterBattleSpeed = hBattleSpeed; SnesAtbRules.MonsterHalfMore = hHalfMore;
+            SnesStatusClock.Use(HostClock);
         }
 
         // a host: BNW's rules on or off (a game with them, or without, is now the running one); a log line when it changes
@@ -64,7 +66,7 @@ namespace BraveNewWorld.PR
             {
                 everOn = true;
                 BnwAtb.UseBnwNumbers();
-                PrKit.Ff6.SnesStatusClock.Use(SnesClockRules.BraveNewWorld);
+                SnesStatusClock.Use(SnesClockRules.BraveNewWorld);
                 var hit = HitRules.Fix();
                 if (hit != null) L.LogInfo(hit);
                 EsperStore.Invalidate();
@@ -114,7 +116,46 @@ namespace BraveNewWorld.PR
             BnwMonsterImages.Ensure(o.DataPath, o.ImageDir, o.ImageSwitchDir);
         }
 
-        // false: BNW's data isn't there (the rules are off; the log says why)
+        // bnw_data.json's flag_commands (the porter's port_effects.flag_commands) -> PrKit.Ff6.FlagCommands
+        static void ApplyFlagCommands(Harmony harmony, string dataPath)
+        {
+            var swaps = new System.Collections.Generic.List<FlagCommands.Swap>();
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(dataPath));
+                if (doc.RootElement.TryGetProperty("flag_commands", out var fc) && fc.ValueKind == System.Text.Json.JsonValueKind.Array)
+                    foreach (var s in fc.EnumerateArray())
+                        swaps.Add(new FlagCommands.Swap
+                        {
+                            Category = s.GetProperty("category").GetString(), Index = s.GetProperty("index").GetInt32(),
+                            From = s.GetProperty("from").GetInt32(), To = s.GetProperty("to").GetInt32(),
+                        });
+            }
+            catch (Exception e) { L.LogWarning($"[bnw] flag commands: can't read {dataPath}: {e.Message}"); return; }
+            FlagCommands.Apply(harmony, swaps, "[bnw]", BnwGate.On);
+            if (swaps.Count > 0) L.LogInfo($"[bnw] flag commands: {string.Join(", ", swaps)}");
+        }
+
+        // bnw_data.json's float_miss (the porter's port_spells.float_miss) -> PrKit.Ff6.FloatMiss: BNW's spells with
+        // Quake's special effect miss a floating target, at BNW's ability ids (the PR's list has vanilla's)
+        static void ApplyFloatMiss(Harmony harmony, string dataPath)
+        {
+            var on = new System.Collections.Generic.List<int>();
+            var off = new System.Collections.Generic.List<int>();
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(dataPath));
+                if (doc.RootElement.TryGetProperty("float_miss", out var fm) && fm.ValueKind == System.Text.Json.JsonValueKind.Object)
+                {
+                    if (fm.TryGetProperty("on", out var a)) foreach (var v in a.EnumerateArray()) on.Add(v.GetInt32());
+                    if (fm.TryGetProperty("off", out var b)) foreach (var v in b.EnumerateArray()) off.Add(v.GetInt32());
+                }
+            }
+            catch (Exception e) { L.LogWarning($"[bnw] float miss: can't read {dataPath}: {e.Message}"); return; }
+            FloatMiss.Apply(harmony, on, off, "[bnw]", BnwGate.On);
+        }
+
+        // false: BNW's rules aren't installed (no data; the log says why). NoMagicite: BNW's own install lacks its data.
         public static bool Install(Harmony harmony, ConfigFile Config, Options o)
         {
             Standalone = o.Standalone;
@@ -149,6 +190,7 @@ namespace BraveNewWorld.PR
             var waitGauge = Config.Bind("Battle", "WaitGauge", true,
                 "BNW's Wait Gauge: after a command is chosen the ATB bar shows the wait left; the bar turns red under " +
                 "Stop, yellow under Slow, green under Haste.");
+            // an enemy's status outline is Extra Options' Enemy Status Glow (BNW's own drew a second one under it)
             var spiritAbilities = Config.Bind("Battle", "SpiritAbilities", true,
                 "BNW's Spirit-based abilities (Restore, Regen, Rerise, Aurabolt, many Lores, Rages and Dances) use the " +
                 "caster's Spirit (Stamina) instead of Magic.");
@@ -206,6 +248,7 @@ namespace BraveNewWorld.PR
             if (o.Standalone && !MagiciteDir.Has("BraveNewWorld"))
             {
                 L.LogWarning($"Brave New World's data isn't installed (no BraveNewWorld folder in {MagiciteDir.ImportDir}); BNW rules are off.");
+                NoMagicite = true;
                 return false;
             }
             var dataPath = o.DataPath;
@@ -248,53 +291,52 @@ namespace BraveNewWorld.PR
             CommandRules.SpiritEvade = spiritEvade.Value;
             CommandRules.Dance = danceRules.Value;
             DamageLog.Enabled = damageLog.Value;
-            // BNW's own saves, apart from vanilla's and WC's (the user, 2026-11-19), synced by Steam Cloud (PrKit/ModSaves.cs)
             if (o.Standalone)
             {
+                // BNW's own saves, apart from vanilla's and WC's (the user, 2026-11-19), synced by Steam Cloud (PrKit/ModSaves.cs)
                 ModSaves.IsTestRun = () => FormulaProbe.Running || TestRun.Running;
                 ModSaves.Apply(harmony, "BraveNewWorld");
+                SaveRoster.Install(harmony);
+                RecoveryPoints.Apply(harmony);   // the recovery-point heal on a player step (kit FieldCellEntry)
+                SnesEquipmentMax.Apply(harmony, () => !FormulaProbe.Active);   // a host applies its own
             }
-            if (o.Standalone) PrKit.Ff6.SnesEquipmentMax.Apply(harmony, () => !FormulaProbe.Active);   // a host applies its own
+            SnesMagicCosts.Apply(harmony, BnwGate.On);
             // abilities BNW's items list past their first function slot (Fire Lance's grip, the katanas' dual
             // wield...), which the game never gives; HP/MP percentages are SnesEquipmentMax's (it reads every slot)
-            PrKit.Ff6.EquipAbilitySlots.Apply(harmony, "[bnw]", new[] { 244, 245, 286, 287, 288, 289 }, () => BnwGate.Active);
+            EquipAbilitySlots.Apply(harmony, "[bnw]", new[] { 244, 245, 286, 287, 288, 289 }, BnwGate.On);
             EsperHooks.Apply(harmony);
-            if (o.Standalone) RecoveryPoints.Apply(harmony);   // the recovery-point heal on a player step (kit FieldCellEntry)
+            EquipmentSpellLearning.Apply(harmony, BnwGate.On);
+            BattleExtras.Apply(harmony, Config);   // equip pairing and NoGainz / Veldt configuration
             BattleRewards.Apply(harmony);
-            BattleExtras.Apply(harmony, Config);   // audit C: spear/dual-wield pairing in equip lists; NoGainz (Config "Exp. Gain") + Veldt no EXP / x2 gil
             WeaponProcs.Apply(harmony);
             HardItems.Apply(harmony);
             RelicRules.Apply(harmony);
             if (relicRules.Value)
             {
-                SosRelics.Apply(harmony);
-                EquipmentStatus.Apply(harmony);
+                SnesSosRelics.Apply(harmony, BnwGate.On);
+                SnesEquipmentStatus.Apply(harmony, BnwGate.On);
             }
             CoverRules.Enabled = relicRules.Value;
             CoverRules.Apply(harmony);
             if (o.Standalone)
             {
-                PrKit.Ff6.InterceptorRecoveryView.Apply(harmony);
-                PrKit.Ff6.AutoTargets.Apply(harmony, "[bnw]");
-                PrKit.Ff6.ThrowRecovery.Apply(harmony, "[bnw]");
+                AutoTargets.Apply(harmony, "[bnw]");   // a host applies its own
+                ThrowRecovery.Apply(harmony, "[bnw]");
             }
+            AirborneTargets.Apply(harmony, "[bnw]", BnwGate.On);   // a jumper is out of reach until it lands (SnesAtb installs it only with Speed Balance)
             if (o.Standalone)
             {
-            // Down reaches a shorter last row of a grid list (battle Rage/Lore/Magic lists, field grids; kit)
-            PrKit.GridCursor.Apply(harmony);
-            PrKit.Ff6.BattleGrid.RegisterHarness();
-            // Sort / rearrange on the Abilities menu's Lore, Dance and Rage lists, as on Magic (kit)
-            PrKit.Ff6.AbilitySort.Apply(harmony, PrKit.Ff6.AbilitySort.Lore, PrKit.Ff6.AbilitySort.Dance, PrKit.Ff6.AbilitySort.Rage);
-            {
-                var sorts = new[] { PrKit.Ff6.AbilitySort.Option.Id, PrKit.Ff6.AbilitySort.Option.Name, PrKit.Ff6.AbilitySort.Option.Learned, PrKit.Ff6.AbilitySort.Option.Custom };
-                PrKit.Ff6.AbilitySort.Options(PrKit.Ff6.AbilitySort.Rage, sorts);
-                PrKit.Ff6.AbilitySort.Options(PrKit.Ff6.AbilitySort.Dance, sorts);
-                PrKit.Ff6.AbilitySort.Options(PrKit.Ff6.AbilitySort.Lore, System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Concat(sorts, new[] { PrKit.Ff6.AbilitySort.Option.MpAscending, PrKit.Ff6.AbilitySort.Option.MpDescending })));
-            }
-            }
-            if (o.Standalone)
-            {
-                PrKit.Ff6.FieldTiles.Enable(harmony, () => true);   // SNES tile changes in ported events (KIT:tiles)
+                // worn statuses beat immunity, as on the SNES (C2/2675): a Sap guard's Regen block leaves the Life Bell's Regen on
+                EquipmentConditionPriority.Apply(harmony, () => true, allWorn: true);   // a host applies its own
+                // Down reaches a shorter last row of a grid list (battle Rage/Lore/Magic lists, field grids; kit)
+                GridCursor.Apply(harmony);
+                BattleGrid.RegisterHarness();
+                // Sort / rearrange on the Abilities menu's Lore, Dance and Rage lists, as on Magic (kit)
+                AbilitySort.Apply(harmony, AbilitySort.Lore, AbilitySort.Dance, AbilitySort.Rage);
+                var sorts = new[] { AbilitySort.Option.Id, AbilitySort.Option.Name, AbilitySort.Option.Learned, AbilitySort.Option.Custom };
+                AbilitySort.Options(AbilitySort.Rage, sorts);
+                AbilitySort.Options(AbilitySort.Dance, sorts);
+                AbilitySort.Options(AbilitySort.Lore, System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Concat(sorts, new[] { AbilitySort.Option.MpAscending, AbilitySort.Option.MpDescending })));
             }
             WaitGauge.Apply(harmony);
             BattleFormulas.Apply(harmony);
@@ -314,15 +356,15 @@ namespace BraveNewWorld.PR
             UmaroRules.Apply(harmony);
             if (o.Standalone)
             {
-                Coliseum.Apply(harmony);   // BNW's Coliseum matches (the kit's SnesColiseum)
+                Coliseum.Apply(harmony);   // BNW's Coliseum matches (the kit's SnesColiseum); a host runs its own Coliseum
+                // MP damage violet, MP healing light blue in the battle numbers (the kit's SnesMpNumbers; all mods, 2026-11-28)
+                SnesMpNumbers.Apply(harmony, new SnesMpNumbersMod { Name = "Brave New World" });
             }
-            // MP damage violet, MP healing light blue in the battle numbers (the kit's SnesMpNumbers; all mods, 2026-11-28)
-            if (o.Standalone) PrKit.Ff6.SnesMpNumbers.Apply(harmony, new PrKit.Ff6.SnesMpNumbersMod { Name = "Brave New World" });
-            PrKit.TextIcons.Apply(harmony, "Brave New World");   // BNW's descriptions' element icons (<EL_Fire>)
+            TextIcons.Apply(harmony, "Brave New World");   // BNW's descriptions' element icons (<EL_Fire>)
             // the SNES's white/black/grey dot before a spell's name in the battle banner: BNW's cue that Runic takes it
             // (its NPC: "anything that starts with a white, black, or grey dot"); Espers' names have none on the SNES
-            PrKit.BattleNameIcons.Tags.UnionWith(new[] { "<IC_WMGC>", "<IC_BMGC>", "<IC_IMGC>" });
-            PrKit.BattleNameIcons.Apply(harmony, "[bnw]");
+            BattleNameIcons.Tags.UnionWith(new[] { "<IC_WMGC>", "<IC_BMGC>", "<IC_IMGC>" });
+            BattleNameIcons.Apply(harmony, "[bnw]");
             // no "can't be suplexed" rule: BNW's Suplex (SNES 5E) has no special effect (spell byte 9 = FF; vanilla's
             // $30 kept Suplex off monsters with byte $13 bit 2, and BNW's per-strike $30 is a no-op), and bit 2 is its
             // boss flag for fractional damage: Suplex hits everything, the Soul Train too (2026-11-27)
@@ -332,6 +374,7 @@ namespace BraveNewWorld.PR
             ItemHealRules.Apply(harmony);   // BNW's fractional healing items: Tonic 1/2, Potion / X-Potion 3/4, Ethers 3/4 MP
             ChakraGpRules.Enabled = damageRules.Value;
             ChakraGpRules.Apply(harmony);   // Chakra restores (Stamina + Level)/2 MP; GP Rain costs Stamina x 10
+            OrdinaryDamagePopups.Apply(harmony, EsperHooks.D.OrdinaryDamagePopups, BnwGate.On);
             BlitzInputs.Apply(harmony);   // BNW's Blitz inputs asked for and shown (the kit's SnesBlitzInputs)
             WeaponEffects.Enabled = damageRules.Value;
             WeaponEffects.Apply(harmony);   // Anti-Air x2/x3 on Fight; Zantetsuken/Ichimonji crit vs death-immune, Mug, Jump
@@ -345,16 +388,18 @@ namespace BraveNewWorld.PR
             HotswapRules.Apply(harmony);   // Hotswap Delay: a weapon/shield swap in battle ends the turn as Defend (half turn)
             SpecialCommands.Enabled = commandLimits.Value;
             SpecialCommands.Apply(harmony);
-            if (o.Standalone)
-            {
-                ShopCalls.Apply(harmony);   // the mod's added merchants (SysCall "BNW:shop <group>")
-            }
+            if (o.Standalone) ShopCalls.Apply(harmony);   // the mod's added merchants (SysCall "BNW:shop <group>")
             MenuRules.Apply(harmony);   // audit C: Ultros's EL respec SysCall, Umaro's equip menu, his airship unequip
             DamageLog.Apply(harmony);
             EsperMenu.Apply(harmony);
             EsperList.Apply(harmony);
             EsperLevelDisplay.Apply(harmony);
             BnwEnemyAi.Apply(harmony, dataPath);   // no switch: the port gives these monsters only the plugin's shim
+            // command swaps that follow a story flag (bnw_data.json's flag_commands: the escape from the Floating
+            // Continent's Runic -> Shock): BNW's story, so not in a host's games
+            if (o.Standalone) ApplyFlagCommands(harmony, dataPath);
+            CursedShieldProgress.Apply(harmony, EsperHooks.D.CursedShieldBattles, BnwGate.On);
+            ApplyFloatMiss(harmony, dataPath);   // Quake & co. miss floating targets at BNW's ability ids
             if (o.Standalone)
             {
                 if (encounterRates.Value) BnwEncounters.Apply(harmony, dataPath, randomEncounters);
@@ -364,7 +409,7 @@ namespace BraveNewWorld.PR
             EngineRules.Apply(harmony, damageRules.Value, stealRules.Value, turnRules.Value);   // elemental share, Mug, Rage statuses + engine self-tests (after EsperHooks, CommandRules)
             EsperResultRows.Apply(harmony);   // "<name> gained an EL" on the victory screen
             HarnessItems.Register();   // harness: bnwgive <item> [n], exp
-            if (o.Standalone) PrKit.Ff6.HarnessBattle.Register();   // (a host registers its own) harness: units, unithp, cond, act (battle probes)
+            if (o.Standalone) HarnessBattle.Register();   // (a host registers its own) harness: units, unithp, cond, act (battle probes)
             PartyEvents.Register();   // harness: bnwgear [strip <ids>] (audit C party events QA)
             ReviveHealRules.Enabled = damageRules.Value;
             ReviveHealRules.Apply(harmony);   // Kirin / Heal Force / Jackpot heal the living and revive the dead
@@ -381,23 +426,17 @@ namespace BraveNewWorld.PR
                 Schematics.Enabled = hardItems.Value;
                 Schematics.Apply(harmony);   // Julian's Schematics in Figaro (World of Ruin): Auto Crossbow 225, never misses
             }
-            PrKit.Ff6.StartSkills.ApplyStartingLores(harmony, () => BnwGate.Active ? EsperHooks.D?.StartingLores : null);
-            PrKit.Ff6.StartSkills.ExcludeBattleLearning(harmony, () => BnwGate.Active ? EsperHooks.D?.ObsoleteStartingLores : null);
+            StartSkills.ApplyStartingLores(harmony, () => BnwGate.Active ? EsperHooks.D?.StartingLores : null);
+            StartSkills.ExcludeBattleLearning(harmony, () => BnwGate.Active ? EsperHooks.D?.ObsoleteStartingLores : null);
             if (o.Standalone)
             {
                 JoinLevels.Apply(harmony);   // BNW's join levels: no averaging on rejoins, World of Ruin floors, first-join offsets
-            }
-            if (o.Standalone)
-            {
-            GauRages.Reset = Config.Bind("Gau", "ForgetVanillaStartRages", false,
-                "One time: Gau forgets the 9 starting Rages the port gave him before 0.26.13 (Brawler, Whisper, Were-Rat, " +
-                "Rhinotaur, Lobo, Hornet, Trilobiter, Exocite, M-TekArmor) and learns BNW's Soldier, the next time you're " +
-                "on the field. Once per save: the save remembers it once you save (loading a state you didn't save does it " +
-                "again). Rages he learned another way stay. Save afterwards; turn it off when your saves are done.");
-            GauRages.Apply(harmony);     // Gau's start rages: BNW's Soldier, not the PR's vanilla 9; none of the rages BNW cut
-            }
-            if (o.Standalone)
-            {
+                GauRages.Reset = Config.Bind("Gau", "ForgetVanillaStartRages", false,
+                    "One time: Gau forgets the 9 starting Rages the port gave him before 0.26.13 (Brawler, Whisper, Were-Rat, " +
+                    "Rhinotaur, Lobo, Hornet, Trilobiter, Exocite, M-TekArmor) and learns BNW's Soldier, the next time you're " +
+                    "on the field. Once per save: the save remembers it once you save (loading a state you didn't save does it " +
+                    "again). Rages he learned another way stay. Save afterwards; turn it off when your saves are done.");
+                GauRages.Apply(harmony);     // Gau's start rages: BNW's Soldier, not the PR's vanilla 9; none of the rages BNW cut
                 VeldtReturn.Apply(harmony);  // Gau back from a Leap: log lines + harness gaureturn (the fix itself is port_bnw_party_events data)
             }
             FormulaProbe.Init(harmony);  // only when BepInEx/bnw_probe.request exists
@@ -444,6 +483,7 @@ namespace BraveNewWorld.PR
 
         void Update()
         {
+            if (BnwHost.Standalone) PrKit.BattleLifecycle.Update();   // a host runs its own
             if (!BnwGate.Active) return;
             if (++frame % 30 == 0) EsperStore.Invalidate();
             if (frame % 120 == 0) EsperHooks.UnequipDisallowed();   // old saves: espers BNW forbids that character
@@ -458,7 +498,7 @@ namespace BraveNewWorld.PR
                     PrKit.Ff6.StartSkills.RepairStartingLores(data.StartingLores, data.ObsoleteStartingLores);
             }
             if (frame % 120 == 60) SpellBank.Repair();  // older saves: spells bought with SP missing from the Magic menu / no Magic
-            if (frame % 10 == 0) { BattleRewards.Track(); WaitGauge.Track(); StatusTicks.Track(); TickDeaths.Track(); if (BnwHost.Standalone) VeldtReturn.Track(); }
+            if (frame % 10 == 0) { BattleRewards.Track(); StatusTicks.Track(); TickDeaths.Track(); if (BnwHost.Standalone) VeldtReturn.Track(); }
             if (frame % 300 == 200) MenuRules.Track();   // one-time log self-test (Umaro's menu)
             BnwMonsterImages.Track();   // the final battle tower: BNW's in the battle's background from its first frame; a statue part that dies leaves it
             BattleFormulas.Track();  // Shock's cost to its user, after its hits
@@ -466,7 +506,8 @@ namespace BraveNewWorld.PR
             TestKitHotkey.Update();
             FormulaProbe.BattleChainDone = tossChecked;   // the chain below ends with toss; new checks: FormulaProbe.AddSelfTest
             BnwEnemyAi.Update();
-            PrKit.Ff6.SnesMpNumbers.Update();   // MP damage / healing digits' colours
+            if (BnwHost.Standalone) PrKit.Ff6.FlagCommands.Update();   // story-flag command swaps (does nothing until Apply gave it some)
+            if (BnwHost.Standalone) PrKit.Ff6.SnesMpNumbers.Update();   // MP damage / healing digits' colours
             if (BnwHost.Standalone) RecoveryPoints.Update();   // BNW's full-recovery save points: red sparkle; the heal on stepping onto one
             if (BnwHost.Standalone) DialogText.Update();
             FormulaProbe.Update();
@@ -487,6 +528,9 @@ namespace BraveNewWorld.PR
                     var line = RelicRules.GripCheck();
                     if (line != null) { gripChecked = true; Plugin.L.LogInfo(line); }
                 }
+                // the game edits its owned-character list while the check walks it (a party change, a battle's start):
+                // look again a second later, without a warning (a test's fail-on-Exception read it as a failure)
+                catch (Exception e) when (e.Message.Contains("Collection was modified")) { }   // (IL2CPP-wrapped)
                 catch (Exception e) { gripChecked = true; Plugin.L.LogWarning($"[grip] check: {e}"); }
             }
             if (verified && veldtChecked && !limitsChecked && frame % 60 == 0)
@@ -555,8 +599,11 @@ namespace BraveNewWorld.PR
             if (verified && !coliseumChecked && frame % 30 == 0)
             {
                 coliseumChecked = true;
-                try { Plugin.L.LogInfo(Coliseum.Check()); }
-                catch (Exception e) { Plugin.L.LogWarning($"[coliseum] check: {e}"); }
+                if (BnwHost.Standalone)
+                {
+                    try { Plugin.L.LogInfo(Coliseum.Check()); }
+                    catch (Exception e) { Plugin.L.LogWarning($"[coliseum] check: {e}"); }
+                }
             }
             if (textVerified) return;
             if (verified)

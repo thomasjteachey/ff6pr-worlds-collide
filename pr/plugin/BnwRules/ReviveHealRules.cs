@@ -8,7 +8,6 @@ using Last.Data;
 using Last.Defaine;
 using Last.Systems;
 using PrKit;
-using FunctionProvider = Serial.FF6.Calc.FunctionProvider;
 
 namespace BraveNewWorld.PR
 {
@@ -43,16 +42,16 @@ namespace BraveNewWorld.PR
         public static void Apply(Harmony h)
         {
             if (!Enabled) return;
-            Hooks.Patch(h, typeof(FunctionProvider), "CreateActFunction", typeof(ReviveHealRules), prefix: nameof(Act_Prefix));
-            Hooks.Patch(h, typeof(CalcControllerProvider), "GetRecoveryStatus", typeof(ReviveHealRules), postfix: nameof(Recovery_Postfix));
-            Hooks.Patch(h, typeof(BattleProgressATB), "ActExectionEndDelegate", typeof(ReviveHealRules), postfix: nameof(ActEnd_Postfix));
+            PrKit.BattleActCreation.Observe(h, ObserveAct);
+            PrKit.Ff6.BattleCalcs.Observe(h, Recovery);   // the final heal, after every policy
+            PrKit.BattleActionEnd.Observe(h, (_, unit, _) => ResolveAction(unit));
             // an act that isn't staged any more has ended, counters and interrupts too (ActExectionEndDelegate skips
             // those: the probes' acts). Not BattleActExection.EndFinishingState: a detour there froze battles in their
             // opening (2026-11-25).
             Hooks.Patch(h, AccessTools.DeclaredMethod(typeof(BattleProgressATBFF6), "Update"), typeof(ReviveHealRules), postfix: nameof(Frame_Postfix));
         }
 
-        public static void Act_Prefix(BattleActData battleActData)
+        static void ObserveAct(BattleActData battleActData)
         {
             if (!BnwGate.Active) return;
             try
@@ -73,18 +72,19 @@ namespace BraveNewWorld.PR
             catch (Exception e) { Hooks.WarnOnce("ReviveHeal.Act", e); }
         }
 
-        public static void Recovery_Postfix(CalcControllerProvider __instance, ICalcResult __result)
+        static void Recovery(PrKit.Ff6.BattleCalcOutcome o)
         {
             if (!BnwGate.Active) return;
             try
             {
-                if (acts.Count == 0 || __instance == null || __result == null) return;
+                var __instance = o.Provider;
+                if (acts.Count == 0 || __instance == null || o.Site != PrKit.Ff6.CalcSite.Recovery) return;
                 int id = __instance.ability?.Id ?? 0;
                 if (!Abilities.Contains(id)) return;
                 var p = acts.Values.FirstOrDefault(x => x.Ability == id);
-                var target = __instance.GetUnitData(__instance.target);
+                var target = o.Target ?? __instance.GetUnitData(__instance.target);
                 if (p == null || target == null) return;
-                int v = __result.GetValue(false);
+                int v = o.Value;
                 if (!p.Reached.TryGetValue(target.Pointer, out int had) || v > had) p.Reached[target.Pointer] = v;
             }
             catch (Exception e) { Hooks.WarnOnce("ReviveHeal.Recovery", e); }
@@ -107,13 +107,13 @@ namespace BraveNewWorld.PR
                 {
                     var p = acts[key];
                     if (staged != null && staged.Pointer == p.Act) { p.Seen = true; continue; }
-                    if (p.Seen) ActEnd_Postfix(p.Caster);
+                    if (p.Seen) ResolveAction(p.Caster);
                 }
             }
             catch (Exception e) { Hooks.WarnOnce("ReviveHeal.Frame", e); }
         }
 
-        public static void ActEnd_Postfix(BattleUnitData battleUnitData)
+        static void ResolveAction(BattleUnitData battleUnitData)
         {
             if (!BnwGate.Active) return;
             try

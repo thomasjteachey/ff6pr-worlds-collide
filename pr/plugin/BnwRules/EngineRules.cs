@@ -48,7 +48,7 @@ namespace BraveNewWorld.PR
             Rage = turnRules;
             var calc = typeof(CalcControllerProvider);
             Hooks.Patch(h, calc, "GetMagicStatus", typeof(EngineRules), prefix: nameof(Magic_Prefix), postfix: nameof(Magic_Postfix));
-            Hooks.Patch(h, calc, "GetFightStatus", typeof(EngineRules), postfix: nameof(Fight_Postfix));
+            PrKit.Ff6.BattleCalcs.Observe(h, SuppressBlockedStatuses);
             // after EsperHooks' postfix on the same method (its equip halves come first)
             Hooks.Patch(h, typeof(PlayerCharacterParameter), "ConfirmedResistanceAttributeList", typeof(EngineRules), postfix: nameof(Resist_Postfix));
             Hooks.Patch(h, typeof(EnemyCharacterParameter), "ConfirmedResistanceAttributeList", typeof(EngineRules), postfix: nameof(Resist_Postfix));
@@ -102,38 +102,38 @@ namespace BraveNewWorld.PR
             catch (Exception e) { Hooks.WarnOnce("EngineRules.MagicPrefix", e); }
         }
 
-        public static void Magic_Postfix(CalcControllerProvider __instance, ICalcResult __result, bool __state)
+        public static void Magic_Postfix(bool __state)
         {
             if (!BnwGate.Active) return;
-            if (__state)
-            {
-                calcElements = null;
-                calcTarget = IntPtr.Zero;
-            }
-            try
-            {
-                var ability = __instance?.ability;
-                if (Elements && (ability?.StandardValue ?? 0) > 0)
-                    ClearBlockedStatuses(__instance.target, __result, ElementsOf(__instance, ability));
-            }
-            catch (Exception e) { Hooks.WarnOnce("EngineRules.ElementStatuses", e); }
+            if (!__state) return;
+            calcElements = null;
+            calcTarget = IntPtr.Zero;
         }
 
-        public static void Fight_Postfix(CalcControllerProvider __instance, ICalcResult __result)
+        static void SuppressBlockedStatuses(PrKit.Ff6.BattleCalcOutcome calc)
         {
             if (!BnwGate.Active) return;
-            if (!Elements || __instance == null || __result == null) return;
+            var provider = calc.Provider;
+            if (!Elements || provider == null || calc.Result == null) return;
+            if (calc.Site == PrKit.Ff6.CalcSite.Magic)
+            {
+                var spell = provider.ability;
+                if ((spell?.StandardValue ?? 0) > 0)
+                    ClearBlockedStatuses(provider.target, calc.Result, ElementsOf(provider, spell));
+                return;
+            }
+            if (calc.Site != PrKit.Ff6.CalcSite.Fight) return;
             try
             {
                 // Normal hits keep their status. Only inspect physical strikes the engine already
                 // reduced to zero or treated as recovery.
-                var hit = __result.GetHitType();
-                if (hit != HitType.Zero && hit != HitType.Recovery && (hit != HitType.Hit || __result.GetValue(false) != 0)) return;
-                var ability = __instance.ability;
-                var elements = ElementsOf(__instance, ability);
-                if (__instance.item == null && (ability?.TypeId is 4 or 15 or 16 or 608))
+                var hit = calc.Result.GetHitType();
+                if (hit != HitType.Zero && hit != HitType.Recovery && (hit != HitType.Hit || calc.Result.GetValue(false) != 0)) return;
+                var ability = provider.ability;
+                var elements = ElementsOf(provider, ability);
+                if (provider.item == null && (ability?.TypeId is 4 or 15 or 16 or 608))
                 {
-                    var weapon = __instance.GetCalcInfo()?.userWeapon;
+                    var weapon = provider.GetCalcInfo()?.userWeapon;
                     if (weapon != null && weapon.AttributeGroupId > 0)
                     {
                         var attributes = GroupMasterUtility.GetActiveAttributeList(weapon.AttributeGroupId);
@@ -147,7 +147,7 @@ namespace BraveNewWorld.PR
                     else if ((weapon?.AttributeId ?? 0) > 0)
                         elements = elements.Append(weapon.AttributeId).Distinct().ToArray();
                 }
-                ClearBlockedStatuses(__instance.target, __result, elements);
+                ClearBlockedStatuses(provider.target, calc.Result, elements);
             }
             catch (Exception e) { Hooks.WarnOnce("EngineRules.PhysicalElementStatuses", e); }
         }

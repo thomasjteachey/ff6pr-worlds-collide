@@ -43,34 +43,39 @@ namespace BraveNewWorld.PR
 
         public static void Apply(Harmony h)
         {
-            Patch(h, typeof(OwnedCharacterClient), "SetMagicStone", prefix: nameof(SetMagicStone_Prefix));
+            PrKit.Ff6.SnesEsperEquip.Apply(h, new PrKit.Ff6.SnesEsperEquipMod
+            {
+                Name = "esper rules",
+                On = () => BnwGate.Active && Restrict,
+                CanEquip = (c, contentId) => EsperRules.CanEquip(D, c.characterStatusId, contentId),
+                Rejected = (c, contentId) => Plugin.L.LogInfo(
+                    $"[espers] {c.Name} can't equip {D.EsperByContent(contentId)?.Name} in Brave New World"),
+            });
+            var hooks = new PrKit.HookGroup(h, typeof(EsperHooks), "esper mechanics");
             // the esper list (greyed-out espers, equip buzzer) is handled in EsperMenu
 
             var stone = typeof(Serial.FF6.Management.MagicStoneData);
-            Patch(h, stone, "GetParameterType", postfix: nameof(ParameterType_Postfix));
-            Patch(h, stone, "GetParameterValue", postfix: nameof(ParameterValue_Postfix));
-            Patch(h, stone, "GetMagicBonusMessageId", postfix: nameof(BonusMessage_Postfix));
-
-            Patch(h, typeof(BattleResultProvider), "Genelate", postfix: nameof(BattleResult_Postfix));
+            hooks.Add(stone, "GetParameterType", postfix: nameof(ParameterType_Postfix));
+            hooks.Add(stone, "GetParameterValue", postfix: nameof(ParameterValue_Postfix));
+            hooks.Add(stone, "GetMagicBonusMessageId", postfix: nameof(BonusMessage_Postfix));
 
             var p = typeof(PlayerCharacterParameter);
-            Patch(h, p, "ConfirmedMaxHp", postfix: nameof(MaxHp_Postfix));
-            Patch(h, p, "ConfirmedMaxMp", postfix: nameof(MaxMp_Postfix));
-            Patch(h, p, "ConfirmedPower", postfix: nameof(Power_Postfix));
-            Patch(h, p, "ConfirmedAgility", postfix: nameof(Agility_Postfix));
-            Patch(h, p, "ConfirmedVitality", postfix: nameof(Vitality_Postfix));
-            Patch(h, p, "ConfirmedMagic", postfix: nameof(Magic_Postfix));
-            Patch(h, p, "ConfirmedDefense", postfix: nameof(Defense_Postfix));
-            Patch(h, p, "ConfirmedAbilityDefense", postfix: nameof(AbilityDefense_Postfix));
-            Patch(h, p, "ConfirmedEvasionRate", postfix: nameof(Evasion_Postfix));
-            Patch(h, p, "ConfirmedAbilityEvasionRate", postfix: nameof(AbilityEvasion_Postfix));
-            Patch(h, p, "ConfirmedResistanceAttributeList", postfix: nameof(Elements_Postfix));
-            Patch(h, p, "ConfirmedResistanceCondtionList", postfix: nameof(Protect_Postfix));
-            Patch(h, p, "GetEquipmentConfirmedConditionList", postfix: nameof(AutoStatus_Postfix));
+            hooks.Add(p, "ConfirmedMaxHp", postfix: nameof(MaxHp_Postfix));
+            hooks.Add(p, "ConfirmedMaxMp", postfix: nameof(MaxMp_Postfix));
+            hooks.Add(p, "ConfirmedPower", postfix: nameof(Power_Postfix));
+            hooks.Add(p, "ConfirmedAgility", postfix: nameof(Agility_Postfix));
+            hooks.Add(p, "ConfirmedVitality", postfix: nameof(Vitality_Postfix));
+            hooks.Add(p, "ConfirmedMagic", postfix: nameof(Magic_Postfix));
+            hooks.Add(p, "ConfirmedDefense", postfix: nameof(Defense_Postfix));
+            hooks.Add(p, "ConfirmedAbilityDefense", postfix: nameof(AbilityDefense_Postfix));
+            hooks.Add(p, "ConfirmedEvasionRate", postfix: nameof(Evasion_Postfix));
+            hooks.Add(p, "ConfirmedAbilityEvasionRate", postfix: nameof(AbilityEvasion_Postfix));
+            hooks.Add(p, "ConfirmedResistanceAttributeList", postfix: nameof(Elements_Postfix));
+            hooks.Add(p, "ConfirmedResistanceCondtionList", postfix: nameof(Protect_Postfix));
+            hooks.Add(p, "GetEquipmentConfirmedConditionList", postfix: nameof(AutoStatus_Postfix));
+            var report = hooks.Apply();
+            if (!report.Success) Plugin.L.LogWarning($"[espers] {report.RequiredFailed} game hooks unavailable");
         }
-
-        static void Patch(Harmony h, Type type, string method, string prefix = null, string postfix = null, Type[] args = null) =>
-            Hooks.Patch(h, type, method, typeof(EsperHooks), prefix, postfix, args);
 
         // --- helpers --------------------------------------------------------------------
 
@@ -80,35 +85,11 @@ namespace BraveNewWorld.PR
             return D.EsperByContent(c.MagicStoneId);
         }
 
-        static OwnedCharacterData FindCharacter(int ownedId)
-        {
-            var list = UserDataManager.Instance()?.OwnedCharacterList;
-            if (list == null) return null;
-            foreach (var c in list)
-                if (c != null && c.Id == ownedId) return c;
-            return null;
-        }
-
         // --- 1. who can equip what ------------------------------------------------------
-
-        public static bool SetMagicStone_Prefix(OwnedCharacterClient __instance, int characterId, int contentId)
-        {
-            if (!BnwGate.Active) return true;
-            if (!Restrict || !Hooks.IsA<OwnedCharacterClient>(__instance)) return true;
-            try
-            {
-                var c = FindCharacter(characterId);
-                if (c == null) Hooks.NoteOnce("setstone-miss", () => $"[espers] SetMagicStone: no owned character with id {characterId}");
-                if (c == null || EsperRules.CanEquip(D, c.characterStatusId, contentId)) return true;
-                Plugin.L.LogInfo($"[espers] {c.Name} can't equip {D.EsperByContent(contentId)?.Name} in Brave New World");
-                return false;
-            }
-            catch (Exception e) { Hooks.WarnOnce("SetMagicStone", e); return true; }
-        }
 
         // An old save (a vanilla PR save, which BNW's own saves start as: ModSaves copies them at the mod's
         // first start) can have an esper equipped that BNW doesn't allow that character; BNW's own menus
-        // can't (SetMagicStone_Prefix). Checked every few seconds outside battle, taken off the game's way.
+        // can't (SnesEsperEquip). Checked every few seconds outside battle, taken off the game's way.
         internal static void UnequipDisallowed()
         {
             if (!Restrict || D == null) return;
@@ -128,6 +109,9 @@ namespace BraveNewWorld.PR
                     Plugin.L.LogInfo($"[espers] {c.Name} had {name} equipped, which BNW doesn't allow: taken off (an old save)");
                 }
             }
+            // the game edited its character list mid-walk (a battle starting, a party change): the next check, 2 s later,
+            // walks it again; no warning (a test's fail-on-Exception read it as a failure: BNW 0.26.110 gate, party 2056)
+            catch (Exception e) when (e.Message.Contains("Collection was modified")) { }
             catch (Exception e) { Hooks.WarnOnce("UnequipDisallowed", e); }
         }
 
@@ -162,17 +146,16 @@ namespace BraveNewWorld.PR
         // the characters whose EL went up in the last battle, for the victory screen (EsperResultRows)
         internal static readonly List<string> ElGains = new List<string>();
 
-        public static void BattleResult_Postfix(BattleResultProvider __instance, BattleResultData __result, int expValue)
+        internal static void ApplyBattleProgression(BattleResultData result, int expValue)
         {
-            if (!BnwGate.Active) return;
-            if (!Levels || __result == null || !Hooks.IsA<BattleResultProvider>(__instance)) return;
+            if (!Levels || result == null) return;
             try
             {
-                int sp = Math.Max(__result.GetMp, __result.GetAbp);
-                Hooks.NoteOnce("result-fields", () => $"[espers] battle result: exp={expValue} GetExp={__result.GetExp} GetMp={__result.GetMp} GetAbp={__result.GetAbp}");
+                int sp = Math.Max(result.GetMp, result.GetAbp);
+                Hooks.NoteOnce("result-fields", () => $"[espers] battle result: exp={expValue} GetExp={result.GetExp} GetMp={result.GetMp} GetAbp={result.GetAbp}");
                 if (!EsperStore.Available) return;
                 ElGains.Clear();
-                foreach (var c in __result.CharacterList)
+                foreach (var c in result.CharacterList)
                 {
                     var after = c?.AfterData;
                     if (after == null) continue;

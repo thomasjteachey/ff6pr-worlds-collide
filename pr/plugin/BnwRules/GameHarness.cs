@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using PrKit;
 using HarmonyLib;
 using Last.Management;
 using Harness = PrKit.Harness;
@@ -19,6 +20,7 @@ namespace BraveNewWorld.PR
     static class GameHarness
     {
         internal static bool Active => Harness.Active;
+        static readonly List<string> battlePhases = new List<string>();
 
         public static void Start(Harmony h, int port)
         {
@@ -39,10 +41,18 @@ namespace BraveNewWorld.PR
             AiFights.Register();   // aikeep, ko, aistat, endfight: the monster-AI fights (tools/ai_fights.py)
             DreamTest.Register();  // dreamparty, dreamstate: Cyan's dream (tools/port_bnw_dream.py)
             SceneTests.Register(); // gil: BNW's added scenes (tools/port_bnw_added_scenes.py)
+            ActQueueProbe.Register(h);
+            FieldMoveProbe.Register(h);
             Harness.Register("statustext", _ => EsperLevelDisplay.HarnessStatusText(),
                 "statustext: the open status screen's EXP / Magicite / Next EL rows as drawn");
             Harness.Register("victoryrows", _ => EsperLevelDisplay.HarnessVictoryRows(),
                 "victoryrows: the open victory screen's character list (EXP, Next Level in, Next EL in) as drawn");
+            BattleLifecycle.Entered += _ => battlePhases.Add("entered");
+            BattleLifecycle.FormationReady += _ => battlePhases.Add("ready");
+            BattleLifecycle.ObserveVictory(h, _ => battlePhases.Add("victory"));
+            BattleLifecycle.Exited += result => battlePhases.Add($"exit {result}");
+            Harness.Register("battlephases", _ => "battle phases: " + string.Join(", ", battlePhases),
+                "battlephases: shared lifecycle observations for this probe");
             Harness.Start(h, port);
         }
 

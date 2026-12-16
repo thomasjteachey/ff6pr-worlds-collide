@@ -73,27 +73,29 @@ namespace BraveNewWorld.PR
         public static void Apply(Harmony h)
         {
             if (!Enabled) return;
-            Hooks.Patch(h, typeof(global::Last.Systems.CalcControllerProvider), "GetMagicStatus", typeof(MindblowRule), postfix: nameof(Magic_Postfix));
+            PrKit.Ff6.BattleCalcs.RegisterOverride(h, "bnw mindblow", Mindblow_);
         }
 
-        public static void Magic_Postfix(global::Last.Systems.CalcControllerProvider __instance, global::Last.Systems.ICalcResult __result)
+        // the kit's override phase on GetMagicStatus results
+        static PrKit.Ff6.CalcOverride? Mindblow_(PrKit.Ff6.BattleCalc calc)
         {
-            if (!BnwGate.Active) return;
-            if (!Enabled || __instance == null || __result == null) return;
+            if (!BnwGate.Active) return null;
+            var c = calc.Provider;
+            if (!Enabled || c == null || calc.Site != PrKit.Ff6.CalcSite.Magic) return null;
             try
             {
-                if ((__instance.ability?.Id ?? 0) != Mindblow || __instance.item != null) return;
-                var hit = __result.GetHitType();
+                if ((c.ability?.Id ?? 0) != Mindblow || c.item != null) return null;
+                var hit = calc.NativeHitType;
                 // an MP hit reports MPHit (5), not Hit
-                if (hit != global::Last.Systems.HitType.MPHit && hit != global::Last.Systems.HitType.Hit && hit != global::Last.Systems.HitType.Critical) return;
-                int was = __result.GetValue(false);
-                if (was == Amount) return;
-                __result.SetValue(Amount);
+                if (hit != global::Last.Systems.HitType.MPHit && hit != global::Last.Systems.HitType.Hit && hit != global::Last.Systems.HitType.Critical) return null;
+                int was = calc.Value;
+                if (was == Amount) return null;
                 Applied++;
                 Last = $"mindblow: the PR's {was} -> BNW's {Amount} MP";
                 if (Applied <= 3) Plugin.L.LogInfo("[skills] " + Last);
+                return new PrKit.Ff6.CalcOverride(Amount);
             }
-            catch (Exception e) { Hooks.WarnOnce("MindblowRule", e); }
+            catch (Exception e) { Hooks.WarnOnce("MindblowRule", e); return null; }
         }
     }
 }

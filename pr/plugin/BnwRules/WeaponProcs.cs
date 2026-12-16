@@ -21,8 +21,7 @@ namespace BraveNewWorld.PR
         public static void Apply(Harmony h)
         {
             Hooks.Patch(h, typeof(FunctionProvider), "CreateActFunction", typeof(WeaponProcs), prefix: nameof(Create_Prefix));
-            Hooks.Patch(h, typeof(BattleActExection), "SetBattleActData", typeof(WeaponProcs), prefix: nameof(Set_Prefix),
-                args: new[] { typeof(BattleActData), typeof(BattleActData), typeof(bool) });
+            PrKit.BattleActQueue.ObserveSubmission(h, ObserveSubmission);
         }
 
         public static void Create_Prefix(FunctionProvider __instance, BattleActData battleActData)
@@ -62,11 +61,11 @@ namespace BraveNewWorld.PR
             catch { return "?"; }
         }
 
-        // Logging only: the first proc of a session, to confirm the data is live.
-        public static void Set_Prefix(BattleActExection __instance, BattleActData baseActData, BattleActData addActData, bool isAddAbilityByWeapon)
+        // Log the first follow-up submitted to the executor, after the item rules have edited it.
+        static void ObserveSubmission(BattleActData baseActData, BattleActData addActData, bool isAddAbilityByWeapon)
         {
             if (!BnwGate.Active) return;
-            if (!isAddAbilityByWeapon || addActData == null || !Hooks.IsA<BattleActExection>(__instance)) return;
+            if (!isAddAbilityByWeapon || addActData == null) return;
             try
             {
                 var abilities = addActData.abilityList;

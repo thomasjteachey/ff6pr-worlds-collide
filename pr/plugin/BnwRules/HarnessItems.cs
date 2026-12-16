@@ -20,8 +20,6 @@ namespace BraveNewWorld.PR
             Harness.Register("bnwhp", a => Hp(), "bnwhp: each party member's HP and MP");
             Harness.Register("bnwunit", UnitMax, "bnwunit <p<n>|e<n>> <hp> <mp>: a fighter's HP and MP, raising its max to them " +
                 "(the kit's unithp stops at the max: a monster with 0 max MP can't be given MP to cast with; bnw-runic)");
-            Harness.Register("bnwcond", Cond, "bnwcond e<n> <PR condition type>: give enemy n that status (e.g. 10 Poison, 9 Dark), " +
-                "for status-cure checks on a monster target (Restore, the Sealed Gate's Centurions 2026-12-04)");
             RecoveryPoints.RegisterHarness();
             Harness.Register("bnwability", Ability, "bnwability <party index> +<id>|-<id>: add or remove an equipment ability "+
                 "(e.g. 253 Offering) on that member (memory only; a battle's fighter reads the same data)");
@@ -33,6 +31,14 @@ namespace BraveNewWorld.PR
             Harness.Register("bnwequip", Equip, "bnwequip <party index 0-3> <PR weapon id> [hand slot 1|2]: put that weapon in the " +
                 "member's hand (given first if not owned; memory only), for weapon-effect checks (QA bnw-weapons)");
             Harness.Register("bnwattack", _ => Attack(), "bnwattack: total and per-hand Attack for the current party");
+            Harness.Register("bnwhorn", a =>
+            {
+                if (a.Length > 0) RelicRules.ForceBounce = a[0] == "bounce" ? true : a[0] == "none" ? false : (bool?)null;   // (no argument: report only)
+                return $"bnwhorn: Dragon Horn extra jump {(RelicRules.ForceBounce == null ? "rolled (25%)" : RelicRules.ForceBounce.Value ? "forced" : "never")}; " +
+                       $"checks {RelicRules.HornChecks}, extra jumps queued {RelicRules.HornQueued}, landed {RelicRules.HornLanded} ({RelicRules.HornLast}); " +
+                       $"extra jumps landed at once so far: {WaitGauge.ExtraJumps}, airborne targets checked/dropped/re-aimed: " +
+                       $"{PrKit.Ff6.AirborneTargets.Seen}/{PrKit.Ff6.AirborneTargets.Dropped}/{PrKit.Ff6.AirborneTargets.Reaimed}; last checked: {PrKit.Ff6.AirborneTargets.Last}";
+            }, "bnwhorn [bounce|none|roll]: force or forbid the Dragon Horn's extra jump (test only); counts of the jump fixes");
         }
 
         static string Attack()
@@ -120,21 +126,6 @@ namespace BraveNewWorld.PR
             p.CurrentHP = hp;
             p.CurrentMP = mp;
             return $"bnwunit: {a[0]} {PrKit.Harness.Who(units[i])} HP {p.CurrentHP}/{p.ConfirmedMaxHp()} MP {p.CurrentMP}/{p.ConfirmedMaxMp()}";
-        }
-
-        static string Cond(string[] a)
-        {
-            if (a.Length < 2 || a[0].Length < 2 || a[0][0] != 'e' || !int.TryParse(a[0].Substring(1), out int i) ||
-                !int.TryParse(a[1], out int type)) return "error: bnwcond e<n> <PR condition type>";
-            var bm = Last.Battle.BattlePlugManager.Instance();
-            if (bm == null || !bm.IsBattle()) return "error: not in a battle";
-            var units = new List<Last.Battle.BattleUnitData>();
-            foreach (var u in bm.GetEnemyUnits()) if (u != null) units.Add(u);
-            if (i < 0 || i >= units.Count) return $"error: no unit {a[0]}";
-            var ed = units[i].TryCast<Last.Battle.BattleEnemyData>();
-            if (ed == null) return $"error: {a[0]} is not an enemy";
-            bm.EventCommand?.AddConditionEnemy(ed.UniqueId, type);
-            return $"bnwcond: {a[0]} {PrKit.Harness.Who(units[i])}";
         }
 
         static string Npcs()

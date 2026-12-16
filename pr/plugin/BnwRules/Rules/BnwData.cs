@@ -118,6 +118,7 @@ namespace BraveNewWorld.Rules
         public RuleSet Rules = new RuleSet();
         public ProcRules Procs = new ProcRules();
         public CommandWaits Waits = new CommandWaits();
+        public HashSet<int> OrdinaryDamagePopups = new HashSet<int>();
         public HashSet<int> SpiritMagicAbilities = new HashSet<int>();   // use Spirit instead of Magic
         public HashSet<int> SpiritEvadeAbilities = new HashSet<int>();   // Spirit can evade their status
         public HashSet<int> PhysicalSpells = new HashSet<int>();         // spell byte 2 bit 0: Defense, not MDef
@@ -134,12 +135,15 @@ namespace BraveNewWorld.Rules
         public int[][] SlotReels = Array.Empty<int[]>();      // PR SlotDesignPattern per reel, top to bottom
         public int[][] SlotVanillaReels = Array.Empty<int[]>();
         public bool SlotDerigged;                              // reels stop where the player stops them
+        public int CursedShieldBattles;
         public int[] Brushes = Array.Empty<int>();            // weapon content ids: Sketch needs one
         public int SketchCommandId;
         public int[] UmaroColumns = Array.Empty<int>();       // ability ids: Fight, Tackle, Snowstorm, toss
         public int[][] UmaroRows = Array.Empty<int[]>();       // per relic set: weights of 255, 255 = not available
         // the Coliseum (tools/seed_info.coliseum rows: wager content, vanilla party, vanilla reward, party, reward, hidden, monster)
         public int[][] ColiseumRows = Array.Empty<int[]>();
+        public int[] ColiseumRecruitmentWagers = Array.Empty<int>();
+        public int[] ColiseumReversibleWagers = Array.Empty<int>();
         // "runic" / "bushido" -> weapon content ids that allow the command (vanilla's, BNW's)
         public Dictionary<string, (int[] Vanilla, int[] Bnw)> CommandWeapons = new Dictionary<string, (int[], int[])>();
         public List<StatBonus> ElBonuses = new List<StatBonus>();
@@ -223,6 +227,8 @@ namespace BraveNewWorld.Rules
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
             var d = new BnwData();
+            if (root.TryGetProperty("cursed_shield_battles", out var shieldBattles))
+                d.CursedShieldBattles = shieldBattles.GetInt32();
             var r = root.GetProperty("rules");
             d.Rules = new RuleSet
             {
@@ -277,6 +283,8 @@ namespace BraveNewWorld.Rules
                 d.Waits.SummonBnw = sm.GetProperty("bnw").GetInt32();
                 d.Waits.FightCommandId = waits.GetProperty("fight_command_id").GetInt32();
             }
+            if (root.TryGetProperty("ordinary_damage_popups", out var damagePopups))
+                d.OrdinaryDamagePopups = new HashSet<int>(Ints(damagePopups));
             if (root.TryGetProperty("spirit", out var spirit))
             {
                 d.SpiritMagicAbilities = new HashSet<int>(Ints(spirit.GetProperty("magic_abilities")));
@@ -333,6 +341,10 @@ namespace BraveNewWorld.Rules
                 d.ObsoleteStartingLores = Ints(obsoleteLores);
             if (root.TryGetProperty("coliseum", out var coliseum))
                 d.ColiseumRows = coliseum.EnumerateArray().Select(Ints).ToArray();
+            if (root.TryGetProperty("coliseum_recruitment_wagers", out var recruitmentWagers))
+                d.ColiseumRecruitmentWagers = Ints(recruitmentWagers);
+            if (root.TryGetProperty("coliseum_reversible_wagers", out var reversibleWagers))
+                d.ColiseumReversibleWagers = Ints(reversibleWagers);
             if (root.TryGetProperty("command_weapons", out var cw))
                 foreach (var kv in cw.EnumerateObject())
                     d.CommandWeapons[kv.Name] = (Ints(kv.Value.GetProperty("vanilla")), Ints(kv.Value.GetProperty("bnw")));

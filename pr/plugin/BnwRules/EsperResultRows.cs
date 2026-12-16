@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using BraveNewWorld.Rules;
 using HarmonyLib;
 using Last.Management;
 using Harness = PrKit.Harness;
 using Hooks = PrKit.Hooks;
+using KeyMenu = Last.UI.KeyInput.ResultMenuController;
 using KeySkill = Last.UI.KeyInput.ResultSkillController;
 using TouchSkill = Last.UI.Touch.ResultSkillController;
 
@@ -19,7 +21,7 @@ namespace BraveNewWorld.PR
     // character in the other games (FF6 makes none). EsperHooks flags each character whose EL went up
     // (EsperHooks.ElGains, same order), and the postfix below makes BNW's line for each of them.
     // (Until 2026-11-20 this hooked SetLevelUpList, which only the abilities page (state 6) calls: FF6's
-    // battles never reach it, so the row never showed.) The touch menu has the same row factory.
+    // battles never reach it, so the row never showed.) Input and touch use their own result prefabs.
     static class EsperResultRows
     {
         internal static int RowsShown;
@@ -36,8 +38,41 @@ namespace BraveNewWorld.PR
             }
             Harness.Register("bnwel", SetUp, "bnwel [bank <EL> <unspent EL> <SP>]: the party's esper users one EP short " +
                 "of their next EL, each with an esper; bank stages progress for screenshots (memory only; test runs never save)");
+            Harness.Register("bnwesperequipcheck", _ => CheckEquip(), "bnwesperequipcheck: exercise allowed and blocked Esper equips");
             Harness.Register("lvready", LevelReady, "lvready: each party member one EXP short of the next level, so the next " +
                 "won battle opens the victory screen's level-up window (memory only)");
+        }
+
+        static string CheckEquip()
+        {
+            var user = UserDataManager.Instance();
+            if (user?.OwnedCharacterList == null || !EsperHooks.Restrict) return "error: load a save with equip restrictions enabled";
+            var owned = user.OwnedCharacterList;
+            var espers = TestKit.Espers(EsperHooks.D).ToArray();
+            var taken = new HashSet<int>();
+            foreach (var c in owned)
+                if (c != null && c.MagicStoneId > 0) taken.Add(c.MagicStoneId);
+            foreach (var c in owned)
+            {
+                if (c == null) continue;
+                int statusId = c.characterStatusId;
+                var available = espers.Where(e => !taken.Contains(e.ContentId) && user.OwnedMagicStoneList.Contains(e.ContentId));
+                var allowed = available.FirstOrDefault(e => e.UserStatusIds.Contains(statusId));
+                var blocked = available.FirstOrDefault(e => !e.UserStatusIds.Contains(statusId));
+                if (allowed == null || blocked == null) continue;
+                int id = c.Id, original = c.MagicStoneId;
+                var client = new OwnedCharacterClient();
+                try
+                {
+                    client.SetMagicStone(id, allowed.ContentId);
+                    if (FindOwned(user, id)?.MagicStoneId != allowed.ContentId) return "error: permitted esper failed to equip";
+                    client.SetMagicStone(id, blocked.ContentId);
+                    if (FindOwned(user, id)?.MagicStoneId != allowed.ContentId) return "error: forbidden esper was not blocked";
+                    return $"esper equip check: {c.Name} equipped {allowed.Name}, blocked {blocked.Name}";
+                }
+                finally { client.SetMagicStone(id, original); }
+            }
+            return "error: no character with two unequipped test espers; giveespers all first";
         }
 
         // harness: one EXP short of the next level (the victory screen's level-up window, its Magicite row hidden)

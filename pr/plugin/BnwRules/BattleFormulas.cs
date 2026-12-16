@@ -21,7 +21,7 @@ namespace BraveNewWorld.PR
     //  * damage: the PR computes vanilla FF6's formulas (checked against logged fights:
     //    monster and character Fight, Cure, Fire with Shell/Safe x170/256). BNW's changes are
     //    applied as factors on the PR's result (CalcControllerProvider.GetFightStatus /
-    //    GetMagicStatus postfix):
+    //    GetMagicStatus / GetRecoveryStatus), in the kit's multiplier phase (PrKit.Ff6.BattleCalcs):
     //      - monster special attacks: BNW multiplier / vanilla's (the PR applies vanilla's);
     //      - characters' Fight/Jump: BNW's BP + 2Vig + BP*Lv^2*Vig/6144 over vanilla's
     //        BP + Lv^2*(BP + 2Vig)/256*3/2 (c2.asm:2080; BP = the PR's Attack);
@@ -52,24 +52,28 @@ namespace BraveNewWorld.PR
                 Hooks.Patch(h, calc, m, typeof(BattleFormulas), prefix: nameof(Calc_Prefix), postfix: nameof(Calc_Postfix));
             Hooks.Patch(h, typeof(PlayerCharacterParameter), "ConfirmedMagic", typeof(BattleFormulas), postfix: nameof(Magic_Postfix));
             Hooks.Patch(h, typeof(EnemyCharacterParameter), "ConfirmedMagic", typeof(BattleFormulas), postfix: nameof(EnemyMagic_Postfix));
-            Hooks.Patch(h, calc, "GetFightStatus", typeof(BattleFormulas), postfix: nameof(Fight_Postfix));
-            Hooks.Patch(h, calc, "GetMagicStatus", typeof(BattleFormulas), postfix: nameof(MagicDamage_Postfix));
-            Hooks.Patch(h, calc, "GetRecoveryStatus", typeof(BattleFormulas), postfix: nameof(Recovery_Postfix));
+            // the kit's multiplier phase: one product with any other mod's factors, rounded once; overrides
+            // (ItemHealRules) come after it and observers (DamageLog) see the final number
+            if (!PrKit.Ff6.BattleCalcs.RegisterMultiplier(h, "bnw formulas", Factor))
+                Plugin.L.LogWarning("[formulas] the kit's battle calc hooks are missing: the game's own damage stands");
         }
 
         // --- damage ------------------------------------------------------------------------
 
-        public static void Fight_Postfix(CalcControllerProvider __instance, ICalcResult __result)
+        // BNW's factor on a Fight, spell or heal result, or null for none
+        internal static double? Factor(PrKit.Ff6.BattleCalc calc)
         {
-            if (!BnwGate.Active) return;
-            Adjust(__instance, __result, true);
-        }
-        public static void MagicDamage_Postfix(CalcControllerProvider __instance, int standardValue, ICalcResult __result)
-        {
-            if (!BnwGate.Active) return;
-            // the game passes 0 here for spells (damage log); the ability carries the spell power
-            spellPower = standardValue > 0 ? standardValue : (__instance?.ability?.StandardValue ?? 0);
-            Adjust(__instance, __result, false);
+            if (!BnwGate.Active) return null;
+            switch (calc.Site)
+            {
+                case PrKit.Ff6.CalcSite.Fight: return Adjust(calc.Provider, calc.Value, calc.NativeHitType, true);
+                case PrKit.Ff6.CalcSite.Magic:
+                    // the game passes 0 here for spells (damage log); the ability carries the spell power
+                    spellPower = calc.Argument > 0 ? calc.Argument : (calc.Provider?.ability?.StandardValue ?? 0);
+                    return Adjust(calc.Provider, calc.Value, calc.NativeHitType, false);
+                case PrKit.Ff6.CalcSite.Recovery: return RecoveryFactor(calc.Provider, calc.Value, calc.NativeHitType);
+            }
+            return null;
         }
 
         [ThreadStatic] static int spellPower;
@@ -77,21 +81,19 @@ namespace BraveNewWorld.PR
         static readonly HashSet<int> RowTools = new HashSet<int> { 33, 35 };   // Chainsaw, Drill
 
         // monster heals: only the residual of the Magic x2/3 answer (below)
-        public static void Recovery_Postfix(CalcControllerProvider __instance, ICalcResult __result)
+        static double? RecoveryFactor(CalcControllerProvider c, int value, HitType hit)
         {
-            if (!BnwGate.Active) return;
-            if (!Damage || __result == null || !Hooks.IsA<CalcControllerProvider>(__instance)) return;
+            if (!Damage || c == null) return null;
             try
             {
-                if (__result.GetHitType() != HitType.Recovery) { residualPending = false; return; }
-                int value = __result.GetValue(false);
-                double f = MonsterResidual(__instance, __instance.ability?.StandardValue ?? 0) * StatusFactor(__instance, false, true);
-                if (value <= 0 || value >= 9999 || Math.Abs(f - 1.0) < 1e-6) return;
+                if (hit != HitType.Recovery) { residualPending = false; return null; }
+                double f = MonsterResidual(c, c.ability?.StandardValue ?? 0) * StatusFactor(c, false, true);
+                if (value <= 0 || value >= 9999 || Math.Abs(f - 1.0) < 1e-6) return null;
                 LastGameValue = value;
                 LastFactor = f;
-                __result.SetValue(Math.Clamp((int)Math.Round(value * f), 1, 9999));
+                return f;   // the kit rounds and keeps it within 1-9999
             }
-            catch (Exception e) { Hooks.WarnOnce("BattleFormulas.Recovery", e); }
+            catch (Exception e) { Hooks.WarnOnce("BattleFormulas.Recovery", e); return null; }
         }
 
         // The game multiplies the answered Magic by 1.5 as a fraction (probe: monster Fire with
@@ -115,18 +117,16 @@ namespace BraveNewWorld.PR
         static readonly HashSet<int> FightTypes = new HashSet<int> { 4, 15, 16, 608 };
         const int MugType = 608;
 
-        static void Adjust(CalcControllerProvider c, ICalcResult result, bool physical)
+        static double? Adjust(CalcControllerProvider c, int value, HitType hit, bool physical)
         {
             LastGameValue = 0;
             LastFactor = 1.0;
-            if (!Damage || D == null || c == null || result == null || !Hooks.IsA<CalcControllerProvider>(c)) return;
+            if (!Damage || D == null || c == null) return null;
             try
             {
-                var hit = result.GetHitType();
-                if (hit != HitType.Hit && hit != HitType.Critical) return;
-                int value = result.GetValue(false);
+                if (hit != HitType.Hit && hit != HitType.Critical) return null;
                 LastGameValue = value;
-                if (value <= 0) return;
+                if (value <= 0) return null;
                 double f = 1.0, fVariance = 1.0;
                 var ability = c.ability;
                 int abilityId = ability?.Id ?? 0;
@@ -285,12 +285,11 @@ namespace BraveNewWorld.PR
                 // BNW caps after its variance: a value the game already capped stays capped by it
                 if (value >= 9999 && fVariance != 1.0) f /= fVariance;
                 f *= StatusFactor(c, physical, false);
-                if (Math.Abs(f - 1.0) < 1e-6) return;
+                if (Math.Abs(f - 1.0) < 1e-6) return null;
                 LastFactor = f;
-                int now = Math.Clamp((int)Math.Round(value * f), 1, 9999);
-                result.SetValue(now);
+                return f;   // the kit rounds and keeps it within 1-9999
             }
-            catch (Exception e) { Hooks.WarnOnce("BattleFormulas.Damage", e); }
+            catch (Exception e) { Hooks.WarnOnce("BattleFormulas.Damage", e); return null; }
         }
 
         internal static int Shock(int lv, int sta, int hp, bool backRow) => BattleMath.Shock(lv, sta, hp, backRow);
@@ -517,7 +516,6 @@ namespace BraveNewWorld.PR
         // __state: 1 = Spirit swap on, 2 = monster caster set
         static void Enter(CalcControllerProvider c, ref int state, bool monsterMagic)
         {
-            if (!BnwGate.Active) return;
             state = 0;
             if (D == null || !Hooks.IsA<CalcControllerProvider>(c)) return;
             try

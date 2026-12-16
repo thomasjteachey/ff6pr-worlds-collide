@@ -13,6 +13,7 @@ using Last.Defaine;
 using Last.Defaine.User;
 using Last.Management;
 using Last.Systems;
+using PrKit.Ff6;
 using Hooks = PrKit.Hooks;
 
 namespace BraveNewWorld.PR
@@ -39,7 +40,7 @@ namespace BraveNewWorld.PR
     //     isn't added (BattleConditionController.InterruptAddCondition); Trance's start takes Imp off (a frame later).
     //  4. Parry & Counter (C2/343C ParryCounter): a missed attack still arms its target's counter (vanilla: hits only),
     //     every kind of counter (the Black Belt relic, Retort, monsters' counter scripts). CounterModule.IsCounter
-    //     answers no for a Miss before its other checks; here a Miss goes on through them (IsActable, < 2 queued).
+    //     answers no for a Miss before its other checks; a kit Counters policy runs them for a Miss (IsActable, < 2 queued).
     //  5. The back row (C2/3392 GetRowFlag; readme "Back Row Nerfs"): BNW's physical skills with "respect row" (spell
     //     byte 7 bit 4: Bushido 85/88/91, Pummel, Suplex, Bum Rush; spirit.respect_row_abilities) do half damage from
     //     the back row; the others don't. The PR halves every Bushido (type 601) from the back row unless
@@ -81,21 +82,19 @@ namespace BraveNewWorld.PR
             P(Hooks.Patch(h, typeof(MagicAbsorptionFunction), "Calc", typeof(AuditRules), prefix: nameof(Accuracy_Prefix), postfix: nameof(Stamina_Postfix), args: calcArgs));
             // 3
             P(Hooks.Patch(h, typeof(BattleUtility), "IsSelectableCommand", typeof(AuditRules), postfix: nameof(Selectable_Postfix)));
-            P(Hooks.Patch(h, typeof(Serial.FF6.Battle.AddConditionFunctionSerial), "CheckForceMissCondition", typeof(AuditRules),
-                          postfix: nameof(ImpMiss_Postfix)));
+            P(StatusChanges.RegisterForcedMiss(h, "bnw imp on morph", ImpOnMorph));
             P(Hooks.Patch(h, typeof(BattleConditionController), "InterruptAddCondition", typeof(AuditRules), prefix: nameof(AddByType_Prefix),
                           args: new[] { typeof(BattleUnitData), typeof(ConditionType) }));
             P(Hooks.Patch(h, typeof(BattleConditionController), "InterruptAddCondition", typeof(AuditRules), prefix: nameof(AddById_Prefix),
                           args: new[] { typeof(BattleUnitData), typeof(int) }));
-            P(Hooks.Patch(h, typeof(TranceConditionFunction), "Start", typeof(AuditRules), postfix: nameof(Trance_Postfix)));
+            P(StatusChanges.Observe(h, MorphEntered));
             P(Hooks.Patch(h, typeof(BattleUtility), "CheckHaveCondition", typeof(AuditRules), prefix: nameof(PetrifyHeal_Prefix),
                           args: new[] { typeof(Il2CppSystem.Collections.Generic.List<Condition>), typeof(ConditionType) }));
             // 4
-            P(Hooks.Patch(h, typeof(CounterModule), "IsCounter", typeof(AuditRules), postfix: nameof(Counter_Postfix),
-                          args: new[] { typeof(BattleUnitData), typeof(BattleActData), typeof(FunctionGroupInfo) }));
+            P(Counters.RegisterEligibility(h, "bnw counter on miss", CounterOnMiss));
             // 5
-            P(Hooks.Patch(h, typeof(CalcControllerProvider), "GetFightStatus", typeof(AuditRules), postfix: nameof(Row_Postfix)));
-            P(Hooks.Patch(h, typeof(CalcControllerProvider), "GetFightStatus", typeof(AuditRules), postfix: nameof(XFightCrit_Postfix)));
+            P(PrKit.Ff6.BattleCalcs.RegisterMultiplier(h, "bnw back-row skills", RowFactor));
+            P(PrKit.Ff6.BattleCalcs.RegisterOverride(h, "bnw x-fight critical", XFightCrit));
             // 6 (and 3's deferred Imp removal)
             P(Hooks.Patch(h, typeof(BattleProgressATBFF6), "Update", typeof(AuditRules), postfix: nameof(Frame_Postfix)));
             Plugin.L.LogInfo($"[audit] {n} of {of} hooks: Stamina-only evasion {D?.StaminaFirstAbilities.Count} abilities, fractional on bosses " +
@@ -245,13 +244,15 @@ namespace BraveNewWorld.PR
 
         static bool Morphed(CharacterParameterBase p) => Has(p, TranceType, PermanentTranceType);
 
-        public static void ImpMiss_Postfix(CharacterParameterBase __1, Condition __2, ref bool __result)
+        // a forced-miss policy (the kit's StatusChanges): Imp misses a Morphed character
+        static bool? ImpOnMorph(StatusCheck check)
         {
-            if (!BnwGate.Active) return;
-            if (__result || !Damage || __2 == null || __2.ConditionType != KappaType || !Morphed(__1)) return;
-            __result = true;
+            if (!BnwGate.Active) return null;
+            if (check.NativeForced || !Damage || check.Condition == null || check.Condition.ConditionType != KappaType ||
+                !Morphed(check.Target)) return null;
             ImpRefusals++;
             Hooks.NoteOnce("audit-imp-morph", () => "[audit] Imp misses a Morphed character");
+            return true;
         }
 
         // Overcast (PR 357: condition 82, DoomZonbie type 671) ends in InterruptAddCondition(unit, Zombie) with no
@@ -316,47 +317,32 @@ namespace BraveNewWorld.PR
             return false;
         }
 
-        // Morph's on-set clears Imp (C2/46E6 ClearImp); taken off from the next battle frame (Start runs inside the
-        // condition controller's own pass)
+        // Morph's on-set clears Imp (C2/46E6 ClearImp); taken off from the next battle frame (the kit reports the
+        // change inside the condition controller's own pass)
         static readonly List<BattleUnitData> clearImp = new List<BattleUnitData>();
 
-        public static void Trance_Postfix(TranceConditionFunction __instance)
+        static void MorphEntered(StatusChange change)
         {
             if (!BnwGate.Active) return;
-            if (!Damage || __instance == null) return;
-            try
-            {
-                var u = __instance.BattleUnitData;
-                if (u != null && Has(u.BattleUnitDataInfo?.Parameter, KappaType)) clearImp.Add(u);
-            }
-            catch (Exception e) { Hooks.WarnOnce("AuditRules.Trance", e); }
+            if (!Damage || !change.Entered || change.Condition == null) return;
+            int type = change.Condition.ConditionType;
+            if (type != TranceType && type != PermanentTranceType) return;
+            var u = change.Unit;
+            if (u != null && Has(change.Parameter, KappaType)) clearImp.Add(u);
         }
 
         // --- 4. counters on misses -----------------------------------------------------------------------------
 
-        public static void Counter_Postfix(CounterModule __instance, BattleUnitData __0, FunctionGroupInfo __2, ref bool __result)
+        static bool? CounterOnMiss(CounterCheck check)
         {
-            if (!BnwGate.Active) return;
-            if (__result || !Turns || __instance == null || __0 == null || __2 == null) return;
-            try
-            {
-                var dic = __2.GetICalcResult();
-                if (dic == null || !dic.ContainsKey(__0)) return;
-                var r = dic[__0];
-                if (r == null || r.GetHitType() != HitType.Miss) return;
-                if (!__0.IsActable()) return;                 // the game's own checks, which it skips for a miss
-                int queued = 0;
-                var list = __instance.calcResults;
-                if (list != null)
-                    for (int i = 0; i < list.Count; i++)
-                        if (list[i].targetedUnit != null && list[i].targetedUnit.Pointer == __0.Pointer) queued++;
-                if (queued >= 2) return;
-                __result = true;
-                CounterFlips++;
-                if (CounterFlips <= 3)
-                    Plugin.L.LogInfo($"[audit] counter armed on a miss ({(__0.TryCast<BattleEnemyData>() != null ? "monster " + __0.TryCast<BattleEnemyData>().GetMonster()?.Id : "party member")})");
-            }
-            catch (Exception e) { Hooks.WarnOnce("AuditRules.Counter", e); }
+            if (!BnwGate.Active) return null;
+            if (check.Native || !Turns || check.Hit != HitType.Miss) return null;
+            var unit = check.Unit;
+            if (!unit.IsActable() || check.Queued >= 2) return null;   // the game's own checks, which it skips for a miss
+            CounterFlips++;
+            if (CounterFlips <= 3)
+                Plugin.L.LogInfo($"[audit] counter armed on a miss ({(unit.TryCast<BattleEnemyData>() != null ? "monster " + unit.TryCast<BattleEnemyData>().GetMonster()?.Id : "party member")})");
+            return true;
         }
 
         // --- 5. the back row -----------------------------------------------------------------------------------
@@ -365,51 +351,54 @@ namespace BraveNewWorld.PR
         // critical code whenever the Offering correction applies (PhysicalExecution :987/:1454), so the roll is redone here.
         const int FightType = 4;
         internal static int XFightCrits;
-        public static void XFightCrit_Postfix(CalcControllerProvider __instance, ICalcResult __result)
+        // the kit's override phase on Fight results (after WeaponEffects' criticals, which register first)
+        static PrKit.Ff6.CalcOverride? XFightCrit(PrKit.Ff6.BattleCalc calc)
         {
-            if (!BnwGate.Active) return;
-            if (!Damage || __instance == null || __result == null) return;
+            if (!BnwGate.Active) return null;
+            var c = calc.Provider;
+            if (!Damage || c == null || calc.Site != PrKit.Ff6.CalcSite.Fight) return null;
             try
             {
-                var ab = __instance.ability;
-                var user = __instance.userCharaData;
-                if (ab == null || ab.TypeId != FightType || __instance.item != null || user == null) return;
-                if (__result.GetHitType() != HitType.Hit || !RelicRules.HasOffering(user)) return;
-                if (Rng.Next(32) != 0) return;
-                int was = __result.GetValue(false);
-                __result.SetStatus(Math.Min(9999, was * 2), HitType.Critical, __result.GetHitCount(), __result.GetConditions(), false);
+                var ab = c.ability;
+                var user = c.userCharaData;
+                if (ab == null || ab.TypeId != FightType || c.item != null || user == null) return null;
+                if (calc.NativeHitType != HitType.Hit || !RelicRules.HasOffering(user)) return null;
+                if (Rng.Next(32) != 0) return null;
+                int was = calc.Value, now = Math.Min(9999, was * 2);
                 XFightCrits++;
-                Hooks.NoteOnce("audit-xfight-crit", () => $"[audit] X-Fight critical: {was} -> {Math.Min(9999, was * 2)} ({user.Name})");
+                Hooks.NoteOnce("audit-xfight-crit", () => $"[audit] X-Fight critical: {was} -> {now} ({user.Name})");
+                return new PrKit.Ff6.CalcOverride(now, HitType.Critical);
             }
-            catch (Exception e) { Hooks.WarnOnce("AuditRules.XFightCrit", e); }
+            catch (Exception e) { Hooks.WarnOnce("AuditRules.XFightCrit", e); return null; }
         }
 
-        public static void Row_Postfix(CalcControllerProvider __instance, ICalcResult __result)
+        // the kit's multiplier phase on Fight results
+        static double? RowFactor(PrKit.Ff6.BattleCalc calc)
         {
-            if (!BnwGate.Active) return;
-            if (!Damage || D == null || __instance == null || __result == null) return;
+            if (!BnwGate.Active) return null;
+            var c = calc.Provider;
+            if (!Damage || D == null || c == null || calc.Site != PrKit.Ff6.CalcSite.Fight) return null;
             try
             {
-                var ab = __instance.ability;
-                if (ab == null || __instance.item != null || __instance.userCharaData == null) return;
+                var ab = c.ability;
+                if (ab == null || c.item != null || c.userCharaData == null) return null;
                 int type = ab.TypeId;
-                if (type != BushidoType && type != BlitzType) return;
-                if (__instance.userCorpsId != CorpsId.Back) { LastRowFactor = 1; return; }
+                if (type != BushidoType && type != BlitzType) return null;
+                if (c.userCorpsId != CorpsId.Back) { LastRowFactor = 1; return null; }
                 bool bnw = D.RespectRowAbilities.Contains(ab.Id);
                 bool pr = type == BushidoType && !CalcExecuteCorrection.IsIgnoreRearguardAttackAbility(ab.Id);
                 double f = (bnw ? 0.5 : 1.0) / (pr ? 0.5 : 1.0);
                 LastRowFactor = f;
-                var ht = __result.GetHitType();
-                if (f == 1.0 || (ht != HitType.Hit && ht != HitType.Critical)) return;
-                int was = __result.GetValue(false);
-                int now = Math.Max(1, (int)Math.Round(was * f));
-                __result.SetValue(now);
+                var ht = calc.NativeHitType;
+                if (f == 1.0 || (ht != HitType.Hit && ht != HitType.Critical)) return null;
+                int was = calc.Value;
                 RowScaled++;
                 int id = ab.Id;
-                Hooks.NoteOnce("audit-row-" + id, () => $"[audit] back row: {(type == BlitzType ? "Blitz" : "Bushido")} {id} {was} -> {now} " +
+                Hooks.NoteOnce("audit-row-" + id, () => $"[audit] back row: {(type == BlitzType ? "Blitz" : "Bushido")} {id} {was} x{f} " +
                                                         $"(BNW {(bnw ? "halves" : "doesn't halve")} it, the PR {(pr ? "did" : "didn't")})");
+                return f;
             }
-            catch (Exception e) { Hooks.WarnOnce("AuditRules.Row", e); }
+            catch (Exception e) { Hooks.WarnOnce("AuditRules.Row", e); return null; }
         }
 
         // --- 6. dies at 0 MP, and 3's Imp removal: once a battle frame -----------------------------------------
