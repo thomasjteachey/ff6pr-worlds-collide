@@ -460,7 +460,7 @@ namespace BraveNewWorld.PR
                 int was = __result;
                 // BNW (c2.asm:1835-1842): the Item command gets no Earring/esper boost (rods used as items)
                 var act = BattlePlugManager.Instance()?.BattleActExection?.InStagingBattleActData;
-                if (act != null && (act.IsUsedItem || (act.itemList?.Count ?? 0) > 0))
+                if (PrKit.BattleItemUse.IsItemCommand(act))
                 {
                     __result = 0;
                     Hooks.NoteOnce("magic-count-item", () => $"[relics] magic boost: none for an item's cast (was {was}, {ownedCharacterData.Name})");
