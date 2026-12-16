@@ -50,8 +50,10 @@ namespace WorldsCollide.PR
         public static void Patch(Harmony h) => SnesBattleRewards.Apply(h, new BattleRewardMod
         {
             ExperienceTotal = WcScaling.AdjustExperience,
-            GilTotal = AdjustGil,
-            Prepare = Prepare,
+            // -bnw: BNW's reward policy (boss EXP, EP, NoGainz / Veldt gil) first, then the seed's multipliers; the kit's
+            // SnesBattleRewards keeps one policy, so BNW's own (BraveNewWorld.PR.BattleRewards.Mod) is asked from here
+            GilTotal = gil => AdjustGil(WcBnwRules.On ? BraveNewWorld.PR.BattleRewards.Mod.GilTotal(gil) : gil),
+            Prepare = PrepareWithBnw,
             SeparateMagicPoints = true,
             ObserveLearning = ObserveLearning,
         }, gilPriority: Priority.Low);
@@ -95,6 +97,15 @@ namespace WorldsCollide.PR
             var party = UserDataManager.Instance()?.GetPartyMemberData();
             if (party != null) foreach (var c in party) if (c?.Parameter != null && c.Parameter.CurrentHP > 0) n++;
             return n;
+        }
+
+        static Action<BattleResultData> PrepareWithBnw(BattleRewardContext reward)
+        {
+            var bnw = WcBnwRules.On ? BraveNewWorld.PR.BattleRewards.Mod.Prepare(reward) : null;
+            var wc = Prepare(reward);
+            if (bnw == null) return wc;
+            if (wc == null) return bnw;
+            return result => { bnw(result); wc(result); };
         }
 
         static Action<BattleResultData> Prepare(BattleRewardContext reward)
