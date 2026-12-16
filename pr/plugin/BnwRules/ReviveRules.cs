@@ -44,7 +44,7 @@ namespace BraveNewWorld.PR
 
         static CalcOverride? DefibratorRecovery(BattleCalc calc)
         {
-            if (calc.Site != CalcSite.FixedResultRecovery || calc.Provider?.target == null) return null;
+            if (!BnwGate.Active || calc.Site != CalcSite.FixedResultRecovery || calc.Provider?.target == null) return null;
             var c = calc.Provider;
             bool defibrator = c.item != null ? ItemId(c.item) == Defibrator : c.ability?.Id == DefibratorAbility;
             if (!defibrator) return null;
