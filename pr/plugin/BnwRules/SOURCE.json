@@ -1,6 +1,6 @@
 {
  "source": "github.com/thomasjteachey/ff6pr-brave-new-world",
- "commit": "236eaff7418854266c1cef3331bbf12f29ba31ad",
+ "commit": "45b88bd42342ab513737636fbb461ad0a6588256",
  "from": [
   "pr/plugin/BnwPlugin (all but Plugin.cs)",
   "pr/plugin/Rules -> Rules/"
