@@ -1,6 +1,6 @@
 {
  "source": "github.com/thomasjteachey/ff6pr-brave-new-world",
- "commit": "45b88bd42342ab513737636fbb461ad0a6588256",
+ "commit": "cb200358fde0d50893d1dc2ba391f46ba6fe51e5",
  "from": [
   "pr/plugin/BnwPlugin (all but Plugin.cs)",
   "pr/plugin/Rules -> Rules/"
@@ -26,7 +26,7 @@
   "BnwHost.cs": "555c4f1b1f0e6832bfd345c1ec9519fa49287e2079a9ff529216f12dec2e6c8f",
   "BnwMonsterImages.cs": "d035378a5cfb1330e36d084a7db3dcd6932e36da39db8acdf14473f8441fd1ba",
   "ChakraGpRules.cs": "6e15f36ef6707ee6011d2fdfaadb12ccd249a61362096c92481b977b79f42a9f",
-  "Coliseum.cs": "ed9d9c4fa37841b51f57ba2c6d1b705cb971c2dc5351b126d0a63beee59a3049",
+  "Coliseum.cs": "146a3838dc489cbaad922231d071ef891f7ac87b2afac772d702ddb9620b44a2",
   "CommandRules.cs": "04302eb01a1da0da6f622c79cdb7423ab71da36f475349520ddbca8512a3e913",
   "CommandWeapons.cs": "6c9e87477d1f4cdb1a6a9848c7af3322c7c21e351162fd4c82aedc3614313763",
   "CoverRules.cs": "8d6e655d70fc5ff218cc9976682d48f20ef7f4f50ed0cb9fef0c4793595a0ab6",
@@ -66,7 +66,7 @@
   "Rules/BattleExtrasRules.cs": "d87e51f85d99b874d0838f89ce9a2ec1d23246b0fe85d5ec43b3ec0f78201cc9",
   "Rules/BattleMath.cs": "9170553b679c9f459a1ebd6b81692236cb68de6e6e1b40f2716b2f6e993957c5",
   "Rules/BnwAtb.cs": "ce3dc31768218e06609f99b5b98191f4dfb453a31bc6718f04f0815f603af395",
-  "Rules/BnwData.cs": "9f8f24578b3949b30d32918460df070d08943f099e9ce0b5b9ca70d217ba2872",
+  "Rules/BnwData.cs": "39f6368c507971b10a32461c03d0d15ac8a88aa36794859c65cdceec2a8c795c",
   "Rules/EsperRules.cs": "16c9a6cfaf93021bb847821877625a92b54b3c349d382b48aa03c92b1132b653",
   "Rules/JoinRules.cs": "98c7aebe62295fa98e4c422821819ffa0f3200def63803a16408d6022cb840c3",
   "Rules/MenuRules.cs": "500c50b7c3fc2414cdbfc3e71c753e8a7abf6863cc50bab14b4308d456bc07bc",

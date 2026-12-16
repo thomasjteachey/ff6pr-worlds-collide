@@ -142,7 +142,6 @@ namespace BraveNewWorld.Rules
         public int[][] UmaroRows = Array.Empty<int[]>();       // per relic set: weights of 255, 255 = not available
         // the Coliseum (tools/seed_info.coliseum rows: wager content, vanilla party, vanilla reward, party, reward, hidden, monster)
         public int[][] ColiseumRows = Array.Empty<int[]>();
-        public int[] ColiseumRecruitmentWagers = Array.Empty<int>();
         public int[] ColiseumReversibleWagers = Array.Empty<int>();
         // "runic" / "bushido" -> weapon content ids that allow the command (vanilla's, BNW's)
         public Dictionary<string, (int[] Vanilla, int[] Bnw)> CommandWeapons = new Dictionary<string, (int[], int[])>();
@@ -341,8 +340,6 @@ namespace BraveNewWorld.Rules
                 d.ObsoleteStartingLores = Ints(obsoleteLores);
             if (root.TryGetProperty("coliseum", out var coliseum))
                 d.ColiseumRows = coliseum.EnumerateArray().Select(Ints).ToArray();
-            if (root.TryGetProperty("coliseum_recruitment_wagers", out var recruitmentWagers))
-                d.ColiseumRecruitmentWagers = Ints(recruitmentWagers);
             if (root.TryGetProperty("coliseum_reversible_wagers", out var reversibleWagers))
                 d.ColiseumReversibleWagers = Ints(reversibleWagers);
             if (root.TryGetProperty("command_weapons", out var cw))
