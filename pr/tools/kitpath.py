@@ -9,6 +9,11 @@ Every Worlds Collide and Brave New World tool imports it before any kit module.
 import os
 import sys
 
+# the names of the files the porter and the live seed baseline write for WC's own slots and key lists
+# (sc_ai_mod_NNN, mod_ai.json, mod_chests.json, sc_mod_box_*, mod_npcs.json: the kit's prdata.file_tag),
+# as every WC release and its players' seeds have them
+os.environ.setdefault("PRKIT_FILE_TAG", "mod")
+
 TOOLS = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "kit", "pr", "tools"))
 if not os.path.isdir(TOOLS):
     TOOLS = None
