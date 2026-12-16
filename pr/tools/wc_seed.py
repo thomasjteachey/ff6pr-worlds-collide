@@ -97,6 +97,7 @@ def port_in_process(rom, name, log, out=None, status_links=None):
         prof = cls()
         prof.rom, prof.mod_name = rom, name
         prof.rage_second_attack = True   # WC's Rage menu (menus/rage.py): a rage's second attack described
+        prof.rom_dialogue = False        # WC's text is its own (WC's dialog changes), not the porter's ROM dialogue step
         if status_links is not None:
             prof.status_links = status_links
         with contextlib.redirect_stdout(log):
