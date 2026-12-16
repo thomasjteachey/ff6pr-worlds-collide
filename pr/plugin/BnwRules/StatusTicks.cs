@@ -17,11 +17,10 @@ namespace BraveNewWorld.PR
     //  * variance: damage on characters BNW's Stamina-based one, on monsters and heals vanilla's.
     //  * when: the kit's SNES status clock with BNW's rules (SnesClockRules.BraveNewWorld: adds 75/90/60,
     //    Regen/Sap 4 of 8 status steps, Poison 2 of 8, Sleep/Stop 9 steps, Freeze 10, no Reflect timer,
-    //    Condemned 41 - random(level)): Regen/Sap every 3.64 s, Poison every 7.27 s. Before 0.26.62 this
-    //    file halved the PR's own timers (Regen 3 s, Poison 8 s; the user, 2026-12-04: Carbunkle's
-    //    Regen out-healed Poison on Terra).
-    // Game side (decompiled): BattleConditionFunction.GetRateValue(typeIndex) gives Poison's
-    // (type 1) and Sap's (type 4) tick before elements; Regen keeps its tick in healValue.
+    //    Condemned 41 - random(level)): Regen/Sap every 3.64 s, Poison every 7.27 s at normal speed.
+    //    Before 0.26.65 the PR's own timers ran, Poison and Sap halved (8 s, 3 s) and Regen not (6 s);
+    //    the user, 2026-12-04: Carbunkle's Regen out-healed Poison on Terra.
+    // The kit supplies the game's damage and healing inputs.
     static class StatusTicks
     {
         internal static bool Enabled = true;
@@ -30,14 +29,16 @@ namespace BraveNewWorld.PR
 
         public static void Apply(Harmony h)
         {
-            Hooks.Patch(h, typeof(BattleConditionFunction), "GetRateValue", typeof(StatusTicks), postfix: nameof(Rate_Postfix));
-            Hooks.Patch(h, typeof(RegenerationConditionFunction), "GenerateRegeneHeal", typeof(StatusTicks), prefix: nameof(Regen_Prefix));
+            StatusTickHooks.RegisterDamage(h, ChooseDamage);
+            StatusTickHooks.RegisterRegen(h, ChooseRegen);
             try
             {
                 SnesStatusClock.Use(SnesClockRules.BraveNewWorld);
-                var hostTicks = SnesStatusTicks.On;   // a host mod's own tick rules run while BNW's are off
+                var hostTicks = SnesStatusTicks.On;   // a host mod's own tick rules run while BNW's are off (BnwHost)
                 SnesStatusTicks.On = () => BnwGate.Active ? Enabled : hostTicks();
                 SnesStatusTicks.Tag = "[ticks]";
+                // the clock's tick record (harness `ticks`) in BNW's harness runs too
+                SnesStatusTicks.Testing = () => PrKit.TestRun.Running || GameHarness.Active;
                 SnesStatusTicks.Patch(h);
             }
             catch (Exception e) { Hooks.WarnOnce("StatusTicks.clock", e); }
@@ -66,51 +67,40 @@ namespace BraveNewWorld.PR
 
         static int VanillaVariance(int d) => d * Rng.Next(224, 256) / 256 + 1;
 
-        public static void Rate_Postfix(BattleConditionFunction __instance, int typeIndex, ref int __result)
+        static int? ChooseDamage((BattleConditionFunction Condition, bool Poison) tick, int native)
         {
-            if (!BnwGate.Active) return;
-            if (!Enabled || __instance == null) return;
-            try
+            if (!BnwGate.Active) return null;
+            var (condition, poison) = tick;
+            if (!Enabled || !Stats(condition.BattleUnitData, out int maxHp, out int stamina, out _, out bool player))
+                return null;
+            int d = Math.Min(255, maxHp / (stamina / 8 + 16) + 2);
+            int counter = 0;
+            if (poison)
             {
-                bool poison = typeIndex == 1 && Hooks.IsA<PoisonConditionFunction>(__instance);
-                bool sap = typeIndex == 4 && Hooks.IsA<SlipConditionFunction>(__instance);
-                if (!poison && !sap) return;
-                var unit = __instance.BattleUnitData;
-                if (!Stats(unit, out int maxHp, out int stamina, out _, out bool player)) return;
-                int d = Math.Min(255, maxHp / (stamina / 8 + 16) + 2);
-                int counter = 0;
-                if (poison)
-                {
-                    var key = __instance.Pointer;
-                    poisonCounter.TryGetValue(key, out counter);
-                    d = d * (2 + counter) / 2;
-                    int next = counter == 0 ? 2 : player ? counter + 2 : counter * 2 + 1;
-                    poisonCounter[key] = Math.Min(31, next);
-                }
-                d = player ? d * BattleFormulas.DefensiveVariance(stamina, Rng) / 225 : VanillaVariance(d);
-                int was = __result, now = Math.Max(1, d);
-                __result = now;
-                string what = poison ? "Poison" : "Sap";
-                Hooks.NoteOnce("tick-" + what + (player ? "-p" : "-m"), () =>
-                    $"[ticks] {what} on a {(player ? "character" : "monster")} (MaxHP {maxHp}, Stamina {stamina}, step {counter}): game {was} -> BNW {now}");
+                var key = condition.Pointer;
+                poisonCounter.TryGetValue(key, out counter);
+                d = d * (2 + counter) / 2;
+                int next = counter == 0 ? 2 : player ? counter + 2 : counter * 2 + 1;
+                poisonCounter[key] = Math.Min(31, next);
             }
-            catch (Exception e) { Hooks.WarnOnce("StatusTicks.Rate", e); }
+            d = player ? d * BattleFormulas.DefensiveVariance(stamina, Rng) / 225 : VanillaVariance(d);
+            int now = Math.Max(1, d);
+            string what = poison ? "Poison" : "Sap";
+            Hooks.NoteOnce("tick-" + what + (player ? "-p" : "-m"), () =>
+                $"[ticks] {what} on a {(player ? "character" : "monster")} (MaxHP {maxHp}, Stamina {stamina}, step {counter}): game {native} -> BNW {now}");
+            return now;
         }
 
-        public static void Regen_Prefix(RegenerationConditionFunction __instance)
+        static int? ChooseRegen(BattleUnitData unit, int native)
         {
-            if (!BnwGate.Active) return;
-            if (!Enabled || __instance == null) return;
-            try
-            {
-                if (!Stats(__instance.BattleUnitData, out int maxHp, out int stamina, out int level, out bool player)) return;
-                int sp = Math.Min(255, maxHp / 64 + stamina * level / 16 + 2);
-                int was = __instance.healValue, now = VanillaVariance(sp);
-                __instance.healValue = now;
-                Hooks.NoteOnce("tick-regen" + (player ? "-p" : "-m"), () =>
-                    $"[ticks] Regen (MaxHP {maxHp}, Stamina {stamina}, Lv {level}): game {was} -> BNW {now}");
-            }
-            catch (Exception e) { Hooks.WarnOnce("StatusTicks.Regen", e); }
+            if (!BnwGate.Active) return null;
+            if (!Enabled || !Stats(unit, out int maxHp, out int stamina, out int level, out bool player))
+                return null;
+            int sp = Math.Min(255, maxHp / 64 + stamina * level / 16 + 2);
+            int now = VanillaVariance(sp);
+            Hooks.NoteOnce("tick-regen" + (player ? "-p" : "-m"), () =>
+                $"[ticks] Regen (MaxHP {maxHp}, Stamina {stamina}, Lv {level}): game {native} -> BNW {now}");
+            return now;
         }
     }
 }

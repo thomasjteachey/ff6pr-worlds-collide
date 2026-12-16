@@ -20,9 +20,9 @@ namespace BraveNewWorld.PR
     static class ReviveRules
     {
         internal static bool Enabled = true;
-        internal const int PhoenixDown = 9, PhoenixTear = 18, Defibrator = 34;   // PR item ids
+        internal const int PhoenixDown = 9, PhoenixTear = 18;                   // PR item ids
         internal const int Life = 34;                                             // PR ability (the PR's Raise)
-        const int DefibratorAbility = 155;
+        const int DefibratorItem = 34, DefibratorAbility = 155;
         static readonly Random Rng = new Random();
 
         [ThreadStatic] static int pendingItem, pendingAbility;
@@ -44,9 +44,10 @@ namespace BraveNewWorld.PR
 
         static CalcOverride? DefibratorRecovery(BattleCalc calc)
         {
-            if (!BnwGate.Active || calc.Site != CalcSite.FixedResultRecovery || calc.Provider?.target == null) return null;
+            if (!BnwGate.Active) return null;
+            if (calc.Site != CalcSite.FixedResultRecovery || calc.Provider?.target == null) return null;
             var c = calc.Provider;
-            bool defibrator = c.item != null ? ItemId(c.item) == Defibrator : c.ability?.Id == DefibratorAbility;
+            bool defibrator = c.item != null ? ItemId(c.item) == DefibratorItem : c.ability?.Id == DefibratorAbility;
             if (!defibrator) return null;
             if (c.targetCharaData == null || c.target.CurrentHP > 0) return new CalcOverride(0, HitType.Miss);
 

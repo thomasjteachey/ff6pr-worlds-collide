@@ -44,7 +44,7 @@ namespace BraveNewWorld.PR
 
         public static void Apply(Harmony h)
         {
-            Hooks.Patch(h, typeof(SysCall), "JoinCharacter", typeof(GauRages), postfix: nameof(Join_Postfix));
+            PrKit.Ff6.SnesCharacterJoin.Apply(h, Join_Postfix);
             StartSkills.RegisterHarness();   // skillcopies: the kit's both-copy Forget / Teach on a loaded save
             PrKit.Harness.Register("gaustate", a =>
             {
@@ -55,7 +55,7 @@ namespace BraveNewWorld.PR
                 "knows BNW's start rages alone (Soldier), and a rage BNW removed is un-learned on the field (test runs never save)");
         }
 
-        // JoinLevels.CorrectLevel_Prefix: the PR's own first-join test, inside JoinCharacter
+        // JoinLevels.ChooseLevel: the PR's own first-join test, inside JoinCharacter
         internal static void CorrectLevel(int characterStatusId, bool isFirstTimeJoin)
         {
             if (characterStatusId == Gau && isFirstTimeJoin) firstJoin = true;
@@ -85,9 +85,7 @@ namespace BraveNewWorld.PR
         {
             try
             {
-                var bm = Last.Battle.BattlePlugManager.Instance();
-                if (bm != null && bm.IsBattle()) return;
-                if (global::PrKit.FieldMaps.Controller == null) return;
+                if (global::PrKit.SaveRoster.Current == null) return;
                 var gau = Find();
                 if (gau == null) return;
                 var notes = new List<string>();
@@ -140,7 +138,6 @@ namespace BraveNewWorld.PR
         // one); true if it was new
         static bool Learn(OwnedCharacterData c, int id)
         {
-            if (!BnwGate.Active) return true;
             bool had = StartSkills.Knows(c, id);
             if (!had) StartSkills.Teach(c, id);
             return !had;

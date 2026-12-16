@@ -226,7 +226,7 @@ namespace BraveNewWorld.PR
         // HorizontalLayoutGroup of fixed-width columns, name 216 / EXP 280 / Next Level in 280, spacing
         // 32, 840 in all (victory row geometry note). Once the party owns an esper a fourth column,
         // "Next EL in", is added after them (a copy of the EXP column, as FF5's rows carry ABP), with
-        // the EP still needed after this battle's EP (BattleResult_Postfix has already added it),
+        // the EP still needed after this battle's EP (ApplyBattleProgression has already added it),
         // "-" at EL 25 (FF5's MaxValueHyphen at max job level), blank for Gogo, Umaro and guests. Widths 150 / 170 / 232 / 216, spacing 24:
         // 840 still; "LEVEL UP" (152) and the "18 > 19" arrow (171) fit the narrower Next Level column.
         const string ElColumn = "BnwNextEl";

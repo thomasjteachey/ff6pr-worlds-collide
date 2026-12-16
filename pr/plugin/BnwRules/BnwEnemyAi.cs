@@ -9,7 +9,7 @@ namespace BraveNewWorld.PR
     // BNW's monsters run their own SNES AI scripts the way BNW's engine runs them (the user, 2026-11-19:
     // "Start putting BNW's monsters on the kit's AI interpreter"): bnw_data.json's snes_ai (the porter's
     // tools/port_ai.py snes_ai_data, profile_bnw.snes_ai) holds every monster's script with BNW's rules
-    // (Rules: c2.asm's counter rules, MP-low x128, vindictive targeting, bosses that die only by
+    // (SnesAiRules.Bnw: c2.asm's counter rules, MP-low x128, vindictive targeting, bosses that die only by
     // script), and the kit's SnesAiHost runs the ones the porter shimmed. Monsters the porter couldn't
     // shim keep their compiled or the PR's own script.
     static class BnwEnemyAi
@@ -26,8 +26,7 @@ namespace BraveNewWorld.PR
         }
 
         internal static SnesAiData Data;
-        // BNW's engine rules; bnw_data.json's snes_ai names them "bnw" (profile_bnw.snes_ai_rules)
-        internal static readonly SnesAiRules Rules = new SnesAiRules
+        static readonly SnesAiRules Rules = new SnesAiRules
         {
             Name = "bnw", MpTimes128 = true, CounterRules = true, VindictiveCharactersOnly = true, BossDeathByScript = true,
             AttackFirst = new[] { 0x36, 0x51, 0x55, 0x5D, 0x65, 0x7D, 0x82, 0x83, 0x84, 0xEE, 0xF0 },

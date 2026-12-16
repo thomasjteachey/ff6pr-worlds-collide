@@ -23,33 +23,29 @@ namespace BraveNewWorld.PR
             "atk,atk_side,atk_lv,atk_vigor,atk_magic,atk_spirit,atk_attack,weapon,weapon_bp,atk_row," +
             "tgt,tgt_side,tgt_lv,tgt_def,tgt_mdef,tgt_spirit,tgt_row,side_attack,spell_power,value,hit,hits,game_value,bnw_factor";
 
+        // The kit's observers run after every postfix on the result, so value is the number the game applies.
+        // game_value is the game's own result and bnw_factor the product of the multiplier policies.
         public static void Apply(Harmony h)
         {
-            var calc = typeof(CalcControllerProvider);
-            Hooks.Patch(h, calc, "GetFightStatus", typeof(DamageLog), postfix: nameof(Fight_Postfix));
-            Hooks.Patch(h, calc, "GetMagicStatus", typeof(DamageLog), postfix: nameof(Magic_Postfix));
-            Hooks.Patch(h, calc, "GetRecoveryStatus", typeof(DamageLog), postfix: nameof(Heal_Postfix));
+            if (Enabled) PrKit.Ff6.BattleCalcs.Observe(h, Seen);
         }
 
-        public static void Fight_Postfix(CalcControllerProvider __instance, ICalcResult __result)
+        static void Seen(PrKit.Ff6.BattleCalcOutcome o)
         {
             if (!BnwGate.Active) return;
-            Write(__instance, __result, "fight", -1);
-        }
-        public static void Magic_Postfix(CalcControllerProvider __instance, int standardValue, ICalcResult __result)
-        {
-            if (!BnwGate.Active) return;
-            Write(__instance, __result, "magic", standardValue);
-        }
-        public static void Heal_Postfix(CalcControllerProvider __instance, ICalcResult __result)
-        {
-            if (!BnwGate.Active) return;
-            Write(__instance, __result, "heal", -1);
+            switch (o.Site)
+            {
+                case PrKit.Ff6.CalcSite.Fight: Write(o, "fight", -1); break;
+                case PrKit.Ff6.CalcSite.Magic: Write(o, "magic", o.Argument); break;
+                case PrKit.Ff6.CalcSite.Recovery: Write(o, "heal", -1); break;
+            }
         }
 
-        static void Write(CalcControllerProvider c, ICalcResult result, string kind, int spellPower)
+        static void Write(PrKit.Ff6.BattleCalcOutcome o, string kind, int spellPower)
         {
-            if (!Enabled || rows >= MaxRows || c == null || result == null || !Hooks.IsA<CalcControllerProvider>(c)) return;
+            var c = o.Provider;
+            var result = o.Result;
+            if (!Enabled || rows >= MaxRows || c == null || result == null) return;
             try
             {
                 if (file == null) Open();
@@ -72,8 +68,8 @@ namespace BraveNewWorld.PR
                     c.targetCharaData != null ? "P" : "E", Target(c.target), info?.targetCorpsId.ToString() ?? "",
                     info?.isSideAttack == true ? 1 : 0, spellPower,
                     res?.value ?? result.GetValue(false), res?.hitType.ToString() ?? result.GetHitType().ToString(), result.GetHitCount(),
-                    kind == "heal" ? "" : BattleFormulas.LastGameValue.ToString(),
-                    kind == "heal" ? "" : BattleFormulas.LastFactor.ToString("0.###", CultureInfo.InvariantCulture));
+                    kind == "heal" ? "" : o.NativeValue.ToString(),
+                    kind == "heal" ? "" : o.Factor.ToString("0.###", CultureInfo.InvariantCulture));
                 file.WriteLine(line);
                 if (++rows == 1) Plugin.L.LogInfo($"[damage log] writing damage results to {path}");
             }

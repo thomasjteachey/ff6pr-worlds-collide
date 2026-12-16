@@ -95,7 +95,7 @@ namespace BraveNewWorld.PR
                 if (string.IsNullOrWhiteSpace(bonus)) return;
                 bonus = string.Join(" ", bonus.Split((char[])null, StringSplitOptions.RemoveEmptyEntries));
                 if (bonus.StartsWith("Equip ", StringComparison.OrdinalIgnoreCase)) bonus = bonus.Substring(6);
-                text.text = PrKit.TextIcons.SourceText(text).TrimEnd() + "\nEquip: " + bonus;
+                text.text = stone.Description.TrimEnd() + "\nEquip: " + bonus;
             }
             catch (Exception e) { Hooks.WarnOnce("EsperList.Description", e); }
         }

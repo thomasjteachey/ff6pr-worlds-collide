@@ -8,6 +8,7 @@ using Last.Data.Master;
 using Last.Data.User;
 using Last.Defaine;
 using UnityEngine;
+using PrKit.Ff6;
 using Hooks = PrKit.Hooks;
 
 namespace BraveNewWorld.PR
@@ -29,9 +30,9 @@ namespace BraveNewWorld.PR
     //    own fallback (CreateFightActData) for nothing to copy.
     //  * X-Magic: one counterattack per monster per X-Magic (C20084 MayReset keeps the "reaction
     //    script ran" flags between the two spells). The PR gives each spell (ContinuousMagicFirst /
-    //    Second acts) its own counters (CounterModule.SetCounter per target, per act): a unit that
+    //    Second acts) its own counters (CounterModule.SetCounter per target, per act; the kit's Counters): a unit that
     //    counters the first spell doesn't counter the second.
-    //  * Scan draws no counterattack (BNW readme "Scan Improvements", Seibaby): SetCounter skips
+    //  * Scan draws no counterattack (BNW readme "Scan Improvements", Seibaby): a counter policy refuses
     //    an act whose ability is Scan.
     static class SpecialCommands
     {
@@ -42,21 +43,21 @@ namespace BraveNewWorld.PR
         public static void Apply(Harmony h)
         {
             if (!Enabled) return;
-            Hooks.Patch(h, typeof(Serial.FF6.Management.CommandAvailableData), "IsAvailable", typeof(SpecialCommands),
-                postfix: nameof(Available_Postfix));
-            Hooks.Patch(h, typeof(BattleImpersonationFunctionFF6), "CreateActDataFromOtherData", typeof(SpecialCommands),
-                prefix: nameof(Copy_Prefix));
-            Hooks.Patch(h, typeof(CounterModule), "SetCounter", typeof(SpecialCommands),
-                prefix: nameof(SetCounter_Prefix), postfix: nameof(SetCounter_Postfix));
+            PrKit.Ff6.SnesCommandAvailability.Register(h, ChooseAvailability);
             LeapRules.Apply(h);
             // BNW's Leap Anywhere: the menu turns Leap down off the Veldt; kit LeapMenu lifts that in a fight of a Veldt formation
             PrKit.Ff6.LeapMenu.Allow = _ =>
             {
+                if (!BnwGate.Active) return false;   // a host mod's game without BNW's rules
                 var battle = BattlePlugManager.Instance();
                 int party = battle == null ? 0 : FightPartyId(battle);
                 return party > 0 && Leapable(party);
             };
             PrKit.Ff6.LeapMenu.Apply(h);
+            Hooks.Patch(h, typeof(BattleImpersonationFunctionFF6), "CreateActDataFromOtherData", typeof(SpecialCommands),
+                prefix: nameof(Copy_Prefix));
+            if (!Counters.RegisterEligibility(h, "bnw scan and x-magic", ScanAndXMagic) || !Counters.ObserveFiled(h, XMagicFiled))
+                Plugin.L.LogWarning("[commands] Scan and X-Magic counter limits are off: the shared counter hooks are missing");
             var create = AccessTools.Method(typeof(InstantiateManager), "Create");
             if (create != null) h.Patch(create, postfix: new HarmonyMethod(typeof(SpecialCommands), nameof(Create_Postfix)));
             PrKit.Harness.Register("leapcheck", a => LeapCheck(a), "leapcheck [teach|forget] [rage ids]: in battle, the game's own command check for " +
@@ -179,23 +180,26 @@ namespace BraveNewWorld.PR
             return n;
         }
 
-        public static void Available_Postfix(OwnedCharacterData targetData, Command command, ref bool __result)
+        static bool? ChooseAvailability(PrKit.Ff6.CommandUse check)
         {
-            if (!BnwGate.Active) return;
-            if (!Enabled || !__result || command == null || command.Id != LeapCommandId) return;
+            if (!BnwGate.Active) return null;
+            var command = check.Command;
+            var targetData = check.Character;
+            if (!Enabled || !check.NativeAvailable || command == null || command.Id != LeapCommandId) return null;
             try
             {
                 var battle = BattlePlugManager.Instance();
-                if (battle == null || !battle.IsBattle()) return;
+                if (battle == null || !battle.IsBattle()) return null;
                 int party = FightPartyId(battle);
                 string why = party > 0 && !Leapable(party) ? $"party {party} is no Veldt formation"
                     : AllRagesKnown(battle, targetData) ? $"{targetData?.Name} knows every rage in party {party}" : null;
-                if (why == null) return;
-                __result = false;
+                if (why == null) return null;
                 Hooks.NoteOnce("leap-" + (why.StartsWith("party") ? "formation" : "known") + "-" + party,
                     () => $"[commands] Leap off for {targetData?.Name}: {why} (BNW)");
+                return false;
             }
             catch (Exception e) { Hooks.WarnOnce("SpecialCommands.Leap", e); }
+            return null;
         }
 
         // --- Mimic ---------------------------------------------------------------------------
@@ -218,53 +222,45 @@ namespace BraveNewWorld.PR
         sealed class XMagic { public IntPtr FirstAct; public float At; public readonly HashSet<IntPtr> Countered = new HashSet<IntPtr>(); }
         static readonly Dictionary<IntPtr, XMagic> xmagic = new Dictionary<IntPtr, XMagic>();   // by caster
 
-        public static bool SetCounter_Prefix(CounterModule __instance, BattleUnitData battleUnitData, BattleActData actData, out int __state)
+        // the kit's counter eligibility (CounterModule.SetCounter, after the game's IsCounter)
+        static bool? ScanAndXMagic(CounterCheck check)
         {
-            if (!BnwGate.Active) { __state = default; return true; }
-            __state = -1;
-            if (!Enabled || actData == null || battleUnitData == null) return true;
-            try
+            if (!BnwGate.Active) return null;
+            var act = check.Act;
+            var caster = act?.AttackUnitData;
+            if (!Enabled || caster == null || check.Unit == null) return null;
+            // BNW: Scan can't draw a counterattack (Seibaby's fix, readme "Scan Improvements")
+            var abilities = act.abilityList;
+            if (abilities != null && abilities.Count > 0 && abilities[0]?.Id == ScanAbility)
             {
-                var caster = actData.AttackUnitData;
-                if (caster == null) return true;
-                // BNW: Scan can't draw a counterattack (Seibaby's fix, readme "Scan Improvements")
-                var abilities = actData.abilityList;
-                if (abilities != null && abilities.Count > 0 && abilities[0]?.Id == ScanAbility)
-                {
-                    Hooks.NoteOnce("scan-counter", () => "[commands] Scan: no counterattack (BNW)");
-                    return false;
-                }
-                var type = actData.UseActAbilityType;
-                if (type == BattleActData.ActAbilityType.ContinuousMagicFirst)
-                {
-                    if (!xmagic.TryGetValue(caster.Pointer, out var x) || x.FirstAct != actData.Pointer)
-                        xmagic[caster.Pointer] = new XMagic { FirstAct = actData.Pointer, At = Time.unscaledTime };
-                    __state = __instance.calcResults?.Count ?? -1;
-                    return true;
-                }
-                if (type == BattleActData.ActAbilityType.ContinuousMagicSecond
-                    && xmagic.TryGetValue(caster.Pointer, out var first) && Time.unscaledTime - first.At < 60f
-                    && first.Countered.Contains(battleUnitData.Pointer))
-                {
-                    Hooks.NoteOnce("xmagic-counter", () => "[commands] X-Magic: a unit that countered the first spell doesn't counter the second (BNW)");
-                    return false;
-                }
+                Hooks.NoteOnce("scan-counter", () => "[commands] Scan: no counterattack (BNW)");
+                return false;
             }
-            catch (Exception e) { Hooks.WarnOnce("SpecialCommands.XMagic", e); }
-            return true;
+            var type = act.UseActAbilityType;
+            if (type == BattleActData.ActAbilityType.ContinuousMagicFirst)
+            {
+                if (!xmagic.TryGetValue(caster.Pointer, out var x) || x.FirstAct != act.Pointer)
+                    xmagic[caster.Pointer] = new XMagic { FirstAct = act.Pointer, At = Time.unscaledTime };
+                return null;
+            }
+            if (type == BattleActData.ActAbilityType.ContinuousMagicSecond
+                && xmagic.TryGetValue(caster.Pointer, out var first) && Time.unscaledTime - first.At < 60f
+                && first.Countered.Contains(check.Unit.Pointer))
+            {
+                Hooks.NoteOnce("xmagic-counter", () => "[commands] X-Magic: a unit that countered the first spell doesn't counter the second (BNW)");
+                return false;
+            }
+            return null;
         }
 
-        public static void SetCounter_Postfix(CounterModule __instance, BattleUnitData battleUnitData, BattleActData actData, int __state)
+        // a counter queued against an X-Magic's first spell
+        static void XMagicFiled(BattleUnitData unit, BattleActData act)
         {
             if (!BnwGate.Active) return;
-            if (__state < 0) return;
-            try
-            {
-                if ((__instance.calcResults?.Count ?? -1) <= __state) return;   // no counter set
-                if (xmagic.TryGetValue(actData.AttackUnitData.Pointer, out var x) && x.FirstAct == actData.Pointer)
-                    x.Countered.Add(battleUnitData.Pointer);
-            }
-            catch (Exception e) { Hooks.WarnOnce("SpecialCommands.XMagicCount", e); }
+            var caster = act?.AttackUnitData;
+            if (caster == null || unit == null) return;
+            if (xmagic.TryGetValue(caster.Pointer, out var x) && x.FirstAct == act.Pointer)
+                x.Countered.Add(unit.Pointer);
         }
 
 
@@ -285,10 +281,16 @@ namespace BraveNewWorld.PR
             if (c == null || data == null || leap == null) return null;
             int party = FightPartyId(battle);
             bool ok = data.IsAvailable(c, leap, null, null);
+            // the battle menu's own answer (CommandUtility.IsAvailable: the place's rule as well, kit LeapMenu)
+            var members = new Il2CppSystem.Collections.Generic.List<OwnedCharacterData>();
+            foreach (var u in units) { var o = u?.TryCast<BattlePlayerData>()?.ownedCharacterData; if (o != null) members.Add(o); }
+            bool menu = global::Last.Systems.CommandUtility.IsAvailable(c, leap,
+                members.Cast<Il2CppSystem.Collections.Generic.IEnumerable<OwnedCharacterData>>(),
+                new Il2CppSystem.Collections.Generic.List<OwnedItemData>().Cast<Il2CppSystem.Collections.Generic.IEnumerable<OwnedItemData>>());
             int own = battle.InstantiateManager?.battleEnemyInstanceData?.monsterParty?.Id ?? -1;
             return $"[commands] Leap check in battle: party {(party > 0 ? party.ToString() : "unknown")} {(party <= 0 ? "(no formation rule)" : Leapable(party) ? "is a Veldt party" : "isn't a Veldt party")}, " +
-                   $"{(AllRagesKnown(battle, c) ? "all its rages known" : "a rage to learn")}, {Standing(battle)} standing -> Leap {(ok ? "on" : "off")} " +
-                   $"(battle party {own}, MonsterParty {battle.MonsterParty?.Id ?? -1}, created {createdParty})";
+                   $"{(AllRagesKnown(battle, c) ? "all its rages known" : "a rage to learn")}, {Standing(battle)} standing -> Leap {(ok ? "on" : "off")}, menu {(menu ? "on" : "off")} " +
+                   $"(battle party {own}, MonsterParty {battle.MonsterParty?.Id ?? -1}, created {createdParty}); kit {PrKit.Ff6.LeapMenu.LastCheck}";
         }
 
         // Startup check: the PR's Mimic exclusions (they come from static data, unseen in the

@@ -31,7 +31,7 @@ namespace BraveNewWorld.PR
         {
             System.AppDomain.CurrentDomain.SetData("pr.bnw.natb", Natb);
             BnwAtb.UseBnwNumbers();
-            // a host mod's own ATB rules (set before these) run while BNW's are off
+            // a host mod's own ATB rules (set before these) run while BNW's are off (BnwHost)
             var hostAtb = SnesAtb.On;
             SnesAtb.On = () => BnwGate.Active ? SpeedBalance : hostAtb();
             var hostChants = SnesAtb.ChantsOn;

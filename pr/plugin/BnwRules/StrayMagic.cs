@@ -22,9 +22,7 @@ namespace BraveNewWorld.PR
         {
             try
             {
-                var bm = Last.Battle.BattlePlugManager.Instance();
-                if (bm != null && bm.IsBattle()) return;
-                if (global::PrKit.FieldMaps.Controller == null) return;
+                if (global::PrKit.SaveRoster.Current == null) return;
                 var chars = UserDataManager.Instance()?.OwnedCharacterList;
                 if (chars == null) return;
                 var notes = new List<string>();

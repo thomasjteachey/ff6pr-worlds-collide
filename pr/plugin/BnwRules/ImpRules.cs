@@ -66,6 +66,7 @@ namespace BraveNewWorld.PR
 
         public static Exception Leave(Exception __exception)
         {
+            if (!BnwGate.Active) return __exception;
             inEquipment = Math.Max(0, inEquipment - 1);
             return __exception;
         }

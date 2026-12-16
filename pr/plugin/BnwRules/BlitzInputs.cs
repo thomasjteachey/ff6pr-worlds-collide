@@ -43,6 +43,7 @@ namespace BraveNewWorld.PR
         public static void Apply(Harmony h)
         {
             PrKit.Ff6.SnesBlitzInputs.Tag = "[bnw]";
+            // a host mod's own Blitz inputs run while BNW's rules are off (BnwHost)
             var hostSeed = PrKit.Ff6.SnesBlitzInputs.Seed;
             var hostNative = PrKit.Ff6.SnesBlitzInputs.Native;
             PrKit.Ff6.SnesBlitzInputs.Seed = () => BnwGate.Active ? Table : hostSeed();

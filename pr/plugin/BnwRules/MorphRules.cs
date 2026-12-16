@@ -2,6 +2,7 @@ using System;
 using HarmonyLib;
 using Last.Battle;
 using Last.Data.Master;
+using Last.UI;
 using Hooks = PrKit.Hooks;
 
 namespace BraveNewWorld.PR
@@ -22,7 +23,17 @@ namespace BraveNewWorld.PR
         {
             if (!Enabled) return;
             Hooks.Patch(h, typeof(TranceConditionFunction), "Start", typeof(MorphRules), prefix: nameof(Start_Prefix));
-            Hooks.Patch(h, typeof(Serial.FF6.Management.CommandAvailableData), "IsAvailable", typeof(MorphRules), postfix: nameof(Available_Postfix));
+            Hooks.Patch(h, typeof(BattleUIManager), nameof(BattleUIManager.UpdateTranceView), typeof(MorphRules),
+                prefix: nameof(ShowTranceGauge));
+            PrKit.Ff6.SnesCommandAvailability.Register(h, ChooseAvailability);
+        }
+
+        // Permanent Morph still sends a full timer to the HUD. Keep the timer hidden and let the
+        // game's normal hide/reset calls through when Terra reverts or the battle ends.
+        public static bool ShowTranceGauge(bool isEnable)
+        {
+            if (!BnwGate.Active) return true;
+            return !Enabled || !isEnable;
         }
 
         public static void Start_Prefix(TranceConditionFunction __instance)
@@ -37,15 +48,17 @@ namespace BraveNewWorld.PR
             catch (Exception e) { Hooks.WarnOnce("MorphRules.Start", e); }
         }
 
-        public static void Available_Postfix(Command command, ref bool __result)
+        static bool? ChooseAvailability(PrKit.Ff6.CommandUse check)
         {
-            if (!BnwGate.Active) return;
-            if (!Enabled || __result || command == null) return;
+            if (!BnwGate.Active) return null;
+            var command = check.Command;
+            if (!Enabled || check.NativeAvailable || command == null) return null;
             try
             {
-                if (command.Id == MorphCommand) __result = true;
+                if (command.Id == MorphCommand) return true;
             }
             catch (Exception e) { Hooks.WarnOnce("MorphRules.Available", e); }
+            return null;
         }
     }
 }

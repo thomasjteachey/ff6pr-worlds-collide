@@ -29,6 +29,7 @@ namespace BraveNewWorld.PR
         internal static readonly Color Haste = new Color(41 / 255f, 213 / 255f, 41 / 255f);
 
         static readonly Dictionary<IntPtr, float> totals = new Dictionary<IntPtr, float>();  // action -> chant time
+        internal static int ExtraJumps;   // Dragon Horn extra jumps landed at once (harness bnwhorn)
         static readonly Dictionary<IntPtr, (float Last, int Dir)> clocks = new Dictionary<IntPtr, (float, int)>();
         static readonly Dictionary<IntPtr, Color> baseColors = new Dictionary<IntPtr, Color>();
         static float fightUnit = -1f;  // the PR's chant time per SNES wait unit, seen on Fight
@@ -36,16 +37,14 @@ namespace BraveNewWorld.PR
 
         public static void Apply(Harmony h)
         {
-            Hooks.Patch(h, typeof(BattleProgressATBFF6), "GetChantingTime", typeof(WaitGauge), postfix: nameof(Chant_Postfix));
             PalidorRules.Apply(h);
-            // Bushido: BNW's SwdTech gauge (every 4 frames +known + 2, C1/FFEA) + its wait on BNW's wait timer, the kit's
-            // SnesSwdTech (SnesSwdTechRules: measured in the windowless harness), in place of the chant above
-            PrKit.Ff6.SnesSwdTech.On = () => BnwGate.Active && WaitTimes && D != null;
-            PrKit.Ff6.SnesSwdTech.Tag = "[wait]";
-            PrKit.Ff6.SnesSwdTech.StillHeld = () => AtbRules.Natb;   // its 24 still frames are PickHold's stopped time
-            PrKit.Ff6.SnesSwdTech.Gauge = () => PrKit.Ff6.SnesSwdTechRules.Gauge.Bnw;
-            PrKit.Ff6.SnesSwdTech.Wait = () => D != null && D.Waits.Commands.TryGetValue(PrKit.Ff6.SnesSwdTech.Command, out var c) ? c.Bnw : 0x20;
-            Hooks.Patch(h, typeof(InfoController), "UpdateATB", typeof(WaitGauge), prefix: nameof(Atb_Prefix), postfix: nameof(Atb_Postfix));
+            PrKit.AtbDisplayHooks.PatchChant(h, typeof(WaitGauge), nameof(Chant_Postfix));
+            PrKit.AtbDisplayHooks.PatchGauge(h, typeof(WaitGauge), nameof(Atb_Prefix), nameof(Atb_Postfix));
+            PrKit.BattleLifecycle.Entered += _ =>
+            {
+                totals.Clear();
+                clocks.Clear();
+            };
         }
 
         // --- wait times ---------------------------------------------------------------------
@@ -56,6 +55,15 @@ namespace BraveNewWorld.PR
             if (D == null || battleActData == null || !Hooks.IsA<BattleProgressATBFF6>(__instance)) return;
             try
             {
+                // the Dragon Horn's extra jump: the PR queues it as an act of its own; BNW's lands in the same action
+                if (WaitTimes && PrKit.Ff6.SnesAtbRules.IsExtraJump((int)battleActData.UseActAbilityType))
+                {
+                    __result = 0f;
+                    totals[battleActData.Pointer] = 0f;
+                    ExtraJumps++;
+                    Hooks.NoteOnce("extra-jump", () => "[wait] Dragon Horn's extra jump lands at once");
+                    return;
+                }
                 if (WaitTimes && PalidorRules.AbilityId(battleActData) == BnwAtb.PalidorLandingAbility)
                 {
                     __result = BattleClockSeconds(BnwAtb.PalidorSeconds);
@@ -75,8 +83,6 @@ namespace BraveNewWorld.PR
                     if (what != null)
                         Hooks.NoteOnce("chant-" + what, () => $"[wait] {what}: chant time {before:0.##} -> {after:0.##} (SNES wait {vanilla:X2} -> {bnw:X2})");
                 }
-                PickHold(battleActData);   // nATB: time stands still 24 frames after a command is picked
-                PrKit.Ff6.SnesSwdTech.Retime(battleActData, ref __result);   // a character's Bushido: the SNES's gauge + wait
                 totals[battleActData.Pointer] = __result;
             }
             catch (Exception e) { Hooks.WarnOnce("WaitGauge.Chant", e); }
@@ -98,7 +104,18 @@ namespace BraveNewWorld.PR
             var u = act.AttackUnitData;
             var p = u?.BattleUnitDataInfo?.Parameter;
             if (ab == null || p == null) return;
-            var (haste, slow, wild, dancing) = Conditions(act);
+            bool haste = false, slow = false, wild = false, dancing = false;
+            var list = p.CurrentConditionList;
+            if (list != null)
+                foreach (var c in list)
+                {
+                    if (c == null) continue;
+                    int t = c.ConditionType;
+                    if (t == PrKit.Ff6.SnesAtbRules.HasteType) haste = true;
+                    else if (t == PrKit.Ff6.SnesAtbRules.SlowType) slow = true;
+                    else if (t == PrKit.Ff6.SnesAtbRules.BerserkType || t == PrKit.Ff6.SnesAtbRules.ConfusionType) wild = true;
+                    else if (t == PrKit.Ff6.SnesAtbRules.DanceType) dancing = true;
+                }
             int cmd = act.Command?.Id ?? 0;
             // BNW's Dance (CommandRules.Dance): the dancer stays under control, so no Dance act is an automatic one
             bool autoDance = dancing && cmd == PrKit.Ff6.SnesAtbRules.DanceCommand && !CommandRules.Dance;
@@ -112,8 +129,9 @@ namespace BraveNewWorld.PR
                     Plugin.L.LogInfo($"[wait] no BNW wait for command {cmd} (ability {ab.Id}, type {ab.TypeId}): the game's chant {was:0.00} stays");
                 return;
             }
-            double secs = kind == BnwAtb.Wait.Timed ? BnwAtb.Seconds(wait, p.ConfirmedAgility(), haste, slow) : 0;
-            chant = BattleClockSeconds(secs);
+            double secs = kind == BnwAtb.Wait.Now ? 0 : BnwAtb.Seconds(wait, p.ConfirmedAgility(), haste, slow);
+            int cfg = Last.Management.UserDataManager.Instance()?.Config?.BattleSpeed ?? 2;
+            chant = (float)(secs * BattleUtility.GetBattleSpeedByConfigValue(cfg));
             if (Timed.Count > 500) Timed.Clear();
             Timed[act.Pointer] = (cmd, wait, (float)secs);
             if (timedLogged < 6)
@@ -130,52 +148,6 @@ namespace BraveNewWorld.PR
             return (float)(seconds * BattleUtility.GetBattleSpeedByConfigValue(speed));
         }
 
-        // nATB's hold after a pick (Rules/BnwAtb.cs PickHoldFrames; tools/snes_command_wait.py): BNW's SNES stops its whole
-        // battle clock for 24 frames once a character's command is chosen (the step back's animation holds $3A8F), the
-        // chooser's wait included; then the wait runs. The kit's action freeze holds time for that long (nATB on), once
-        // an act (the chant is asked for more than once); Bushido's chant leaves those frames out (SnesSwdTech.StillHeld).
-        static readonly Dictionary<IntPtr, float> picks = new Dictionary<IntPtr, float>();
-        internal static int PickHolds;
-
-        static void PickHold(BattleActData act)
-        {
-            if (!AtbRules.Natb || PalidorRules.AbilityId(act) == BnwAtb.PalidorLandingAbility) return;
-            var u = act.AttackUnitData;
-            var p = u?.BattleUnitDataInfo?.Parameter;
-            if (p == null || u.TryCast<BattlePlayerData>() == null) return;
-            float now = Time.time;
-            if (picks.TryGetValue(act.Pointer, out var at) && now - at < 30f) return;
-            if (picks.Count > 200) picks.Clear();
-            picks[act.Pointer] = now;
-            var abilities = act.abilityList;
-            int type = abilities != null && abilities.Count > 0 ? abilities[0]?.TypeId ?? 0 : 0;
-            var (_, _, wild, dancing) = Conditions(act);
-            int cmd = act.Command?.Id ?? 0;
-            bool autoDance = dancing && cmd == PrKit.Ff6.SnesAtbRules.DanceCommand && !CommandRules.Dance;
-            if (!BnwAtb.Picked(type, false, act.isManipulateAttack, wild, act.isRampageAct, autoDance)) return;
-            PrKit.Ff6.SnesActionFreeze.HoldFor((float)BnwAtb.PickHoldSeconds);
-            if (++PickHolds <= 3)
-                Plugin.L.LogInfo($"[wait] command {cmd} picked: time held {BnwAtb.PickHoldFrames} frames ({BnwAtb.PickHoldSeconds:0.00} s, nATB)");
-        }
-
-        // Haste, Slow, Berserk/Muddle, Dance among a unit's conditions
-        static (bool Haste, bool Slow, bool Wild, bool Dancing) Conditions(BattleActData act)
-        {
-            bool haste = false, slow = false, wild = false, dancing = false;
-            var list = act.AttackUnitData?.BattleUnitDataInfo?.Parameter?.CurrentConditionList;
-            if (list != null)
-                foreach (var c in list)
-                {
-                    if (c == null) continue;
-                    int t = c.ConditionType;
-                    if (t == PrKit.Ff6.SnesAtbRules.HasteType) haste = true;
-                    else if (t == PrKit.Ff6.SnesAtbRules.SlowType) slow = true;
-                    else if (t == PrKit.Ff6.SnesAtbRules.BerserkType || t == PrKit.Ff6.SnesAtbRules.ConfusionType) wild = true;
-                    else if (t == PrKit.Ff6.SnesAtbRules.DanceType) dancing = true;
-                }
-            return (haste, slow, wild, dancing);
-        }
-
         static (int Vanilla, int Bnw, string What) WaitsFor(BattleActData act)
         {
             var w = D.Waits;
@@ -190,31 +162,20 @@ namespace BraveNewWorld.PR
 
         // --- the bar ------------------------------------------------------------------------
 
-        static BattleProgressATB Progress() => BattlePlugManager.Instance()?.BattleProgress?.TryCast<BattleProgressATB>();
-
         // The wait left for a character's chosen action as a fraction (1 = just chosen), or -1.
         static float WaitLeft(BattlePlayerData player)
         {
-            var list = Progress()?.chantingInfo;
-            if (list == null) return -1f;
-            for (int i = 0; i < list.Count; i++)
-            {
-                var info = list[i];
-                var act = info.actData;
-                if (act?.AttackUnitData == null || act.AttackUnitData.Pointer != player.Pointer) continue;
-                if (!totals.TryGetValue(act.Pointer, out var total) || total <= 0f) return -1f;
-                float time = info.time;
-                // the chant clock counts one way or the other: learn it from two readings
-                int dir = 0;
-                if (clocks.TryGetValue(act.Pointer, out var c))
-                    dir = time < c.Last ? -1 : time > c.Last ? 1 : c.Dir;
-                clocks[act.Pointer] = (time, dir);
-                if (dir == 0) return 1f;
-                Hooks.NoteOnce("chant-clock", () => $"[wait] chant clock counts {(dir < 0 ? "down" : "up")}: {time:0.##} of {total:0.##}");
-                float left = dir < 0 ? time / total : 1f - time / total;
-                return Mathf.Clamp01(left);
-            }
-            return -1f;
+            if (!PrKit.AtbDisplayHooks.TryGetChant(player, out var act, out var time)) return -1f;
+            var key = act.Pointer;
+            if (!totals.TryGetValue(key, out var total) || total <= 0f) return -1f;
+            int dir = 0;
+            if (clocks.TryGetValue(key, out var c))
+                dir = time < c.Last ? -1 : time > c.Last ? 1 : c.Dir;
+            clocks[key] = (time, dir);
+            if (dir == 0) return 1f;
+            Hooks.NoteOnce("chant-clock", () => $"[wait] chant clock counts {(dir < 0 ? "down" : "up")}: {time:0.##} of {total:0.##}");
+            float left = dir < 0 ? time / total : 1f - time / total;
+            return Mathf.Clamp01(left);
         }
 
         public static void Atb_Prefix(InfoController __instance, BattlePlayerData player, ref float value)
@@ -309,25 +270,6 @@ namespace BraveNewWorld.PR
                           (c != null ? $", tint {(c == Stop ? "Stop" : c == Slow ? "Slow" : "Haste")}" : ""));
             }
             return string.Join(" | ", parts);
-        }
-
-        // A new battle: forget the last one's actions.
-        static bool inBattle;
-
-        internal static void Track()
-        {
-            try
-            {
-                var battle = BattlePlugManager.Instance();
-                bool now = battle != null && battle.IsBattle();
-                if (now && !inBattle)
-                {
-                    totals.Clear();
-                    clocks.Clear();
-                }
-                inBattle = now;
-            }
-            catch (Exception e) { Hooks.WarnOnce("WaitGauge.Track", e); }
         }
     }
 }

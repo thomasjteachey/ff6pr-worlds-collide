@@ -37,11 +37,14 @@ namespace BraveNewWorld.PR
     // Interceptor there (WildFangConditionFunction.CheckDefendInvoke, 50% vs physical attacks) and
     // PhysicalExecution reads the target's ConfirmedEvasionRate (Block = (128 - Evade) * 2). So
     // while a covered act's HitCalc runs, the guard's evasion reads halved and the roll says no.
+    // The kit owns both phases (PrKit.Ff6.BattleCover): the guard is a cover policy, the Defend drop
+    // a covered observer, and the hit rules run between the kit's covered-hit begin and end.
     // Config: [Battle] RelicRules.
     static class CoverRules
     {
         internal static bool Enabled = true;
         static readonly Random Rng = new Random();
+        const string Policy = "bnw true knight";
         // during a covered act's BattleFunction2.HitCalc: the guard (its unit and its parameters:
         // the battle unit's and its OwnedCharacterData's, either of which the calc may read)
         [ThreadStatic] static IntPtr hitGuard, hitGuardParam, hitGuardParam2;
@@ -49,27 +52,26 @@ namespace BraveNewWorld.PR
         public static void Apply(Harmony h)
         {
             if (!Enabled) return;
-            Hooks.Patch(h, typeof(TargetFunction), "ProtectExtractTarget", typeof(CoverRules), postfix: nameof(Extract_Postfix));
-            Hooks.Patch(h, typeof(BattleFunction2), "HitCalc", typeof(CoverRules), prefix: nameof(HitCalc_Prefix), postfix: nameof(HitCalc_Postfix));
+            if (!PrKit.Ff6.BattleCover.RegisterGuard(h, Policy, ChooseGuard))
+                Plugin.L.LogWarning("[cover] BNW's True Knight cover is off: the shared cover hook is missing");
+            PrKit.Ff6.BattleCover.ObserveCovered(h, Covered);
+            if (!PrKit.Ff6.BattleCover.ObserveHits(h, HitBegin, HitEnd))
+                Plugin.L.LogWarning("[cover] BNW's covered hit (Evade halved, no Interceptor) is off: the shared hit hook is missing");
             Hooks.Patch(h, typeof(Last.Data.PlayerCharacterParameter), "ConfirmedEvasionRate", typeof(CoverRules), postfix: nameof(Evasion_Postfix));
             Hooks.Patch(h, typeof(WildFangConditionFunction), "CheckDefendInvoke", typeof(CoverRules), prefix: nameof(DefendInvoke_Prefix));
         }
 
         // --- the covered hit ------------------------------------------------------------------
 
-        public static void HitCalc_Prefix(BattleFunction2 __instance)
+        static void HitBegin(PrKit.Ff6.CoveredHit hit)
         {
             if (!BnwGate.Active) return;
             hitGuard = hitGuardParam = hitGuardParam2 = IntPtr.Zero;
-            if (!Enabled || __instance == null) return;
+            if (!Enabled) return;
             try
             {
-                var act = __instance.battleActData;
-                var covered = act?.ProtectedTarget;
-                var targets = act?.TargetUnitDatas;
-                if (covered == null || targets == null || targets.Length != 1) return;
-                var guard = targets[0];
-                if (guard == null || guard.Pointer == covered.Pointer) return;
+                var guard = hit.Guard;
+                var covered = hit.Covered;
                 hitGuard = guard.Pointer;
                 hitGuardParam = guard.BattleUnitDataInfo?.Parameter?.Pointer ?? IntPtr.Zero;
                 hitGuardParam2 = guard.TryCast<BattlePlayerData>()?.ownedCharacterData?.Parameter?.Pointer ?? IntPtr.Zero;
@@ -79,7 +81,7 @@ namespace BraveNewWorld.PR
             catch (Exception e) { Hooks.WarnOnce("CoverRules.HitCalc", e); }
         }
 
-        public static void HitCalc_Postfix()
+        static void HitEnd(PrKit.Ff6.CoveredHit hit)
         {
             if (!BnwGate.Active) return;
             hitGuard = hitGuardParam = hitGuardParam2 = IntPtr.Zero;
@@ -252,60 +254,35 @@ namespace BraveNewWorld.PR
             return units[pick];
         }
 
-        public static void Extract_Postfix(ref BattleActData __result)
+        // BNW's guard (the kit's cover policy): null keeps the game's choice (several targets, a
+        // monster, another kind of cover, no knight near), else BNW's guard or no cover
+        static PrKit.Ff6.CoverChoice? ChooseGuard(PrKit.Ff6.CoverCheck c)
+        {
+            if (!BnwGate.Active) return null;
+            if (!Enabled) return null;
+            var target = c.Target;
+            if (target == null || target.TryCast<BattlePlayerData>() == null) return null;   // a monster: the game's
+            if (c.NativeGuard != null && !Knight(c.NativeGuard)) return null;   // some other cover: the game's
+            var guard = Choose(c.Act, target, out bool knightNear, out string why);
+            if (!knightNear) return null;
+            if (guard == null)
+            {
+                if (c.NativeGuard != null) Hooks.NoteOnce("cover-undone", () => "[cover] the game's knight cover undone: BNW's rules say no");
+                return PrKit.Ff6.CoverChoice.None;
+            }
+            if (c.NativeGuard == null || guard.Pointer != c.NativeGuard.Pointer)
+                Hooks.NoteOnce("cover-" + (why.StartsWith("Near") ? "dying" : "stamina"), () => $"[cover] a True Knight covers a {why} (BNW)");
+            return new PrKit.Ff6.CoverChoice(guard);
+        }
+
+        // BNW drops the knight's Defend when it covers by BNW's rules
+        static void Covered(PrKit.Ff6.CoverResult r)
         {
             if (!BnwGate.Active) return;
-            if (!Enabled || __result == null) return;
-            try
-            {
-                var act = __result;
-                var targets = act.TargetUnitDatas;
-                BattleUnitData covered = act.ProtectedTarget;
-                BattleUnitData target = covered ?? (targets != null && targets.Length == 1 ? targets[0] : null);
-                if (target == null || target.TryCast<BattlePlayerData>() == null) return;   // several targets / a monster: the game's
-                BattleUnitData gameGuard = covered != null && targets != null && targets.Length == 1 && targets[0].Pointer != covered.Pointer
-                    ? targets[0] : null;
-                if (gameGuard != null && !Knight(gameGuard)) return;   // some other cover: the game's
-                var guard = Choose(act, target, out bool knightNear, out string why);
-                if (!knightNear) return;
-                if (guard != null && gameGuard != null && guard.Pointer == gameGuard.Pointer) return;   // the game chose the same
-                if (guard == null)
-                {
-                    if (covered == null) return;
-                    Uncover(act, target);
-                    Hooks.NoteOnce("cover-undone", () => "[cover] the game's knight cover undone: BNW's rules say no");
-                    return;
-                }
-                Cover(act, guard, target);
-                if (Has(Conditions(guard), ConditionType.Defend))
-                    BattlePlugManager.Instance()?.BattleConditionController?.InterruptRemoveCondition(guard, ConditionType.Defend);
-                Hooks.NoteOnce("cover-" + (why.StartsWith("Near") ? "dying" : "stamina"), () => $"[cover] a True Knight covers a {why} (BNW)");
-            }
-            catch (Exception e) { Hooks.WarnOnce("CoverRules", e); }
-        }
-
-        // the game's own cover: what SetProtectData leaves on the act (the probe's self-test logs
-        // it); both directions keep the act's targets in step with it
-        internal static bool SwapsTargets = true;
-
-        static void Cover(BattleActData act, BattleUnitData guard, BattleUnitData target)
-        {
-            act.SetProtectData(guard, target, null);
-            if (SwapsTargets)
-            {
-                var t = new Il2CppReferenceArray<BattleUnitData>(1);
-                t[0] = guard;
-                act.TargetUnitDatas = t;
-            }
-        }
-
-        static void Uncover(BattleActData act, BattleUnitData target)
-        {
-            act.ProtectedTarget = null;
-            act.ProtectUnitOthers = null;
-            var t = new Il2CppReferenceArray<BattleUnitData>(1);
-            t[0] = target;
-            act.TargetUnitDatas = t;
+            if (!Enabled || r.DecidedBy != Policy || r.Guard == null) return;
+            if (r.NativeGuard != null && r.NativeGuard.Pointer == r.Guard.Pointer) return;   // the game chose the same
+            if (Has(Conditions(r.Guard), ConditionType.Defend))
+                BattlePlugManager.Instance()?.BattleConditionController?.InterruptRemoveCondition(r.Guard, ConditionType.Defend);
         }
 
         // Probe runs only (FormulaProbe.Running: a throwaway battle the game then quits): a

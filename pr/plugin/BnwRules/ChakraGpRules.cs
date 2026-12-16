@@ -42,8 +42,8 @@ namespace BraveNewWorld.PR
         {
             if (!Enabled) return;
             var calc = typeof(CalcControllerProvider);
-            foreach (var (m, args) in RecoveryCalcs)
-                Hooks.Patch(h, calc, m, typeof(ChakraGpRules), postfix: nameof(Chakra_Postfix), args: args);
+            // the kit's override phase on every recovery site (after ItemHealRules, which answers only for items)
+            PrKit.Ff6.BattleCalcs.RegisterOverride(h, "bnw chakra", ChakraMp);
             Hooks.Patch(h, typeof(BattleFunction23), "HitCalc", typeof(ChakraGpRules), prefix: nameof(Unique_Prefix), postfix: nameof(Unique_Postfix));
             PrKit.Harness.Register("chakra", _ => Trace.Count == 0 ? "chakra: no recovery calc seen" : "chakra: " + string.Join(" | ", Trace),
                 "chakra: the last recovery calcs ChakraGpRules saw (ability, item, hit, the PR's value -> BNW's)");
@@ -56,34 +56,33 @@ namespace BraveNewWorld.PR
         static int Stamina(CharacterParameterBase p) =>
             p.TryCast<PlayerCharacterParameter>() != null ? Math.Clamp(p.ConfirmedVitality(), 0, 255) : BattleFormulas.MonsterStamina(p.ConfirmedMaxHp());
 
-        public static void Chakra_Postfix(CalcControllerProvider __instance, ICalcResult __result)
+        static PrKit.Ff6.CalcOverride? ChakraMp(PrKit.Ff6.BattleCalc calc)
         {
-            if (!BnwGate.Active) return;
-            if (!Enabled || __instance == null || __result == null) return;
+            if (!BnwGate.Active) return null;
+            var c = calc.Provider;
+            if (!Enabled || c == null || calc.Kind != PrKit.Ff6.CalcSite.RecoveryKind) return null;
             try
             {
-                int ab = __instance.ability?.Id ?? 0;
-                var hit = __result.GetHitType();
-                string seen = $"ability {ab} item {__instance.item?.Id ?? 0} {hit} {__result.GetValue(false)}";
-                if (ab != Chakra || __instance.item != null) { Note(seen); return; }
-                if (hit != HitType.Recovery) { Note(seen + " (not a recovery)"); return; }
-                var a = __instance.attack;
-                var t = __instance.target;
-                if (a == null || t == null) { Note(seen + " (no attacker/target)"); return; }
+                int ab = c.ability?.Id ?? 0;
+                var hit = calc.NativeHitType;
+                string seen = $"ability {ab} item {c.item?.Id ?? 0} {hit} {calc.Value}";
+                if (ab != Chakra || c.item != null) { Note(seen); return null; }
+                if (hit != HitType.Recovery) { Note(seen + " (not a recovery)"); return null; }
+                var a = c.attack;
+                var t = c.target;
+                if (a == null || t == null) { Note(seen + " (no attacker/target)"); return null; }
                 if (a.Pointer == t.Pointer)
                 {
-                    __result.SetStatus(0, HitType.Miss, __result.GetHitCount(), __result.GetConditions(), false);
                     Note(seen + " -> caster: miss");
-                    return;
+                    return new PrKit.Ff6.CalcOverride(0, HitType.Miss);
                 }
                 int mp = Math.Clamp((Stamina(a) + a.ConfirmedLevel()) / 2, 1, 999);
-                int was = __result.GetValue(false);
-                __result.SetValue(mp);
-                Last = $"chakra: the PR's {was} -> BNW's {mp} MP (Stamina {Stamina(a)}, Lv {a.ConfirmedLevel()})";
+                Last = $"chakra: the PR's {calc.Value} -> BNW's {mp} MP (Stamina {Stamina(a)}, Lv {a.ConfirmedLevel()})";
                 Note(seen + " -> " + mp);
                 Hooks.NoteOnce("bnw-chakra", () => "[commands] " + Last);
+                return new PrKit.Ff6.CalcOverride(mp);
             }
-            catch (Exception e) { Hooks.WarnOnce("ChakraGpRules.Chakra", e); }
+            catch (Exception e) { Hooks.WarnOnce("ChakraGpRules.Chakra", e); return null; }
         }
 
         public static void Unique_Prefix(BattleFunction23 __instance)

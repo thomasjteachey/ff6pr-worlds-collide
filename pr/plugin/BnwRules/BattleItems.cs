@@ -9,13 +9,9 @@ using Last.Data;
 using Last.Data.Master;
 using Last.Data.User;
 using Last.Defaine;
-using Last.Defaine.User;
 using Last.Management;
 using Last.Systems;
 using Hooks = PrKit.Hooks;
-using Conditions = Il2CppSystem.Collections.Generic.List<Last.Data.Master.Condition>;
-using ContentFlags = Il2CppSystem.Collections.Generic.List<int>;
-using Resistances = Il2CppSystem.Collections.Generic.Dictionary<int, int>;
 
 namespace BraveNewWorld.PR
 {
@@ -45,9 +41,8 @@ namespace BraveNewWorld.PR
     {
         internal static bool Items = true, Damage = true;
         static BnwData D => EsperHooks.D;
-        static readonly Random Rng = new Random();
         const int ThrowCommand = 13;
-        internal static int Widened, Halved, WallsSet, GolemRolls, GolemBlocks, Swapped, Spread, Uncrit;
+        internal static int Widened, Halved, Swapped, Spread, Uncrit;
 
         public static void Apply(Harmony h, bool items, bool damage)
         {
@@ -62,27 +57,9 @@ namespace BraveNewWorld.PR
                 P(Hooks.Patch(h, t, "SetCommandData", typeof(BattleItems), prefix: nameof(Ability_Prefix), args: new[] { typeof(Command), typeof(Ability) }));
                 P(Hooks.Patch(h, t, "SetDefaultTarget", typeof(BattleItems), prefix: nameof(Range_Prefix)));
             }
-            P(Hooks.Patch(h, typeof(CalcControllerProvider), "GetThrowStatus", typeof(BattleItems), postfix: nameof(Throw_Postfix)));
-            // 2
-            P(Hooks.Patch(h, typeof(BattleFieldConditionController), "Add", typeof(BattleItems), prefix: nameof(Field_Prefix),
-                          args: new[] { typeof(FieldConditionType), typeof(FieldConditionData) }));
-            P(Hooks.Patch(h, typeof(BattleUtility), "IsDefencedGolem", typeof(BattleItems), postfix: nameof(Golem_Postfix)));
-            P(Hooks.Patch(h, typeof(CalcExecuteFF6), "PhysicalExecution", typeof(BattleItems),
-                prefix: nameof(Wall_Prefix), finalizer: nameof(Wall_Finalizer)));
-            foreach (var (type, method) in new[]
-            {
-                (typeof(EnemyCharacterParameter), "ConfirmedAccuracyRate"),
-                (typeof(PlayerCharacterParameter), "ConfirmedAccuracyRate"),
-                (typeof(PlayerCharacterParameter), "GetArmConfirmedAccuracyRate"),
-            })
-                P(Hooks.Patch(h, AccessTools.Method(type, method), typeof(BattleItems),
-                    postfix: nameof(WallAccuracy), priority: Priority.Last));
-            P(Hooks.Patch(h, typeof(GroupMasterUtility), "GetContentFlagList", typeof(BattleItems), postfix: nameof(WallMachineFlags)));
-            P(Hooks.Patch(h, typeof(PlayerCharacterParameter), "ConfirmedDefense", typeof(BattleItems), postfix: nameof(WallDefense)));
-            P(Hooks.Patch(h, AccessTools.Method(typeof(PlayerCharacterParameter), "ConfirmedResistanceAttributeList"), typeof(BattleItems),
-                postfix: nameof(WallElements), priority: Priority.Last));
-            P(Hooks.Patch(h, typeof(BattleUtility), "CheckHaveCondition", typeof(BattleItems),
-                postfix: nameof(WallStatus), args: new[] { typeof(Conditions), typeof(ConditionType) }));
+            P(PrKit.Ff6.BattleCalcs.RegisterMultiplier(h, "bnw spread stars", ThrowFactor));
+            // C2/2282: 50% of eligible hits. C2/0C9D: wall defense 192.
+            P(PrKit.Ff6.SnesGolem.Apply(h, () => BnwGate.Active && Damage, blockChanceOutOf256: 128, defense: 192));
             // 4
             P(Hooks.Patch(h, typeof(BattleActExection), "SetBattleActData", typeof(BattleItems), prefix: nameof(Proc_Prefix),
                           args: new[] { typeof(BattleActData), typeof(BattleActData), typeof(bool) }));
@@ -121,133 +98,27 @@ namespace BraveNewWorld.PR
             catch (Exception e) { Hooks.WarnOnce("BattleItems.Range", e); }
         }
 
-        public static void Throw_Postfix(CalcControllerProvider __instance, ICalcResult __result)
+        // the kit's multiplier phase on GetThrowStatus: was / 2 rounded down over was, so that alone it halves exactly
+        static double? ThrowFactor(PrKit.Ff6.BattleCalc calc)
         {
-            if (!BnwGate.Active) return;
-            if (!Items || D == null || __instance == null || __result == null) return;
+            if (!BnwGate.Active) return null;
+            var c = calc.Provider;
+            if (!Items || D == null || c == null || calc.Site != PrKit.Ff6.CalcSite.Throw) return null;
             try
             {
-                int content = __instance.item?.ContentId ?? 0;
-                if (!D.Procs.ThrowSpread.Contains(content)) return;
-                var ht = __result.GetHitType();
-                if (ht != HitType.Hit && ht != HitType.Critical) return;
+                int content = c.item?.ContentId ?? 0;
+                if (!D.Procs.ThrowSpread.Contains(content)) return null;
+                var ht = calc.NativeHitType;
+                if (ht != HitType.Hit && ht != HitType.Critical) return null;
                 int targets = Staging()?.TargetUnitDatas?.Length ?? 1;
-                if (targets <= 1) return;
-                int was = __result.GetValue(false), now = Math.Max(1, was / 2);
-                __result.SetValue(now);
+                if (targets <= 1) return null;
+                int was = calc.Value, now = Math.Max(1, was / 2);
+                if (was <= 0) return null;
                 Halved++;
                 Hooks.NoteOnce("items-star-split", () => $"[items] Throw: a star spread over {targets} targets splits: {was} -> {now}");
+                return (double)now / was;
             }
-            catch (Exception e) { Hooks.WarnOnce("BattleItems.Throw", e); }
-        }
-
-        // --- 2. Golem -----------------------------------------------------------------------------------------------
-
-        public static void Field_Prefix(FieldConditionType __0, FieldConditionData __1)
-        {
-            if (!BnwGate.Active) return;
-            if (!Damage || __0 != FieldConditionType.Golem || __1 == null) return;
-            try
-            {
-                var caster = Staging()?.AttackUnitData?.BattleUnitDataInfo?.Parameter;
-                if (caster == null) return;
-                int was = __1.DataA, max = caster.ConfirmedMaxHp();
-                if (max <= 0 || max == was) return;
-                __1.DataA = max;
-                WallsSet++;
-                Hooks.NoteOnce("items-golem-hp", () => $"[items] Golem: the wall's HP {was} -> {max}, the caster's max HP (BNW)");
-            }
-            catch (Exception e) { Hooks.WarnOnce("BattleItems.GolemHp", e); }
-        }
-
-        // one 50% roll per act and target (the game asks several times a hit)
-        static readonly Dictionary<(IntPtr, IntPtr), bool> golemRoll = new Dictionary<(IntPtr, IntPtr), bool>();
-        static int golemFrame = -1;
-
-        const int AlwaysHit = 255, AlwaysHitFlag = 1;
-        [ThreadStatic] static (IntPtr Target, IntPtr Status, IntPtr Attacker, int? MachineFlagGroup) wallTarget;
-
-        public static void Wall_Prefix(CharacterParameterBase user, CharacterParameterBase target, OwnedItemData item,
-            int contentFlagGroupId, ref CorpsId targetCorpsId, ref bool isDefendInvoked, bool isDefencedGolem,
-            out (IntPtr Target, IntPtr Status, IntPtr Attacker, int? MachineFlagGroup) __state)
-        {
-            if (!BnwGate.Active) { __state = default; return; }
-            __state = wallTarget;
-            wallTarget = default;
-            if (!Damage || !isDefencedGolem || target == null) return;
-            wallTarget = (target.Pointer, target.CurrentConditionList?.Pointer ?? IntPtr.Zero,
-                user?.Pointer ?? IntPtr.Zero, item?.IsMachine == true ? contentFlagGroupId : (int?)null);
-            targetCorpsId = CorpsId.Front;
-            isDefendInvoked = false;
-        }
-
-        public static void Wall_Finalizer((IntPtr Target, IntPtr Status, IntPtr Attacker, int? MachineFlagGroup) __state)
-        {
-            if (!BnwGate.Active) { __state = default; return; }
-            wallTarget = __state;
-        }
-
-        // PhysicalExecution returns Miss before it charges the wall if its regular evasion roll
-        // fails. An accepted Golem block uses the native 255 accuracy branch, which skips that roll.
-        public static void WallAccuracy(CharacterParameterBase __instance, ref int __result)
-        {
-            if (!BnwGate.Active) return;
-            if (wallTarget.Attacker != IntPtr.Zero && __instance.Pointer == wallTarget.Attacker) __result = AlwaysHit;
-        }
-
-        // Tools load accuracy from the item after reading the attacker. Give this calculation
-        // the native always-hit flag without modifying the shared flag group.
-        public static void WallMachineFlags(int groupId, ref ContentFlags __result)
-        {
-            if (!BnwGate.Active) return;
-            if (wallTarget.MachineFlagGroup != groupId || __result?.Contains(AlwaysHitFlag) == true) return;
-            var flags = new ContentFlags();
-            if (__result != null)
-                foreach (int flag in __result) flags.Add(flag);
-            flags.Add(AlwaysHitFlag);
-            __result = flags;
-        }
-
-        public static void WallDefense(PlayerCharacterParameter __instance, ref int __result)
-        {
-            if (!BnwGate.Active) return;
-            if (wallTarget.Target != IntPtr.Zero && __instance.Pointer == wallTarget.Target) __result = 192;
-        }
-
-        public static void WallElements(PlayerCharacterParameter __instance, ref Resistances __result)
-        {
-            if (!BnwGate.Active) return;
-            if (wallTarget.Target != IntPtr.Zero && __instance.Pointer == wallTarget.Target) __result = new Resistances();
-        }
-
-        public static void WallStatus(Conditions __0, ConditionType __1, ref bool __result)
-        {
-            if (!BnwGate.Active) return;
-            if (__result && wallTarget.Status != IntPtr.Zero && __0?.Pointer == wallTarget.Status &&
-                (__1 == ConditionType.Proteus || __1 == ConditionType.Defend || __1 == ConditionType.Trance)) __result = false;
-        }
-
-        public static void Golem_Postfix(CharacterParameterBase __0, ref bool __result)
-        {
-            if (!BnwGate.Active) return;
-            if (!__result || !Damage || __0 == null) return;
-            try
-            {
-                var act = Staging();
-                int f = UnityEngine.Time.frameCount;
-                if (f != golemFrame) { golemRoll.Clear(); golemFrame = f; }
-                var key = (act?.Pointer ?? IntPtr.Zero, __0.Pointer);
-                if (!golemRoll.TryGetValue(key, out bool block))
-                {
-                    block = Rng.Next(2) == 0;   // Interceptor's check (C2/2282 ff.)
-                    golemRoll[key] = block;
-                    GolemRolls++;
-                    if (block) GolemBlocks++;
-                    Hooks.NoteOnce("items-golem-roll", () => "[items] Golem blocks with Interceptor's 50% (BNW)");
-                }
-                if (!block) __result = false;
-            }
-            catch (Exception e) { Hooks.WarnOnce("BattleItems.Golem", e); }
+            catch (Exception e) { Hooks.WarnOnce("BattleItems.Throw", e); return null; }
         }
 
         // --- 4. MP-critical procs ---------------------------------------------------------------------------------

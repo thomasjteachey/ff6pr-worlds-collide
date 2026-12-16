@@ -51,7 +51,10 @@ namespace BraveNewWorld.PR
         {
             if (!Enabled) return;
             Hooks.Patch(h, typeof(CalcExecuteCorrection), "GetHawkEyeCorrectionValue", typeof(WeaponEffects), postfix: nameof(HawkEye_Postfix));
-            Hooks.Patch(h, typeof(CalcControllerProvider), "GetFightStatus", typeof(WeaponEffects), postfix: nameof(Fight_Postfix));
+            // the kit's phases on Fight results: Atma's factor joins BattleFormulas' product, and the critical or
+            // KO effects are an override (before AuditRules' X-Fight critical, registered later)
+            PrKit.Ff6.BattleCalcs.RegisterMultiplier(h, "bnw atma weapon", AtmaFactor);
+            PrKit.Ff6.BattleCalcs.RegisterOverride(h, "bnw weapon effects", Effects);
             Hooks.Patch(h, typeof(CalcExecuteCorrection), "IsDiceWeapon", typeof(WeaponEffects), postfix: nameof(Dice_Postfix));
         }
 
@@ -79,26 +82,47 @@ namespace BraveNewWorld.PR
             return m != null && m.ContainsKey(EngineRules.KoCondition) && m[EngineRules.KoCondition] == 1;
         }
 
-        static void ToCritical(ICalcResult r, int v)
+        static PrKit.Ff6.CalcOverride Critical(int v) => new PrKit.Ff6.CalcOverride(Math.Min(9999, v * 2), HitType.Critical);
+
+        // a strike (Fight, Jump, Mug) with the weapon in hand, or null
+        static global::Last.Data.Master.Weapon StrikeWeapon(PrKit.Ff6.BattleCalc calc, out int type)
         {
-            r.SetStatus(Math.Min(9999, v * 2), HitType.Critical, r.GetHitCount(), r.GetConditions(), false);
+            type = 0;
+            var c = calc.Provider;
+            if (!Enabled || calc.Site != PrKit.Ff6.CalcSite.Fight || c == null) return null;
+            var weapon = c.GetCalcInfo()?.userWeapon;
+            type = c.ability?.TypeId ?? 0;
+            return weapon;
         }
 
-        public static void Fight_Postfix(CalcControllerProvider __instance, ICalcResult __result)
+        static double? AtmaFactor(PrKit.Ff6.BattleCalc calc)
         {
-            if (!BnwGate.Active) return;
-            if (!Enabled || __instance == null || __result == null) return;
+            if (!BnwGate.Active) return null;
             try
             {
-                var weapon = __instance.GetCalcInfo()?.userWeapon;
-                if (weapon == null) return;
-                int type = __instance.ability?.TypeId ?? 0;
-                var hit = __result.GetHitType();
+                var weapon = StrikeWeapon(calc, out int type);
+                var hit = calc.NativeHitType;
+                if (weapon == null || weapon.Id != AtmaWeapon || calc.Provider.userCharaData == null || !StrikeTypes.Contains(type) ||
+                    (hit != HitType.Hit && hit != HitType.Critical)) return null;
+                return Atma(calc.Provider, calc.Value);
+            }
+            catch (Exception e) { Hooks.WarnOnce("WeaponEffects.Atma", e); return null; }
+        }
+
+        static PrKit.Ff6.CalcOverride? Effects(PrKit.Ff6.BattleCalc calc)
+        {
+            if (!BnwGate.Active) return null;
+            try
+            {
+                var weapon = StrikeWeapon(calc, out int type);
+                if (weapon == null) return null;
+                var c = calc.Provider;
+                var hit = calc.NativeHitType;
                 // once per special weapon: what the effects saw (QA bnw-weapons 2026-11-21: Demonsbane and Zantetsuken
                 // left no line, Atma did)
                 if (weapon.ProcessProg == Cleave || weapon.EffectiveSpecies == UndeadSpecies)
                 {
-                    var t0 = __instance.target;
+                    var t0 = c.target;
                     int wid = weapon.Id;
                     string prog = weapon.ProcessProg;
                     int sp = weapon.EffectiveSpecies;
@@ -106,73 +130,61 @@ namespace BraveNewWorld.PR
                     Hooks.NoteOnce($"bnw-weapon-seen-{wid}", () => $"[weapons] seen: weapon {wid} ({prog}, species {sp}): ability type {type}, " +
                                    $"hit {hit}, target undead {undead0}, death-immune {immune0}");
                 }
-                if (!StrikeTypes.Contains(type)) return;
-                if (hit != HitType.Hit && hit != HitType.Critical) return;
+                if (!StrikeTypes.Contains(type)) return null;
+                if (hit != HitType.Hit) return null;                    // already a critical: the effects below don't stack
                 bool mugOrJump = type == MugType || type == JumpType || type == JumpLandingType;
-                if (weapon.Id == AtmaWeapon && __instance.userCharaData != null) Atma(__instance, __result);
-                if (hit != HitType.Hit) return;                         // already a critical: the effects below don't stack
-                if (weapon.ProcessProg == Cleave) CleaveCrit(__instance, __result, weapon.Id, mugOrJump);
-                else if (weapon.EffectiveSpecies == UndeadSpecies) UndeadSlayer(__instance, __result, weapon.Id, mugOrJump);
+                if (weapon.ProcessProg == Cleave) return CleaveCrit(c, calc.Value, weapon.Id, mugOrJump);
+                if (weapon.EffectiveSpecies == UndeadSpecies) return UndeadSlayer(c, calc.Value, weapon.Id, mugOrJump);
+                return null;
             }
-            catch (Exception e) { Hooks.WarnOnce("WeaponEffects.Fight", e); }
+            catch (Exception e) { Hooks.WarnOnce("WeaponEffects.Fight", e); return null; }
         }
 
-        static void CleaveCrit(CalcControllerProvider c, ICalcResult r, int weaponId, bool mugOrJump)
+        static PrKit.Ff6.CalcOverride? CleaveCrit(CalcControllerProvider c, int v, int weaponId, bool mugOrJump)
         {
             bool immune = DeathImmune(c.target);
-            if (!immune && !mugOrJump) return;                     // the PR's own 25% cut handles the rest
-            if (Rng.Next(256) >= 64) return;                       // 1 in 4
-            int v = r.GetValue(false);
-            ToCritical(r, v);
+            if (!immune && !mugOrJump) return null;                 // the PR's own 25% cut handles the rest
+            if (Rng.Next(256) >= 64) return null;                   // 1 in 4
+            var crit = Critical(v);
             Crits++;
-            Last = $"cleave crit: weapon {weaponId}, {(immune ? "death-immune target" : "Mug/Jump")}: {v} -> {r.GetValue(false)}";
+            Last = $"cleave crit: weapon {weaponId}, {(immune ? "death-immune target" : "Mug/Jump")}: {v} -> {crit.Value}";
             if (Crits <= 5) Plugin.L.LogInfo("[weapons] " + Last);
+            return crit;
         }
 
-        static void UndeadSlayer(CalcControllerProvider c, ICalcResult r, int weaponId, bool mugOrJump)
+        static PrKit.Ff6.CalcOverride? UndeadSlayer(CalcControllerProvider c, int v, int weaponId, bool mugOrJump)
         {
             var t = c.target;
-            if (t == null || !t.IsUndead()) return;
-            if (Rng.Next(256) >= 128) return;                      // 50% (KillZombie: random < $80)
-            int v = r.GetValue(false);
+            if (t == null || !t.IsUndead()) return null;
+            if (Rng.Next(256) >= 128) return null;                  // 50% (KillZombie: random < $80)
             if (DeathImmune(t) || mugOrJump)
             {
-                ToCritical(r, v);
+                var crit = Critical(v);
                 Crits++;
-                Last = $"undead-slayer crit: weapon {weaponId}, {(mugOrJump ? "Mug/Jump" : "death-immune undead")}: {v} -> {r.GetValue(false)}";
+                Last = $"undead-slayer crit: weapon {weaponId}, {(mugOrJump ? "Mug/Jump" : "death-immune undead")}: {v} -> {crit.Value}";
+                if (Crits + Kills <= 6) Plugin.L.LogInfo("[weapons] " + Last);
+                return crit;
             }
-            else
-            {
-                var ko = Last_Master_Condition(EngineRules.KoCondition);
-                if (ko == null) return;
-                var conds = r.GetConditions() ?? new Il2CppSystem.Collections.Generic.List<global::Last.Data.Master.Condition>();
-                conds.Add(ko);
-                r.SetStatus(v, HitType.Hit, r.GetHitCount(), conds, false);
-                Kills++;
-                Last = $"undead-slayer kill: weapon {weaponId}, {v} damage + KO";
-            }
+            Kills++;
+            Last = $"undead-slayer kill: weapon {weaponId}, {v} damage + KO";
             if (Crits + Kills <= 6) Plugin.L.LogInfo("[weapons] " + Last);
+            return new PrKit.Ff6.CalcOverride(v, HitType.Hit, new[] { EngineRules.KoCondition });
         }
 
-        static global::Last.Data.Master.Condition Last_Master_Condition(int id) =>
-            global::Last.Data.Master.MasterManager.Instance?.GetData<global::Last.Data.Master.Condition>(id);
-
-        static void Atma(CalcControllerProvider c, ICalcResult r)
+        static double? Atma(CalcControllerProvider c, int v)
         {
             var a = c.attack;
-            if (a == null) return;
+            if (a == null) return null;
             int lv = Math.Max(1, a.ConfirmedLevel());
             int vig = a.ConfirmedPower(), sta = Math.Clamp(a.ConfirmedVitality(), 0, 255);
             int bp = BattleFormulas.StrikeBattlePower(c, a.TryCast<PlayerCharacterParameter>(), a);
             double withVig = BattleFormulas.BnwFight(lv, bp, vig), withSta = BattleFormulas.BnwFight(lv, bp, sta);
-            if (withVig <= 0) return;
+            if (withVig <= 0) return null;
             double f = withSta / withVig * 64.0 / lv;
-            int v = r.GetValue(false);
-            int now = (int)Math.Min(9999, Math.Round(v * f));
-            r.SetValue(now);
             Atmas++;
-            Last = $"atma: Lv {lv} BP {bp} Vigor {vig} Stamina {sta} HP {a.CurrentHP}/{a.ConfirmedMaxHp()}: the PR's {v} x{f:0.###} -> {now}";
+            Last = $"atma: Lv {lv} BP {bp} Vigor {vig} Stamina {sta} HP {a.CurrentHP}/{a.ConfirmedMaxHp()}: the PR's {v} x{f:0.###} -> ~{Math.Min(9999, Math.Round(v * f))}";
             if (Atmas <= 5) Plugin.L.LogInfo("[weapons] " + Last);
+            return f;
         }
 
         static BattleUnitData UnitOf(OwnedCharacterData o)

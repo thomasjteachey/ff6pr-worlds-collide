@@ -42,7 +42,7 @@ namespace BraveNewWorld.PR
             Hooks.Patch(h, typeof(KeyInfo), "EquipChangeInit", typeof(HotswapRules), prefix: nameof(ChangeInit_Prefix));
             Hooks.Patch(h, typeof(KeyInfo), "EquipSelectInit", typeof(HotswapRules), postfix: nameof(SelectInit_Postfix));
             Hooks.Patch(h, typeof(KeyInfo), "UpdateController", typeof(HotswapRules), postfix: nameof(Update_Postfix));
-            Hooks.Patch(h, typeof(BattleProgressATB), "ActExectionEndDelegate", typeof(HotswapRules), postfix: nameof(ActEnd_Postfix));
+            PrKit.BattleActionEnd.Observe(h, (_, unit, isCounter) => OnActionEnd(unit, isCounter));
             PrKit.Harness.Register("bnwswap", HarnessCmd,
                 "bnwswap [state]: from the battle's Item list, open its equip-slot list (the equip change) " +
                 "for the character whose command menu is up; state: the controller's state, hands, swaps and turns ended");
@@ -107,7 +107,7 @@ namespace BraveNewWorld.PR
             catch (Exception e) { Hooks.WarnOnce("Hotswap.Update", e); }
         }
 
-        public static void ActEnd_Postfix(BattleUnitData battleUnitData, bool isCounter)
+        static void OnActionEnd(BattleUnitData battleUnitData, bool isCounter)
         {
             if (!BnwGate.Active) return;
             try

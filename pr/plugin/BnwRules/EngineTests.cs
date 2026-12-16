@@ -30,6 +30,7 @@ namespace BraveNewWorld.PR
         {
             // tests only: a Fight worked out as a hit in the back (CalcInfo.isSideAttack)
             Hooks.Patch(h, typeof(CalcControllerProvider), "GetFightStatus", typeof(EngineTests), prefix: nameof(Fight_Prefix));
+            PrKit.Harness.Register("golemorder", _ => GolemOrder(), "golemorder: compare a high-Evade target with and without Golem");
             Add("back hit", BackHit);
             Add("elements", Elements);
             Add("mug", Mug);
@@ -51,7 +52,6 @@ namespace BraveNewWorld.PR
             Add("back-row cover", BackRowCover);
             Add("accessory lists", AccessoryLists);
             Add("EL in the save", ElSave);
-            PrKit.Harness.Register("golemorder", _ => GolemOrder(), "golemorder: compare the same high-Evade target with and without Golem in a test battle");
         }
 
         static void Add(string name, Func<string> test) =>
@@ -166,16 +166,26 @@ namespace BraveNewWorld.PR
                 field.Add(FieldConditionType.Golem, new Last.Battle.Calc.FieldConditionData { DataA = 100000 });
                 var wall = field.battleFieldConditionFunction[FieldConditionType.Golem]?.TryCast<GolemFieldConditionFunction>();
                 if (wall == null) return "golemorder: FAILED to create the wall";
+                // The native summon supplies the protected targets after Add recalculates temporary stats.
+                wall.Targets.Add(target);
+                target.TemporaryEvasionRate = 128;
                 int blocked = 0, missed = 0;
+                var unexpected = new Dictionary<string, int>();
                 for (int i = 0; i < 24; i++)
                 {
                     int hp = wall.golem_hp;
                     var hit = Trial();
                     if (wall.golem_hp < hp && hit.Value == 0) blocked++;
                     else if (wall.golem_hp == hp && hit.Type == HitType.Miss) missed++;
+                    else
+                    {
+                        string result = $"{hit.Type} {hit.Value}, wall HP change {wall.golem_hp - hp}";
+                        unexpected[result] = unexpected.TryGetValue(result, out int count) ? count + 1 : 1;
+                    }
                 }
                 bool ok = plainMisses == 8 && blocked > 0 && missed > 0 && blocked + missed == 24;
-                return $"golemorder: {Ok(ok)}, {plainMisses}/8 plain misses, {blocked} paid blocks, {missed} misses through the wall";
+                string detail = ok ? "" : $"; other outcomes: {string.Join(", ", unexpected.Select(pair => $"{pair.Value}× {pair.Key}"))}";
+                return $"golemorder: {Ok(ok)}, {plainMisses}/8 plain misses, {blocked} paid blocks, {missed} misses through the wall{detail}";
             }
             finally
             {

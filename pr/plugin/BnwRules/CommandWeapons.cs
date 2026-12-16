@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using PrKit.Ff6;
 using Hooks = PrKit.Hooks;
 
 namespace BraveNewWorld.PR
@@ -24,8 +25,7 @@ namespace BraveNewWorld.PR
         public static void Patch(HarmonyLib.Harmony h)
         {
             if (!Enabled || EsperHooks.D.Brushes.Length == 0 || EsperHooks.D.SketchCommandId == 0) return;
-            Hooks.Patch(h, typeof(Serial.FF6.Management.CommandAvailableData), "IsAvailable", typeof(CommandWeapons),
-                postfix: nameof(Available_Postfix));
+            PrKit.Ff6.SnesCommandAvailability.Register(h, ChooseAvailability);
         }
 
         internal static bool HasBrush(Last.Data.User.OwnedCharacterData c)
@@ -38,17 +38,20 @@ namespace BraveNewWorld.PR
             return false;
         }
 
-        public static void Available_Postfix(Last.Data.User.OwnedCharacterData targetData, Last.Data.Master.Command command, ref bool __result)
+        static bool? ChooseAvailability(PrKit.Ff6.CommandUse check)
         {
-            if (!BnwGate.Active) return;
-            if (!Enabled || !__result || command == null || targetData == null) return;
+            if (!BnwGate.Active) return null;
+            var command = check.Command;
+            var targetData = check.Character;
+            if (!Enabled || !check.NativeAvailable || command == null || targetData == null) return null;
             try
             {
-                if (command.Id != EsperHooks.D.SketchCommandId || HasBrush(targetData)) return;
-                __result = false;
+                if (command.Id != EsperHooks.D.SketchCommandId || HasBrush(targetData)) return null;
                 Hooks.NoteOnce("sketch-brush", () => $"[sketch] Sketch off for {targetData.Name}: no brush (BNW)");
+                return false;
             }
             catch (Exception e) { Hooks.WarnOnce("CommandWeapons.Sketch", e); }
+            return null;
         }
 
         // Check once a save is loaded: the game's own IsAvailable for Sketch, per party member
@@ -77,18 +80,6 @@ namespace BraveNewWorld.PR
             return $"[sketch] check (command {d.SketchCommandId}, {d.Brushes.Length} brushes): {string.Join("; ", parts)}";
         }
 
-        static Il2CppSystem.Collections.Generic.List<int> GameList(string command)
-        {
-            var pm = Serial.ProviderManager.Instance;
-            if (pm == null) return null;
-            return command switch
-            {
-                "runic" => pm.BlockMagicSwordProvider?.serialData?.TryCast<Serial.FF6.Management.BlockMagicSwordData>()?.ValidWeaponContentId,
-                "bushido" => pm.KillingSwordProvider?.serialData?.TryCast<Serial.FF6.Management.KillingSwordData>()?.ValidWeaponContentId,
-                _ => null,
-            };
-        }
-
         // Returns one log line once every list is handled, null while the providers aren't loaded.
         internal static string Apply()
         {
@@ -97,18 +88,14 @@ namespace BraveNewWorld.PR
             var notes = new List<string>();
             foreach (var kv in d.CommandWeapons)
             {
-                var list = GameList(kv.Key);
-                if (list == null) return null;
-                var now = Enumerable.Range(0, list.Count).Select(i => list[i]).OrderBy(x => x).ToArray();
-                if (now.SequenceEqual(kv.Value.Bnw.OrderBy(x => x))) { notes.Add($"{kv.Key} BNW's {now.Length}"); continue; }
-                if (!now.SequenceEqual(kv.Value.Vanilla.OrderBy(x => x)))
+                var change = SnesCommandWeapons.Replace(kv.Key, kv.Value.Bnw, kv.Value.Vanilla, out var now);
+                if (change == CommandWeaponListResult.Unavailable) return null;
+                notes.Add(change switch
                 {
-                    notes.Add($"{kv.Key} unknown list ({now.Length}: {string.Join(",", now)}), left alone");
-                    continue;
-                }
-                list.Clear();
-                foreach (var id in kv.Value.Bnw) list.Add(id);
-                notes.Add($"{kv.Key} BNW's {kv.Value.Bnw.Length} (was vanilla's {now.Length})");
+                    CommandWeaponListResult.Replaced => $"{kv.Key} BNW's {kv.Value.Bnw.Length} (was vanilla's {now.Length})",
+                    CommandWeaponListResult.Unexpected => $"{kv.Key} unknown list ({now.Length}: {string.Join(",", now)}), left alone",
+                    _ => $"{kv.Key} BNW's {now.Length}",
+                });
             }
             return "[weapons] " + string.Join("; ", notes);
         }

@@ -102,7 +102,6 @@ namespace BraveNewWorld.PR
 
         internal static void Learn(DetailsController c, int index)
         {
-            if (!BnwGate.Active) return;
             var x = Of(c);
             var row = RowAt(c, index);
             if (row == null || x.Target == null) return;
@@ -229,9 +228,7 @@ namespace BraveNewWorld.PR
         {
             try
             {
-                var bm = Last.Battle.BattlePlugManager.Instance();
-                if (bm != null && bm.IsBattle()) return;
-                if (global::PrKit.FieldMaps.Controller == null) return;
+                if (global::PrKit.SaveRoster.Current == null) return;
                 var notes = new List<string>();
                 foreach (var c in StartSkills.Owned().ToList())
                 {

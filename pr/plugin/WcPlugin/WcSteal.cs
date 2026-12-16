@@ -18,7 +18,10 @@ namespace WorldsCollide.PR
         static string flagsFor;
         static int mode;  // 0 off, 1 higher, 2 always
 
-        public static void Patch(Harmony h) => SnesSteal.Apply(h, Choose);
+        // -bnw: BNW's Steal (the kit's SnesSteal keeps one policy, so BNW's is asked from here)
+        public static void Patch(Harmony h) => SnesSteal.Apply(h,
+            a => WcBnwRules.On ? BraveNewWorld.PR.CommandRules.ChooseSteal(a) : Choose(a),
+            (a, stolen) => { if (WcBnwRules.On) BraveNewWorld.PR.CommandRules.NoteSteal(a, stolen); });
 
         static void Refresh()
         {

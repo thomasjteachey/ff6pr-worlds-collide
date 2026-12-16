@@ -1,65 +1,60 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using Last.Battle;
+using Last.Interpreter;
 using Last.Management;
 using PrKit;
 using PrKit.Ff6;   // SnesColiseum: the game's Coliseum lookups answered from a mod's table
 
 namespace BraveNewWorld.PR
 {
-    // BNW's Coliseum: all 255 wagers changed (opponent, reward, shown or hidden). The porter writes
-    // the rows (tools/bnw_plugin_data.coliseum, bnw_data.json "coliseum"; BNW hides a reward at
-    // byte 3 = $00, reversible_bets.asm); the kit's SnesColiseum answers the PR's lookups. The
-    // opponents' stats are BNW's through the porter (port.sync_monster_copies: the PR's Coliseum
-    // copies of monsters). Not shown: BNW's arrow / trade-loop marks beside each bet.
+    // The wager table comes from the SNES port. Shadow's encounter takes priority until his
+    // recruitment scene runs, including for saves that already received the upgraded Kagenui.
     static class Coliseum
     {
         static Dictionary<int, int[]> table = new Dictionary<int, int[]>();
-        [ThreadStatic] static int retainedWager;
+        static HashSet<int> reversible = new HashSet<int>();
+        const int ShadowMatch = 1021;
+        const int ShadowRescued = 116;
+        const int ShadowRecruited = 119;
 
         public static void Apply(HarmonyLib.Harmony h)
         {
             table = SnesColiseum.Table(EsperHooks.D?.ColiseumRows);
             if (table.Count == 0) { Plugin.L.LogWarning("[coliseum] no table in bnw_data.json: the PR's matches stay"); return; }
+            reversible = new HashSet<int>(EsperHooks.D.ColiseumReversibleWagers);
             SnesColiseum.Apply(h, new SnesColiseumMod
             {
                 Name = "BNW",
-                Match = w => table.TryGetValue(w, out var m) ? m : null,
+                KeepWagerOnLoss = true,
+                OverridePrizeDrop = true,
+                FormatPreview = Preview,
+                Match = Match,
             });
-            SnesColiseum.ApplyPrize(h, wager => table.TryGetValue(wager, out var match) ? match[3] : null);
-            Hooks.Patch(h, typeof(BattleController), "ResultStateMove", typeof(Coliseum),
-                prefix: nameof(BeginResult), finalizer: nameof(EndResult));
-            Hooks.Patch(h, typeof(OwnedItemClient), "RemoveOwnedItem", typeof(Coliseum),
-                prefix: nameof(RemoveWager), args: new[] { typeof(int), typeof(int) });
             SnesColiseum.RegisterHarness();
             Harness.Register("bnwwager", StageWager, "bnwwager <content id>: stage a Coliseum wager on the current test battle");
         }
 
-        // ResultStateMove bills the wager on both outcomes. Preserve the wager ID for other
-        // Coliseum result behavior, and skip only the inventory debit in the loss transition.
-        static void BeginResult(out int __state)
+        static int[] Match(int wager)
         {
-            if (!BnwGate.Active) { __state = default; return; }
-            __state = retainedWager;
-            var battle = BattlePlugManager.Instance();
-            retainedWager = battle?.BattleEndJugment?.GetEndJugment() == BattleEndJugment.ResultType.Lose && battle.IsColosseumBattle()
-                ? battle.ColosseumBetItemId : 0;
+            if (!table.TryGetValue(wager, out var match)) return null;
+            var wagers = EsperHooks.D.ColiseumRecruitmentWagers;
+            var story = DataStorage.Instance;
+            if (wagers.Length != 2 || (wager != wagers[0] && wager != wagers[1]) || story == null ||
+                story.Get(DataStorage.Category.kScenarioFlag2, ShadowRescued) != 1 ||
+                story.Get(DataStorage.Category.kScenarioFlag2, ShadowRecruited) != 0) return match;
+            if (wager == wagers[1] && (UserDataManager.Instance()?.SearchOwnedItem(wagers[0])?.Count ?? 0) > 0)
+                return match;
+
+            return new[] { match[0], match[1], ShadowMatch, wagers[1], match[4], match[5] };
         }
 
-        static void EndResult(int __state)
+        static string Preview(int wager, string reward)
         {
-            if (!BnwGate.Active) return;
-            retainedWager = __state;
-        }
-
-        static bool RemoveWager(int contentId, int count)
-        {
-            if (!BnwGate.Active) return true;
-            if (retainedWager <= 0 || retainedWager != contentId || count != 1) return true;
-            retainedWager = 0;
-            Kit.Info($"[coliseum] kept wager {contentId} on a loss");
-            return false;
+            var match = Match(wager);
+            if (match[3] <= 0) return "Prize: None";
+            var marker = reversible.Contains(wager) && match[2] != ShadowMatch ? " (reversible)" : "";
+            return $"Prize: {reward}{marker}";
         }
 
         static string StageWager(string[] args)

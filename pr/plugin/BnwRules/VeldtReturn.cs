@@ -4,7 +4,7 @@ using HarmonyLib;
 using Last.Battle;
 using Last.Interpreter;
 using Hooks = PrKit.Hooks;
-using SysCall = Last.Interpreter.Instructions.SystemCall.Current;
+using PrKit.Ff6;
 
 namespace BraveNewWorld.PR
 {
@@ -17,15 +17,13 @@ namespace BraveNewWorld.PR
     // Here: log lines for both ends, and the harness "gaureturn" that queues the return for the next battle.
     static class VeldtReturn
     {
-        const int GauModeLocal = 2;          // sc_b_0239 ScriptLocal[2] "BattleGauMode"
         const int ReturnAfterWin = 2;        // SetGauMode: Gau comes back after this battle is won
         internal static string Last = "";    // tests
         static int armed = -1;               // harness: the mode the next SetGauMode sets (-1: none)
 
         public static void Apply(Harmony h)
         {
-            Hooks.Patch(h, typeof(SysCall), "SetGauMode", typeof(VeldtReturn), postfix: nameof(SetGauMode_Postfix));
-            Hooks.Patch(h, typeof(SysCall), "JoinGauInBattle", typeof(VeldtReturn), prefix: nameof(JoinGauInBattle_Prefix));
+            SnesVeldtReturn.Apply(h, OnModeSet, BeforeJoin);
             Hooks.Patch(h, typeof(DiveConditionFunction), "ActEndUpdate", typeof(VeldtReturn), postfix: nameof(DiveActEnd_Postfix));
             PrKit.Harness.Register("divewatch", a => DiveWatch == "" ? "divewatch: nothing (no Leap held a battle open)" : "divewatch: " + DiveWatch,
                 "divewatch: the state logged when Gau's Leap (Dive) didn't end the battle in 3 s");
@@ -34,7 +32,7 @@ namespace BraveNewWorld.PR
                 "its log says whether he rejoined ([veldt] ... rejoins)");
             PrKit.Harness.Register("gaumode", a =>
             {
-                if (a.Length < 1 || !int.TryParse(a[0], out int m)) return $"gaumode: now {Mode()}; gaumode <n> arms the next battle";
+                if (a.Length < 1 || !int.TryParse(a[0], out int m)) return $"gaumode: now {SnesVeldtReturn.Mode}; gaumode <n> arms the next battle";
                 armed = m;
                 return $"gaumode: the next battle's SetGauMode sets BattleGauMode {m} (1: Gau in the party on the Veldt, Leap ends the fight)";
             }, "gaumode [n]: the next Veldt-script battle's BattleGauMode (script-local 2) as SetGauMode would set it on the Veldt " +
@@ -43,22 +41,20 @@ namespace BraveNewWorld.PR
                 "chant: through the ATB progress's SetActData, as a menu choice (its chant time: BNW's wait rule); dead: at a monster already down; other (with chant): another member's Fight chosen first");
         }
 
-        static int Mode() => DataStorage.Instance?.Get(DataStorage.Category.kScriptLocalVariable, GauModeLocal) ?? -1;
-
-        public static void SetGauMode_Postfix()
+        static void OnModeSet(int mode)
         {
             if (!BnwGate.Active) return;
             try
             {
-                Plugin.L.LogInfo($"[veldt] SetGauMode: BattleGauMode {Mode()}");
+                Plugin.L.LogInfo($"[veldt] SetGauMode: BattleGauMode {mode}");
                 if (armed >= 0)
                 {
-                    DataStorage.Instance?.Set(DataStorage.Category.kScriptLocalVariable, GauModeLocal, armed);
+                    SnesVeldtReturn.SetMode(armed);
                     Plugin.L.LogInfo(armed == ReturnAfterWin ? "[veldt] harness: Gau's return queued for this battle"
                                                             : $"[veldt] harness: BattleGauMode {armed} for this battle");
                     armed = -1;
                 }
-                if (Mode() == ReturnAfterWin)
+                if (SnesVeldtReturn.Mode == ReturnAfterWin)
                 {
                     Last = "queued";
                     Plugin.L.LogInfo("[veldt] Gau comes back after this battle (BattleGauMode 2)");
@@ -107,7 +103,7 @@ namespace BraveNewWorld.PR
             if (atb != null) atb.SetActData(act);
             else battle.BattleActExection.SetBattleActData(act);
             int mode = -1;
-            try { mode = Mode(); } catch (Exception) { }   // (no script locals once the battle's script ended)
+            try { mode = SnesVeldtReturn.Mode; } catch (Exception) { }   // (no script locals once the battle's script ended)
             return $"queued Gau's Leap at monster {target.GetMonster()?.Id}{(atb != null ? " (chanted)" : "")}{other}; BattleGauMode {mode}";
         }
 
@@ -231,9 +227,9 @@ namespace BraveNewWorld.PR
             return sb.ToString();
         }
 
-        public static void JoinGauInBattle_Prefix()
+        static int? BeforeJoin(MainCore _)
         {
-            if (!BnwGate.Active) return;
+            if (!BnwGate.Active) return null;
             try
             {
                 string standIn = "";
@@ -246,6 +242,7 @@ namespace BraveNewWorld.PR
                 Plugin.L.LogInfo("[veldt] Gau rejoins after the battle: " + Last);
             }
             catch (Exception e) { Hooks.WarnOnce("VeldtReturn.JoinGau", e); }
+            return null;
         }
     }
 }

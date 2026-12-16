@@ -9,7 +9,7 @@ using Last.Data.Master;
 using Last.Data.User;
 using Last.Defaine;
 using Last.Management;
-using Last.Systems;
+using PrKit.Ff6;
 using Hooks = PrKit.Hooks;
 using ItemSeq = Il2CppSystem.Collections.Generic.IEnumerable<Last.Data.User.OwnedItemData>;
 using ItemList = Il2CppSystem.Collections.Generic.List<Last.Data.User.OwnedItemData>;
@@ -29,15 +29,15 @@ namespace BraveNewWorld.PR
     //    RelicRules (the dual wield and grip rules' switch).
     //
     //  * NoGainz and the Veldt (bnw 3.0/asm/noexp_overhaul.asm, in BNW's ROM at C2/5DAB): with the Config
-    //    menu's "Exp. Gain" off, or in a battle on the Veldt, no EXP (and so no EP: XP/8 x SP), SP still
+    //    menu's "XP Gain" off, or in a battle on the Veldt, no EXP (and so no EP: XP/8 x SP), SP still
     //    banks, and the gil is doubled. The PR builds the result in BattleResultProvider.Genelate (EXP: a
-    //    prefix after BattleRewards' raises it to 0; SP for those who would have shared the EXP is banked in
-    //    the postfix, since EsperHooks banks only for characters with EXP) and pays the gil in
+    //    suppression runs after monster EXP is restored; the result callback banks SP for the characters
+    //    who would have shared the EXP) and pays the gil in
     //    BattleController.SaveGil from BattleAddExpPlug.GetGil (decompiled: not from the result's gil), so the
     //    doubling is a GetGil postfix (it also feeds the result screen through Genelate's gilValue).
     //    The Veldt: the PR's own test, BeastFieldEncount.IsBeastField() (Veldt ground under the walking party,
     //    the one that draws the fight from the Veldt table, EncounterLot.RunEncount). Config [Battle] NoGainz
-    //    (off; the in-game Config row "Exp. Gain") and [Battle] VeldtRewards (on).
+    //    (off; the in-game Config row "XP Gain") and [Battle] VeldtRewards (on).
     static class BattleExtras
     {
         internal static ConfigEntry<bool> NoGainz, VeldtRewards;
@@ -49,22 +49,18 @@ namespace BraveNewWorld.PR
         public static void Apply(Harmony h, ConfigFile config)
         {
             NoGainz = config.Bind("Battle", "NoGainz", false,
-                "BNW's NoGainz (the in-game Config menu's Exp. Gain row, Off): battles give no EXP and no EP (SP still " +
+                "BNW's NoGainz (the in-game Config menu's XP Gain row, Off): battles give no XP and no EP (SP still " +
                 "banks) and twice the gil.");
             VeldtRewards = config.Bind("Battle", "VeldtRewards", true,
                 "As in BNW 3.0: battles on the Veldt give no EXP and no EP (SP still banks) and twice the gil.");
 
             Hooks.Patch(h, typeof(ItemFilters), "GetEquipItems", typeof(BattleExtras), postfix: nameof(EquipItems_Postfix));
             Hooks.Patch(h, typeof(OwnedCharacterData), "get_HasTwoSwordStyle", typeof(BattleExtras), postfix: nameof(TwoSword_Postfix));
-            var gen = AccessTools.Method(typeof(BattleResultProvider), "Genelate");
-            // after BattleRewards' prefix (it raises EXP to the defeated monsters' total)
-            Hooks.Patch(h, gen, typeof(BattleExtras), prefix: nameof(Result_Prefix), postfix: nameof(Result_Postfix),
-                priority: Priority.Last);
-            Hooks.Patch(h, typeof(BattleAddExpPlug), "GetGil", typeof(BattleExtras), postfix: nameof(Gil_Postfix));
 
             PrKit.ConfigRows.Add(h, new PrKit.ConfigRow
             {
-                Type = RowType, Key = "ExpGain", Name = "Exp. Gain",
+                Type = RowType, Key = "ExpGain", Name = "XP Gain",
+                Offered = () => BnwGate.Active,   // a host mod's game without BNW's rules has no NoGainz
                 Help = "Off: battles give no EXP or EP (SP still banks) and twice the gil (BNW's NoGainz).",
                 Get = () => !NoGainz.Value,
                 Set = v =>
@@ -72,7 +68,7 @@ namespace BraveNewWorld.PR
                     if (NoGainz.Value == !v) return;
                     if (PrKit.TestRun.Running || FormulaProbe.Running) NoGainz.ConfigFile.SaveOnConfigSet = false;   // a test run saves nothing of the player's
                     NoGainz.Value = !v;
-                    Plugin.L.LogInfo($"[rewards] Exp. Gain {(v ? "on" : "off (NoGainz)")}");
+                    Plugin.L.LogInfo($"[rewards] XP Gain {(v ? "on" : "off (NoGainz)")}");
                 },
             });
             Plugin.L.LogInfo($"[rewards] NoGainz {(NoGainz.Value ? "on" : "off")}, Veldt rule {(VeldtRewards.Value ? "on" : "off")}; " +
@@ -212,35 +208,31 @@ namespace BraveNewWorld.PR
             return RewardRules.NoExp(NoGainz != null && NoGainz.Value, veldt);
         }
 
-        public static void Result_Prefix(BattleResultProvider __instance, ref int expValue, int gilValue, out bool __state)
+        internal static bool SuppressExperience(BattleRewardContext reward)
         {
-            if (!BnwGate.Active) { __state = default; return; }
-            __state = false;
-            if (!Hooks.IsA<BattleResultProvider>(__instance)) return;
             try
             {
-                if (!NoExp(out bool veldt)) return;
-                __state = true;
-                int before = expValue;
-                expValue = 0;
+                if (!NoExp(out bool veldt)) return false;
+                int before = reward.Experience;
+                reward.Experience = 0;
                 var battle = BattlePlugManager.Instance();
-                Plugin.L.LogInfo($"[rewards] {(veldt ? "on the Veldt" : "NoGainz")}: EXP {before} -> 0, gil {gilValue} (doubled), SP still banks " +
+                Plugin.L.LogInfo($"[rewards] {(veldt ? "on the Veldt" : "NoGainz")}: EXP {before} -> 0, gil {reward.Gil} (doubled), SP still banks " +
                                  $"(formation {battle?.MonsterParty?.Id ?? -1})");
+                return true;
             }
-            catch (Exception e) { Hooks.WarnOnce("BattleExtras.Exp", e); }
+            catch (Exception e) { Hooks.WarnOnce("BattleExtras.Exp", e); return false; }
         }
 
         // SP for the characters who would have shared the EXP (BNW's Add_EP runs for each living character)
-        public static void Result_Postfix(BattleResultData __result, bool __state)
+        internal static void BankSkillPoints(BattleResultData result)
         {
-            if (!BnwGate.Active) return;
-            if (!__state || __result == null || !EsperHooks.Levels || !EsperStore.Available) return;
+            if (result == null || !EsperHooks.Levels || !EsperStore.Available) return;
             try
             {
-                int sp = Math.Max(__result.GetMp, __result.GetAbp);
+                int sp = Math.Max(result.GetMp, result.GetAbp);
                 if (sp <= 0) return;
                 var banked = new List<string>();
-                foreach (var c in __result.CharacterList)
+                foreach (var c in result.CharacterList)
                 {
                     var after = c?.AfterData;
                     var before = c?.BeforData;
@@ -260,19 +252,13 @@ namespace BraveNewWorld.PR
         }
 
         // the gil the party gets (SaveGil) and the result screen shows (Genelate's gilValue)
-        public static void Gil_Postfix(BattleAddExpPlug __instance, ref int __result)
+        internal static int AdjustGil(int gil)
         {
-            if (!BnwGate.Active) return;
-            if (__result <= 0 || !Hooks.IsA<BattleAddExpPlug>(__instance)) return;
-            try
-            {
-                if (!NoExp(out bool veldt)) return;
-                int was = __result, now = RewardRules.Gil(was, NoGainz.Value, veldt);
-                __result = now;
-                Hooks.NoteOnce("gil-x2-" + (veldt ? "veldt" : "nogainz"), () =>
-                    $"[rewards] {(veldt ? "on the Veldt" : "NoGainz")}: gil {was} -> {now} (BNW)");
-            }
-            catch (Exception e) { Hooks.WarnOnce("BattleExtras.Gil", e); }
+            if (gil <= 0 || !NoExp(out bool veldt)) return gil;
+            int adjusted = RewardRules.Gil(gil, NoGainz.Value, veldt);
+            Hooks.NoteOnce("gil-x2-" + (veldt ? "veldt" : "nogainz"), () =>
+                $"[rewards] {(veldt ? "on the Veldt" : "NoGainz")}: gil {gil} -> {adjusted} (BNW)");
+            return adjusted;
         }
     }
 }

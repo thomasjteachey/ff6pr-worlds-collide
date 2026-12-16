@@ -1,24 +1,15 @@
 using System;
 using System.Collections.Generic;
 using HarmonyLib;
-using Last.Data.Master;
-using Last.Data.User;
 using Last.Management;
 using BraveNewWorld.Rules;
+using PrKit.Ff6;
 using Hooks = PrKit.Hooks;
 using SysCall = Last.Interpreter.Instructions.SystemCall.Current;
 
 namespace BraveNewWorld.PR
 {
-    // BNW's join levels (Rules/JoinRules.cs has the rule and the SNES/BNW references). The PR levels a joiner in
-    // SystemCall.Current.JoinCharacter -> CorrectLevel(characterStatusId, isFirstTimeJoin) (decompiled
-    // tools/decomp/events): when the character isn't in the roster (GetOwnedCharactersClone(false)), the average
-    // AddtionalLevel of the other available characters (statusId < 15; 1 when none), plus
-    // correctLevelAtFirstTime[id - 1] on a first join, clamped 1-99, raise only: the exp of that level
-    // (ExpTable.TotalExp, less CharacterStatusExp on a rejoin) into AdditionalExp, the stat-up provider's Execution,
-    // OwnedCharacterClient.SetOwnedCharacter. This prefix takes over: BNW's first-join offsets, no averaging on World of
-    // Balance rejoins (but Shadow's and Setzer's, which stay the PR's own), and BNW's level floors on World of Ruin
-    // recruitments; the raise itself is the PR's own steps above.
+    // BNW's join offsets, rejoin floors, and older-save repair. The kit supplies the PR's recruitment plumbing.
     static class JoinLevels
     {
         internal static bool Enabled = true;
@@ -32,7 +23,7 @@ namespace BraveNewWorld.PR
 
         public static void Apply(Harmony h)
         {
-            Hooks.Patch(h, typeof(SysCall), "CorrectLevel", typeof(JoinLevels), prefix: nameof(CorrectLevel_Prefix));
+            SnesRecruitLevels.Apply(h, ChooseLevel, OnCorrected);
             PrKit.Harness.Register("joinlv", a => SelfTest(), "joinlv: BNW's join levels through the game's own JoinCharacter " +
                 "(World of Balance rejoin keeps its level, World of Ruin rejoin gets BNW's floor, Shadow/Setzer average, a first join's offset); " +
                 "changes the roster and levels for this run only (test runs never save)");
@@ -42,62 +33,42 @@ namespace BraveNewWorld.PR
 
         static bool WorldOfRuin => Last.Interpreter.DataStorage.Instance?.Get(Last.Interpreter.DataStorage.Category.kScenarioFlag2, CollapseFlag) == 1;
 
-        public static bool CorrectLevel_Prefix(int characterStatusId, bool isFirstTimeJoin)
+        static int? ChooseLevel(RecruitLevelContext join)
         {
-            if (!BnwGate.Active) return true;
-            GauRages.CorrectLevel(characterStatusId, isFirstTimeJoin);   // BNW's start rages after this JoinCharacter
-            if (!Enabled) return true;
-            try
-            {
-                int id = characterStatusId;
-                bool wor = WorldOfRuin;
-                int average = Average(id);
-                int target = JoinRules.Target(id, isFirstTimeJoin, wor, average);
-                int before = Level(id);
-                string what = $"{Name(id)} {(isFirstTimeJoin ? "first joins" : "rejoins")} in the World of {(wor ? "Ruin" : "Balance")}";
-                if (target < 0)
-                {
-                    LastJoin = $"{what}: the PR's averaging (BNW keeps it), average {average}, level {before}";
-                    Plugin.L.LogInfo("[joins] " + LastJoin);
-                    return true;
-                }
-                if (target > before) Raise(id, target, isFirstTimeJoin);
-                int after = Level(id);
-                if (id == JoinRules.Banon && isFirstTimeJoin) MarkBanon();
-                bool party = id >= 1 && id <= 14;   // the guests have no World of Ruin floor
-                string rule = isFirstTimeJoin ? $"average {average} {JoinRules.OffsetOf(id):+0;-0;+0}" + (wor && party ? $", floor {JoinRules.RejoinLevel[id - 1]}" : "")
-                    : wor && party ? $"floor {JoinRules.RejoinLevel[id - 1]}" : "no averaging";
-                LastJoin = $"{what}: level {before} -> {after} (BNW: {rule}; the PR's average {average})";
-                Plugin.L.LogInfo("[joins] " + LastJoin);
-                return false;
-            }
-            catch (Exception e) { Hooks.WarnOnce("JoinLevels.CorrectLevel", e); return true; }
-        }
-
-        static OwnedCharacterData Find(Il2CppSystem.Collections.Generic.List<OwnedCharacterData> list, int id)
-        {
-            if (list != null) foreach (var c in list) if (c != null && c.characterStatusId == id) return c;
+            if (!BnwGate.Active) return null;
+            int id = join.CharacterId;
+            GauRages.CorrectLevel(id, join.FirstJoin);
+            if (!Enabled) return null;
+            bool wor = WorldOfRuin;
+            int average = join.PartyAverage;
+            int target = JoinRules.Target(id, join.FirstJoin, wor, average);
+            if (target >= 0) return target;
+            LastJoin = $"{Describe(join, wor)}: the PR's averaging (BNW keeps it), average {average}, level {Level(id)}";
+            Plugin.L.LogInfo("[joins] " + LastJoin);
             return null;
         }
 
-        static int Level(int id) => Find(UserDataManager.Instance()?.GetOwnedCharactersClone(true), id)?.Parameter?.AddtionalLevel ?? 0;
+        static string Describe(RecruitLevelContext join, bool wor) =>
+            $"{Name(join.CharacterId)} {(join.FirstJoin ? "first joins" : "rejoins")} in the World of {(wor ? "Ruin" : "Balance")}";
 
-        static bool Available(int id) => Find(UserDataManager.Instance()?.GetOwnedCharactersClone(false), id) != null;
-
-        // the PR's own average (CorrectLevel): the other available characters, statusId < 15; 1 when there are none
-        static int Average(int id)
+        static void OnCorrected(RecruitLevelContext join, int target, int before, int after)
         {
-            int sum = 0, n = 0;
-            var list = UserDataManager.Instance()?.GetOwnedCharactersClone(false);
-            if (list != null)
-                foreach (var c in list)
-                {
-                    if (c == null || c.characterStatusId == id || c.characterStatusId >= 15 || c.Parameter == null) continue;
-                    sum += c.Parameter.AddtionalLevel;
-                    n++;
-                }
-            return n == 0 ? 1 : sum / n;
+            if (!BnwGate.Active) return;
+            int id = join.CharacterId;
+            if (id == JoinRules.Banon && join.FirstJoin) MarkBanon();
+            int average = join.PartyAverage;
+            bool wor = WorldOfRuin, party = id >= 1 && id <= 14;
+            string rule = join.FirstJoin ? $"average {average} {JoinRules.OffsetOf(id):+0;-0;+0}" + (wor && party ? $", floor {JoinRules.RejoinLevel[id - 1]}" : "")
+                : wor && party ? $"floor {JoinRules.RejoinLevel[id - 1]}" : "no averaging";
+            LastJoin = $"{Describe(join, wor)}: level {before} -> {after} (BNW: {rule}; the PR's average {average})";
+            Plugin.L.LogInfo("[joins] " + LastJoin);
         }
+
+        static int Level(int id) => SnesRecruitLevels.Find(id)?.Parameter?.AddtionalLevel ?? 0;
+
+        static bool Available(int id) => SnesRecruitLevels.Find(id, false) != null;
+
+        static int Average(int id) => SnesRecruitLevels.Average(id);
 
         static void MarkBanon()
         {
@@ -113,9 +84,7 @@ namespace BraveNewWorld.PR
             if (!Enabled || !EsperStore.Available || (EsperStore.Flags & FlagBanonLevel) != 0) return;
             try
             {
-                var bm = Last.Battle.BattlePlugManager.Instance();
-                if (bm != null && bm.IsBattle()) return;
-                if (global::PrKit.FieldMaps.Controller == null) return;
+                if (global::PrKit.SaveRoster.Current == null) return;
                 Repair();
             }
             catch (Exception e) { Hooks.WarnOnce("JoinLevels.Sync", e); }
@@ -129,29 +98,12 @@ namespace BraveNewWorld.PR
             if (here)
             {
                 int average = Average(id), want = JoinRules.BanonRepair(before, average);
-                if (want > 0) Raise(id, want, false);
+                if (want > 0) SnesRecruitLevels.Raise(id, want, false);
                 LastRepair = $"Banon (joined before BNW's +2): level {before} -> {Level(id)} (average {average} +2, at most +5)";
             }
             else LastRepair = $"Banon has left the party: level {before} kept";
             MarkBanon();
             Plugin.L.LogInfo("[joins] " + LastRepair);
-        }
-
-        // CorrectLevel's own raise: the level's total exp, the stat-up provider, the owned-character client
-        static void Raise(int id, int target, bool firstJoin)
-        {
-            var owned = Find(UserDataManager.Instance()?.GetOwnedCharactersClone(true), id);
-            if (owned?.Parameter == null || target <= owned.Parameter.AddtionalLevel) return;
-            var row = MasterManager.Instance?.GetData<ExpTable>(target);
-            if (row == null) return;
-            int exp = row.TotalExp, status = owned.CharacterStatusExp;
-            if (status > 0 && !firstJoin) exp -= status;
-            owned.AdditionalExp = exp;
-            var current = StatusUpProviderInstanceManager.Instance()?.GetCurrentProvider();
-            if (current == null) return;
-            var provider = current.TryCast<Last.Systems.StatusUpProvider>();
-            var result = provider != null ? provider.Execution(owned, DateTime.Now.Millisecond, null) : current.Execution(owned, DateTime.Now.Millisecond, null);
-            if (result != null) new OwnedCharacterClient().SetOwnedCharacter(result);
         }
 
         // ---- test (harness joinlv): the game's own JoinCharacter, each case's expected level by BNW's rule ----
@@ -210,7 +162,7 @@ namespace BraveNewWorld.PR
 
                 // World of Balance rejoin: the others raised past him first, so the PR's averaging would show
                 if (lc < 89)
-                    foreach (int o in roster) if (o != c && Level(o) < lc + 10) Raise(o, lc + 10, false);
+                    foreach (int o in roster) if (o != c && Level(o) < lc + 10) SnesRecruitLevels.Raise(o, lc + 10, false);
                 World(false);
                 int avg = Average(c);
                 Rejoin(c);
@@ -232,7 +184,7 @@ namespace BraveNewWorld.PR
                 {
                     int ls = Level(s);
                     if (ls < 89)   // the others past him, so the averaging shows
-                        foreach (int o in Roster()) if (o != s && Level(o) < ls + 10) Raise(o, ls + 10, false);
+                        foreach (int o in Roster()) if (o != s && Level(o) < ls + 10) SnesRecruitLevels.Raise(o, ls + 10, false);
                     if (Available(s)) SysCall.SecedeCharacter(s, false);
                     avg = Average(s);
                     Join(s);
@@ -260,7 +212,7 @@ namespace BraveNewWorld.PR
                 if (Available(b) && EsperStore.Available)
                 {
                     int lb = Level(b);
-                    if (lb < 89) foreach (int o in Roster()) if (Level(o) < lb + 10) Raise(o, lb + 10, false);
+                    if (lb < 89) foreach (int o in Roster()) if (Level(o) < lb + 10) SnesRecruitLevels.Raise(o, lb + 10, false);
                     int avgB = Average(b), wantB = Math.Max(lb, Math.Min(avgB + 2, lb + 5));
                     EsperStore.Flags &= ~FlagBanonLevel;
                     Sync();

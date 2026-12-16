@@ -21,9 +21,9 @@ namespace BraveNewWorld.PR
         public static void Apply(Harmony h)
         {
             if (!Enabled) return;
-            var calc = typeof(CalcControllerProvider);
-            foreach (var m in new[] { "GetRecoveryStatus", "GetFixedBaseValueRecoveryStatus" })
-                Hooks.Patch(h, calc, m, typeof(ItemHealRules), postfix: nameof(Heal_Postfix));
+            // the kit's override phase: after BattleFormulas' factors, before the observers (DamageLog)
+            if (!PrKit.Ff6.BattleCalcs.RegisterOverride(h, "bnw item heals", Heal))
+                Plugin.L.LogWarning("[items] the kit's battle calc hooks are missing: healing items heal the game's amounts");
         }
 
         // (numerator, denominator, of MP?) for BNW's fractional items, or null
@@ -37,28 +37,28 @@ namespace BraveNewWorld.PR
             _ => null,
         };
 
-        public static void Heal_Postfix(CalcControllerProvider __instance, ICalcResult __result)
+        // GetRecoveryStatus / GetFixedBaseValueRecoveryStatus results of the fractional items, or null
+        internal static PrKit.Ff6.CalcOverride? Heal(PrKit.Ff6.BattleCalc calc)
         {
-            if (!BnwGate.Active) return;
-            if (!Enabled || __instance == null || __result == null) return;
+            if (!BnwGate.Active) return null;
+            if (!Enabled || (calc.Site != PrKit.Ff6.CalcSite.Recovery && calc.Site != PrKit.Ff6.CalcSite.FixedBaseRecovery)) return null;
             try
             {
-                var item = __instance.item?.Item;
-                if (item == null) return;
+                var item = calc.Provider?.item?.Item;
+                if (item == null) return null;
                 var f = Fraction(item.Id);
-                if (f == null) return;
-                if (__result.GetHitType() != HitType.Recovery) return;
-                var target = __instance.target;
-                if (target == null) return;
+                if (f == null) return null;
+                if (calc.NativeHitType != HitType.Recovery) return null;
+                var target = calc.Provider.target;
+                if (target == null) return null;
                 int max = f.Value.Mp ? target.ConfirmedMaxMp() : target.ConfirmedMaxHp();
-                if (max <= 0) return;
+                if (max <= 0) return null;
                 int want = Math.Max(1, max * f.Value.Num / f.Value.Den);
-                int was = __result.GetValue(false);
-                __result.SetValue(want);
-                Last = $"item {item.Id}: the PR's {was} -> BNW's {want} ({f.Value.Num}/{f.Value.Den} of max {(f.Value.Mp ? "MP" : "HP")} {max})";
+                Last = $"item {item.Id}: the PR's {calc.Value} -> BNW's {want} ({f.Value.Num}/{f.Value.Den} of max {(f.Value.Mp ? "MP" : "HP")} {max})";
                 if (Applied++ < 5) Plugin.L.LogInfo("[items] " + Last);
+                return new PrKit.Ff6.CalcOverride(want);
             }
-            catch (Exception e) { Hooks.WarnOnce("ItemHealRules", e); }
+            catch (Exception e) { Hooks.WarnOnce("ItemHealRules", e); return null; }
         }
     }
 }

@@ -4,7 +4,6 @@ using BraveNewWorld.Rules;
 using HarmonyLib;
 using Last.Data.User;
 using Last.Interpreter;
-using Last.Interpreter.Instructions;
 using Last.Management;
 using PrKit.Ff6;
 using Harness = PrKit.Harness;
@@ -15,15 +14,8 @@ namespace BraveNewWorld.PR
     // BNW's menu-side rules (readme audit batch C, 2026-11-21; the porter's half is tools/port_bnw_menus.py):
     //
     //  * Umaro's equip menu unlocked ("Bare Naked Yeti", readme 1779-1787; c3.asm:123-125, C3/1E6E CMP #$0E: the
-    //    equip menu's Umaro check now compares with a character no menu shows). The PR locks him in code:
-    //    Serial.FF6.Management.CharacterInfomationData.IsChangeEquipmentOnlyAccessory(id) is "return id == 14"
-    //    (tools/decomp/bnw_menus); its menu restriction lists keep Umaro out of Magic only (Equipment's list is
-    //    the guests 15-32), so the Equip menu already opens for him with only the relic slots changeable. That
-    //    method's machine code (RVA 0x4421B0: 83 FA 0E 0F 94 C0 C3, 7 bytes) is shared with three battle lambdas
-    //    (v == BattleFlagType.NoARBattle): a Harmony detour would change those too. Every caller reaches it
-    //    through the class's vtable (CharacterInfomationProvider.IsChangeEquipmentOnlyAccessory: mov rax,[rcx] /
-    //    jmp [rax+0x1F0]; tools/ghidra/callers.py: no direct calls), so the plugin points that one vtable entry
-    //    at its own function: the shared code is never touched, the lambdas keep the game's.
+    //    equip menu's Umaro check now compares with a character no menu shows). The shared accessory
+    //    check lets his equipment menu use every slot.
     //  * SysCalls from the porter's scripts (a prefix on External.Misc.SystemCall, as ShopCalls' "BNW:" names;
     //    ShopCalls leaves "BNW_MENUS:" alone):
     //      BNW_MENUS:respec                    Ultros's EL respec (ca_cb_cc.asm:499-562): for each party member
@@ -36,24 +28,37 @@ namespace BraveNewWorld.PR
     {
         internal static bool UmaroEquip = true, Respec = true;
         internal static string LastRespec = "", LastUmaroUnequip = "";
-        const string Prefix = "BNW_MENUS:";
+        static string UmaroState => UmaroEquip ? SnesEquipmentAccess.State : "off";
+        const string Namespace = "BNW_MENUS";
 
         public static void Apply(Harmony h)
         {
-            UmaroEquipment.Apply(() => UmaroEquip);
-            Plugin.L.LogInfo($"[menus] Umaro's equip menu: {UmaroEquipment.State}");
-            var m = AccessTools.Method(typeof(External.Misc), "SystemCall");
-            if (m == null) Plugin.L.LogWarning("[menus] no External.Misc.SystemCall: Ultros's respec and Umaro's unequip are off");
-            else Hooks.Patch(h, m, typeof(MenuRules), prefix: nameof(SystemCall_Prefix));
+            if (UmaroEquip) SnesEquipmentAccess.Register(AccessoryPolicy);
+            Plugin.L.LogInfo($"[menus] Umaro's equip menu: {UmaroState}");
+            if (!PrKit.EventSystemCalls.RegisterNamespace(h, Namespace, RunSystemCall))
+                Plugin.L.LogWarning("[menus] no External.Misc.SystemCall: Ultros's respec and Umaro's unequip are off");
             Harness.Register("bnwrespec", _ => "bnwrespec: " + RespecParty(),
                 "bnwrespec: Ultros's EL respec on the party now (unequip, ELs back to the bank, HP/MP filled; no gil; memory only)");
-            Harness.Register("umaroequip", _ => SelfTest(),
-                "umaroequip: what the game's equip menu asks (IsChangeEquipmentOnlyAccessory) for Umaro and Terra");
+            Harness.Register("umaroequip", args => args.Length > 0 && args[0] == "fallback" ? TestFallback() : SelfTest(),
+                "umaroequip [fallback]: the equip menu's accessory restriction for Umaro and Terra");
         }
 
         // --- Umaro's equip menu --------------------------------------------------------------------------
 
         static bool selfTested;
+
+        static bool? AccessoryPolicy(int characterStatusId, bool _)
+        {
+            if (!BnwGate.Active) return null;
+            return UmaroEquip && characterStatusId == RespecRules.Umaro ? false : null;
+        }
+
+        static string TestFallback()
+        {
+            bool enabled = UmaroEquip;
+            try { UmaroEquip = false; return SelfTest(); }
+            finally { UmaroEquip = enabled; }
+        }
 
         // the game's own question, asked the way its menus ask it (the provider's virtual call)
         internal static string SelfTest()
@@ -63,7 +68,7 @@ namespace BraveNewWorld.PR
                 var prov = Serial.ProviderManager.Instance?.CharacterInfomationProvider;
                 if (prov == null) return "umaroequip: no CharacterInfomationProvider yet";
                 bool umaro = prov.IsChangeEquipmentOnlyAccessory(RespecRules.Umaro), terra = prov.IsChangeEquipmentOnlyAccessory(1);
-                return $"umaroequip: {UmaroEquipment.State}; only relics: Umaro {umaro}, Terra {terra} " +
+                return $"umaroequip: {UmaroState}; only relics: Umaro {umaro}, Terra {terra} " +
                        $"({(!umaro && !terra ? "ok: BNW" : umaro && UmaroEquip ? "FAIL: still locked" : "the PR's lock")})";
             }
             catch (Exception e) { return "umaroequip: error " + e.Message; }
@@ -75,34 +80,24 @@ namespace BraveNewWorld.PR
         {
             if (selfTested || Serial.ProviderManager.Instance?.CharacterInfomationProvider == null) return;
             selfTested = true;
-            if (UmaroEquipment.RetryWhenReady())
-                Plugin.L.LogInfo("[menus] Umaro's equip menu, again: " + UmaroEquipment.State);
+            if (UmaroEquip && SnesEquipmentAccess.RetryWhenReady())
+                Plugin.L.LogInfo("[menus] Umaro's equip menu: " + UmaroState);
             Plugin.L.LogInfo("[menus] " + SelfTest());
         }
 
         // --- SysCalls ------------------------------------------------------------------------------------
 
-        public static bool SystemCall_Prefix(MainCore mc, ref int __result)
+        static int RunSystemCall(MainCore _, string command)
         {
-            if (!BnwGate.Active) return true;
-            string name;
             try
             {
-                var sv = mc?.op?.sValues;
-                name = sv != null && sv.Length > 0 ? sv[0] : null;
-            }
-            catch { return true; }
-            if (name == null || !name.StartsWith(Prefix)) return true;
-            __result = 0;
-            try
-            {
-                var parts = name.Substring(Prefix.Length).Split(' ');
+                var parts = command.Split(' ');
                 if (parts[0] == "respec") LastRespec = RespecParty();
                 else if (parts[0] == "umaro_unequip" && parts.Length == 2) LastUmaroUnequip = UnequipUmaro(parts[1] == "all");
-                else Plugin.L.LogWarning($"[menus] unknown call {name}");
+                else Plugin.L.LogWarning($"[menus] unknown call {Namespace}:{command}");
             }
             catch (Exception e) { Hooks.WarnOnce("MenuRules.SystemCall", e); }
-            return false;
+            return 0;
         }
 
         // the party's own data (UserDataManager's list, as HarnessItems.Members)

@@ -365,6 +365,7 @@ namespace BraveNewWorld.PR
 
         static void EnteredCell((int MapId, int Revision, Vector2Int From, Vector2Int To, bool CanContinue) step)
         {
+            if (!BnwGate.Active) return;
             var field = new ActiveField(step.MapId, step.Revision);
             if (!Enabled || scannedField != field || !cells.Contains(step.To)) return;
             // no wait for a free field: the heal is data only, so a native event the step started (the save point's

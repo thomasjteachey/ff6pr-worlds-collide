@@ -42,8 +42,8 @@ namespace BraveNewWorld.PR
         {
             Enabled = config.Bind("Battle", "InformativeMiss", true,
                 "BNW's informative misses: a status attack shows Null on an immune target and Fail when the status was evaded (English).").Value;
-            // the kit's postfix on CheckForceMissCondition runs last (Priority.Last): after CommandRules'
-            // Spirit evasion and AuditRules' Imp miss, as BattleUi's own did by coming after them in Plugin.cs
+            // the kit sorts the outcomes of StatusChanges, which include the forced misses of CommandRules'
+            // Spirit evasion and AuditRules' Imp policy
             SnesInformativeMiss.Apply(h, new SnesInformativeMissMod { Name = "Brave New World", Tag = "[battle ui]", Enabled = () => BnwGate.Active && Enabled });
             Harness.Register("bnwui", Command, "bnwui miss | show <enemy> <fail|null|miss> | popup <fail|null|miss> [enemy] | gau | rages | " +
                 "status <slow|haste|stop> <party slot>: BNW's battle UI self-tests (Fail/Null, Rage list, ATB colours)");
