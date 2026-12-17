@@ -726,6 +726,12 @@ def build(out):
         shutil.copy2(port_ai.ORIGINS, os.path.join(gen, "data", os.path.basename(port_ai.ORIGINS)))
     else:
         print(f"bundle: no {os.path.basename(port_ai.ORIGINS)} (the kit's): seeds keep the PR's vanilla AI remnants")
+    # the kit's tables of SNES bits and counting rules the remaster keeps natively: every FF6 port reads them
+    # (port.py: port_native_counters, port_native_bits), and a kit that stops without them stops the seed
+    import port_native_bits
+    import port_native_counters
+    for path in (port_native_bits.DATA, port_native_counters.DATA):
+        shutil.copy2(path, os.path.join(gen, "data", os.path.basename(path)))
     # no SNES ROM in the bundle: the generator is ROM-free (wc_seed.py ROMFREE), WC's input the
     # ROM's data tables only (tools/wc_basedata.py), made here from the ROM on this machine
     import wc_basedata
