@@ -2439,6 +2439,7 @@ namespace WorldsCollide.PR
             if (name == "warp_world" || name == "warp_world_wor") return Plan_warp_world(name);
             if (name == "warp_engulf") return Plan_warp_engulf(name);
             if (name == "minimap") return Plan_minimap(name);
+            if (name == "minimap_decides") return Plan_minimap_decides(name);
             if (name == "newgame_rows") return Plan_newgame_rows(name);
             if (name == "flashes") return Plan_flashes(name);
             if (name == "flashes_scan") return Plan_flashes_scan(name);
