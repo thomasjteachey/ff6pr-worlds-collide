@@ -230,8 +230,11 @@ namespace BraveNewWorld.PR
             {
                 if (global::PrKit.SaveRoster.Current == null) return;
                 var notes = new List<string>();
+                var taught = EquipmentTaught();
                 foreach (var c in StartSkills.Owned().ToList())
                 {
+                    var dropped = DropStaleProgress(c, taught);
+                    if (dropped.Count > 0) notes.Add($"{c.Name}: progress on [{string.Join(" ", dropped)}] cleared (nothing in BNW teaches them)");
                     if (c.characterStatusId >= 13) continue;
                     // magic only (ability group 1): ids 31-84 also hold abilities BNW made non-magic (StrayMagic)
                     var spells = StartSkills.Known(c, SnesNaturalMagic.First, SnesNaturalMagic.Last)
@@ -250,6 +253,42 @@ namespace BraveNewWorld.PR
                 Plugin.L.LogInfo("[spell bank] older save: " + LastRepair);
             }
             catch (Exception e) { Hooks.WarnOnce("SpellBank.Repair", e); }
+        }
+
+        // BNW learns no spell in battle except from equipment rows that still teach (learning.csv type 4, a rate
+        // above 0: Memento Ring's Rerise). Saves from before the kit read those rows (BNW 0.26.127 and older) could
+        // pick up progress from the PR's stock equipment (Iceguard's Ice 2 ...), which BNW disables: that progress
+        // could never finish and left a greyed spell in the Magic list. Such progress goes back to 0.
+        const int EquipmentLearning = 4, AbilityContent = 4;   // learning.csv type_id; content.csv type_id of an ability
+
+        static HashSet<int> EquipmentTaught()
+        {
+            var mm = MasterManager.Instance;
+            var rows = mm?.GetList<Learning>();
+            if (rows == null) return null;
+            var taught = new HashSet<int>();
+            foreach (var row in rows.Values)
+            {
+                if (row == null || row.TypeId != EquipmentLearning || row.Value2 <= 0) continue;
+                var content = mm.GetData<Content>(row.ContentId);
+                if (content != null && content.TypeId == AbilityContent) taught.Add(content.TypeValue);
+            }
+            return taught;
+        }
+
+        static List<int> DropStaleProgress(OwnedCharacterData c, HashSet<int> taught)
+        {
+            var dropped = new List<int>();
+            if (taught == null) return dropped;
+            foreach (var a in StartSkills.Entries(c).ToList())
+            {
+                if (a.SkillLevel <= 0 || a.SkillLevel >= Mastered || a.Ability.AbilityGroupId != MagicGroup || taught.Contains(a.Ability.Id)) continue;
+                // a spell bought with SP is at 100 in some copy: Repair mends the other copy, leave it
+                if (StartSkills.Entries(c, a.Ability.Id).Any(x => x.SkillLevel >= Mastered)) continue;
+                a.SkillLevel = 0;
+                if (!dropped.Contains(a.Ability.Id)) dropped.Add(a.Ability.Id);
+            }
+            return dropped;
         }
 
         // Harness `spells [status id] [learn <ability>]`: each character's commands and spells in both copies;

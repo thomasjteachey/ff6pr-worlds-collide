@@ -1,6 +1,6 @@
 {
  "source": "github.com/thomasjteachey/ff6pr-brave-new-world",
- "commit": "cb200358fde0d50893d1dc2ba391f46ba6fe51e5",
+ "commit": "094e44dc0b494c2aeb589626a860da602996f827",
  "from": [
   "pr/plugin/BnwPlugin (all but Plugin.cs)",
   "pr/plugin/Rules -> Rules/"
@@ -77,7 +77,7 @@
   "ShopCalls.cs": "eeda80fdf79de2d0573d09433cddcc33f2c5a172f5dbe0638cadb0497179c808",
   "SlotRules.cs": "bda866af25f75f076d47a185ad56a8698732e928e9d959f97f3917573243d2a7",
   "SpecialCommands.cs": "8eb6188f61609709051b8bf4f2e6ac639894d6f4a9063834b7fd6d0936f47280",
-  "SpellBank.cs": "db8ec6fa0724475666301fd5ff34f8dba146816a2c71d37c79a54a1fa75c8ee0",
+  "SpellBank.cs": "8283584ef3feaac028ae1be17cea995a65a3578e85329a041c5fa06062161fd0",
   "StatusTicks.cs": "7e46280f10f7f18f8e189a4b12b1a0bf191d6c04b573181cd7593033f12744ea",
   "StrayMagic.cs": "b25af0baf9bcd730eea550c7af399ddb6da9d14986f046d1287e65f5376ac0f0",
   "TestKitHotkey.cs": "0bc4848f5ce3f4ad2dbf51e8a97bda7e9b27490f491b0d820de4c6282a6ecdda",
