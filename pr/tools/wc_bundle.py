@@ -718,6 +718,14 @@ def build(out):
     import bnw_text      # the menu font's text table the description reader decodes with (data/vwf.tbl)
     for path in (port_encounters.VANILLA_BOXES, port_encounters.SNES_PR_MAPS, bnw_text.VWF_TBL):
         shutil.copy2(path, os.path.join(gen, "data", os.path.basename(path)))
+    # the PR's copies of vanilla AI in its battle scripts, by SNES origin: the port drops them where WC's AI runs
+    # (port_ai.drop_vanilla_ai_remnants); without the table a seed keeps them. (A kit before ffpr-kit PR 83 looks
+    # only in this repository's pr/data: the bundle then goes without it, as before.)
+    import port_ai
+    if os.path.exists(port_ai.ORIGINS):
+        shutil.copy2(port_ai.ORIGINS, os.path.join(gen, "data", os.path.basename(port_ai.ORIGINS)))
+    else:
+        print(f"bundle: no {os.path.basename(port_ai.ORIGINS)} (the kit's): seeds keep the PR's vanilla AI remnants")
     # no SNES ROM in the bundle: the generator is ROM-free (wc_seed.py ROMFREE), WC's input the
     # ROM's data tables only (tools/wc_basedata.py), made here from the ROM on this machine
     import wc_basedata
