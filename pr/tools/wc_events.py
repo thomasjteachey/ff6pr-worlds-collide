@@ -1989,10 +1989,28 @@ def south_figaro():
     return sc
 
 
+# The WoR throne room (PR map 260). The SNES has one throne room (map 58) for both worlds, so
+# WC's throne check stays open in the WoR; the PR split the room in two, and its WoR copy has no
+# Edgar layer or script of its own. build() adds both (wc_npcs.wor_throne_layer).
+WOR_THRONE_ROOM = ("map_20371", "Map_20371", "Map_20371_13")
+
+
+def wor_throne_rel(name):
+    group, folder, room = WOR_THRONE_ROOM
+    return f"{group}/Assets/GameAssets/Serial/Res/Map/{folder}/{room}/{name}"
+
+
 def figaro_castle_wob():
-    """Figaro Castle in the WoB (WC event/figaro_castle_wob.py, gate Edgar; map 34): the seed's
-    reward on talking to the throne NPC, with no Edgar story scene.  The reward NPC is entity 18;
-    entity 20 is the unrelated soldier below the throne."""
+    """Figaro Castle's throne (WC event/figaro_castle_wob.py, gate Edgar; map 34, and in the WoR
+    map 260): the seed's reward on talking to the throne NPC, with no Edgar story scene.  The
+    reward NPC is entity 18; entity 20 is the unrelated soldier below the throne.  The same script
+    serves the WoR throne room's copy of the layer."""
+    sc = figaro_throne_reward()
+    return [(sc, S.path("sc_e_0029")),
+            (copy.deepcopy(sc), os.path.join(P.VANILLA, *wor_throne_rel("sc_e_0029.json").split("/")))]
+
+
+def figaro_throne_reward():
     sc = S.load("sc_e_0029")
     assert sc["Mnemonics"][12]["operands"]["sValues"][0].endswith("エドガー"), "Figaro WoB changed"
     S.hook(sc, 1, "wc_reward", [
@@ -4493,6 +4511,38 @@ def figaro_throne_map():
     return sc
 
 
+def figaro_throne_wor_map():
+    """Figaro Castle's throne room in the WoR (sc_map_20371_13): the throne check's layer
+    (ev_e_0029, written by build()) while the check is open, once the Tentacles are beaten.
+    In WC's SNES game the castle's inside doors stay blocked in the WoR until then (event/
+    airship.py set_wor_bits, BLOCK_INSIDE_DOORS_FIGARO_CASTLE); the PR's WoR castle is always
+    open, so the Figaro Castle Engine check's done flag stands in for those doors."""
+    sc = S.load("sc_map_20371_13")
+    ms = sc["Mnemonics"]
+    assert [m["mnemonic"] for m in ms] == ["Nop", "PlayBGM", "Exit"], "WoR throne changed"
+    S.hook(sc, 1, "wc_throne", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        if_flag(WC_FLAGS, CHECK_FLAGS["figaro_castle_wob"], 1, "@vanilla"),
+        if_flag(WC_FLAGS, CHECK_FLAGS["figaro_castle_wor"], 0, "@vanilla"),
+        S.op("SetEntities", s=["ev_e_0029"]),
+    ])
+    return sc
+
+
+def wor_throne_files(out_root):
+    """The WoR throne room's copy of the throne check's layer, registered with the room's copy of
+    sc_e_0029 (figaro_castle_wob writes it) in the castle's package."""
+    import wc_npcs
+    layer = wc_npcs.wor_throne_layer(S.load_path(os.path.join(P.VANILLA, *wc_npcs.WOB_THRONE.split("/"))))
+    dest = os.path.join(out_root, *wc_npcs.WOR_THRONE.split("/"))
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    with open(dest, "w", encoding="utf-8") as f:
+        json.dump(layer, f, ensure_ascii=False, separators=(",", ":"))
+    group, folder, room = WOR_THRONE_ROOM
+    S.list_in_map(out_root, group, folder, room, ["sc_e_0029"], entities=["ev_e_0029"])
+    return [wc_npcs.WOR_THRONE, f"{group}/Assets/GameAssets/Serial/Res/Map/{folder}/package.json"]
+
+
 # Leo's grave layer's man and boy (ev_e_0552_2: entities 174, 175), whom the burning house's crowd
 # (ev_e_0523: entities 151, 149, the same NPCs and scripts) duplicates while that check is open
 def thamasa_burning_map():
@@ -5660,7 +5710,7 @@ SCRIPTS = [opening, blackjack_helm, falcon_helm, blackjack_party_npc, falcon_par
            south_figaro_cave_ledge, south_figaro_cave_town_exit,
            doma_siege_start, doma_siege, phoenix_cave_entry, phoenix_cave_map, phoenix_cave, narshe_battle_map, narshe_lineups,
            narshe_battle_start, narshe_battle, opera_scripts, camp_scripts, moogle_defense_ask, moogle_defense_party,
-           moogle_defense, event_timers, blackjack_deck, narshe_town, figaro_castle_map, figaro_throne_map, figaro_shops, thamasa_burning_map,
+           moogle_defense, event_timers, blackjack_deck, narshe_town, figaro_castle_map, figaro_throne_map, figaro_throne_wor_map, figaro_shops, thamasa_burning_map,
            esper_mountain_map, wor_figaro_stuck_map, kt_skip, kt_demon_drop, ebots_rock_fight_a, ebots_rock_fight_b, ebots_rock_a, ebots_rock_b, ebots_rock_evening,
            ebots_rock_chest, burning_house, mines_1f_map, whelk_start, whelk,
            quest_checkpoint_start, quest_checkpoint_south, quest_checkpoint_north, quest_zozo_clock, bum_rush_last,
@@ -5814,6 +5864,7 @@ def build(out_root):
     # WC's ghost merchant in the Phantom Forest (phantom_forest_map places its layer)
     written += [r for r in ghost_shop_files(out_root) if r not in written]
     written += [r for r in burning_house_wake_files(out_root) if r not in written]
+    written += [r for r in wor_throne_files(out_root) if r not in written]
     written += [r for r in fanatics_tower_trigger_files(out_root) if r not in written]
     S.require_continuations(out_root, S.field_scripts(out_root, written))
     return written
