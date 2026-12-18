@@ -1630,8 +1630,18 @@ class WcScripts(unittest.TestCase):
         at = next(i for i, m in enumerate(ms) if m.get("label") == "wc_cyan_hide")
         puppet = next(m for m in ms[at:at + 4] if m["mnemonic"] == "SetPuppet")
         self.assertEqual((puppet["operands"]["iValues"][1], ms[puppet["operands"]["iValues"][2] + 1]["mnemonic"]), (-3, "Hide"))
+        # The user's seed uww3davn1ct5 (Cyan in slot 3): vanilla's placing and gathering puppet slots
+        # 1-3 and -3 together, two puppets on one actor, and the scene hung. WC's own: slots 1-4, no -3.
+        for label, ids in (("wc_wake_places", [-1001, -1002, -1003, 0, -1004]), ("wc_wake_gather", [-1001, -1002, -1003, -1004])):
+            at = next(i for i, m in enumerate(ms) if m.get("label") == label)
+            got = [m["operands"]["iValues"][1] for m in ms[at:at + 8] if m["mnemonic"] == "SetPuppet"]
+            self.assertEqual(got, ids, f"{label}: the party slots, never Cyan's own actor")
         st, _ = self.new_game()
         run = Run(script, st)
+        calls = [t[2][0] for t in run.trace if t[1] == "Call"]
+        self.assertNotIn(29, calls, "not vanilla's placing")
+        self.assertNotIn(77, calls, "not vanilla's gathering")
+        self.assertIn(100, calls, "the leader shown again")
         order = [t[3][0] if t[1] == "SysCall" else t[1] for t in run.trace if t[1] in ("SysCall", "Msg")]
         self.assertIn("WC:park_actors", order, "Cyan's actor parked")
         self.assertLess(order.index("WC:park_actors"), order.index("Msg"), "before the reward's line")
