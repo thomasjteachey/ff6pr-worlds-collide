@@ -2822,6 +2822,16 @@ class WcPort(unittest.TestCase):
             signals = [m for m in ms if m["mnemonic"] == "VariableAssign"
                        and m["operands"]["iValues"][:2] == [9, 1]]
             self.assertTrue(signals, f"Chadarnook form {enemy} never signals sc_b_2016")
+            # The signal comes after the turn's act (IsEnemyAttackJump, as the PR's sc_ai_11E), never
+            # before a table opens: set first, the painting swapped back on arrival, the demon's timer
+            # reset never ran, and the overlapping swaps left the demon invisible but targetable
+            # (a streamer's run, seed uww3davn1ct5, 0.6.75).
+            names = [m["mnemonic"] for m in ms]
+            self.assertIn("IsEnemyAttackJump", names, f"Chadarnook form {enemy}: no after-act signal")
+            for i, m in enumerate(ms):
+                if m in signals:
+                    nxt = next((n for n in names[i + 1:] if n in ("StartTable", "EndTable")), None)
+                    self.assertEqual(nxt, "EndTable", f"Chadarnook form {enemy}: signal at {i} before its act")
 
     def test_reported_coliseum_wager(self):
         """Moogle Cup seed r8spo3v65wxh: X-Potion fights Wyvern for Ragnarok."""
