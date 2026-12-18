@@ -927,8 +927,14 @@ can be switched to at the title screen; "Play without a seed" = the game's own d
   command 9 (Revert, listed only in Trance) and only Zozo's Maduin scene adds Trance (8)
   (Current.AddComamndTrance = OwnedCharacterClient.AddCommand(Terra, 8), decompiled): no one could
   Morph in a WC game. WcEvents.GiveMorph (WcObjectives.Poll) gives 8 to every owned holder of 9,
-  usable at morph points > 7 as in vanilla; a non-Terra holder (-com deals Morph to one character)
-  Morphing in battle is untested. (8) The forest's walk to the healing spring (ev_e_0158) is cut,
+  usable at morph points > 7 as in vanilla. A non-Terra holder (-com deals Morph to any character)
+  Morphing in battle threw in the game's InstantiateManager.ChangePlayerMotions: the Trance motions are
+  Terra's alone and it takes their first sprite unchecked (decompiled tools/decomp/trance_any), so
+  TranceConditionFunction.Start stopped (no Trance, no gauge). WcEvents.Motions_Prefix gives a character
+  with no Trance motions Terra's (character 1, job 1): whoever Morphs turns into Esper Terra, as on the
+  SNES, and back when Trance ends. The PC test 2026-12-17 (harness `wcmorph party 15`, then
+  `act pN 8 0 pN`): Sabin and Relm in Trance as Esper Terra, gauges shown, Trance ended on time and
+  both back in their own sprites, Locke's menu listing Trance; no exceptions. (8) The forest's walk to the healing spring (ev_e_0158) is cut,
   as WC deletes it (the spring itself stays). Not matched: SNES WC starts the burning house by
   sleeping at Thamasa's inn (in either world); here it stays the house's door. Offline:
   tests/test_wc.py (8 new tests). In-game check requests (`seed=kittest3;preset=moogle cup;
