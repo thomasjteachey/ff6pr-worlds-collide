@@ -4886,36 +4886,93 @@ def zone_eater():
 
 
 def mt_zozo():
-    """Mt. Zozo (WC event/mt_zozo.py; map 474): Cyan's room (sc_e_0735, the start of the letters
-    scene): the seed's reward instead of the scene and Cyan (ScenarioFlag2 109); once done, the
-    vanilla door into the room without the scene."""
-    # WC ("Play Song Cyan"): Cyan's theme, or the reward character's
-    return talk_reward("sc_e_0735", 1, "mt_zozo", [("ScenarioFlag2", 109)], expect="Branch", after_state=True,
-                       theme=14)
-
-
-def mt_zozo_books():
-    """Mt. Zozo's Book of Secrets (WC event/mt_zozo.py: BOOK_OF_SECRETS_CHEST_MT_ZOZO cleared at
-    the start, chest_mod NOPs the chest, its opening and "find key to cyan's chest"): in SNES WC
-    Cyan's chest (map 180's NPC on that bit) isn't there and there's no key. The PR places the
-    sparkling key (ev_e_0736 on Map_30690 = SNES 181: sc_e_0736, ScenarioFlag2 110) once
-    ScenarioFlag2 109 is set, which the mt_zozo check sets; Cyan's chest (sc_e_0737, Map_30681_1,
-    drawn in the room's tiles) then gives the "Books" key item and plays Cyan's gag. In a WC game:
-    no key, and the chest stays locked ("It's locked.", also for a save that took the key before).
+    """Mt. Zozo (WC event/mt_zozo.py esper_item_mod; maps 474 = Cyan's room, 475 = the cliff).
+    WC plays the cliff scene without Cyan: the bird by his spot flies off, the camera follows it,
+    and the reward waits on the cliff until the party takes it. Here (the user, 2026-12-17: "the
+    check should have a cutscene play where a bird flies off and drops a magicite"):
+    * The room's door to the cliff (sc_e_0735): vanilla, which takes the party to the cliff and
+      plays the scene there while ScenarioFlag2 109 is clear. Gate closed (or the check done):
+      to the cliff with no scene. (Before: the reward at the door, no scene, no way out to the cliff.)
+    * The cliff scene (map 475's sc_e_0735_1; map_30680 has an unused copy): the bird flies off
+      (vanilla's bird and camera puppets, no Cyan, no lines), and the sparkle on the cliff
+      (ev_e_0736, vanilla's key to Cyan's chest) appears where it fell; 109 set, so the room and
+      the cliff are in their after-scene state from then on and the sparkle stays until taken.
+    * The sparkle (sc_e_0736): the seed's reward (Cyan's theme, or the reward character's),
+      then vanilla's key line: ScenarioFlag2 110, so Cyan's chest (sc_e_0737, drawn in the room's
+      tiles) opens as vanilla (the Books, Cyan's gag with him in the party). SNES WC deletes the
+      chest and its key; the PR can't take the chest out of the tiles, and it stayed "It's locked."
+      forever (the user, 2026-12-17: "why can't they open the chest"). Check done (a save that
+      took the reward at the door): the sparkle is vanilla's key.
     Returns [(script, vanilla file)]."""
     out = []
-    sc = S.load("sc_map_30690")
+    door = S.path("sc_e_0735")
+    sc = S.load("sc_e_0735")
     ms = sc["Mnemonics"]
-    assert ms[1]["operands"]["iValues"][:3] == [109, 0, 4] and ms[3]["operands"]["sValues"][0] == "ev_e_0736" and \
-        ms[4]["label"], "Mt. Zozo's key changed"
-    wc_jump(sc, 1, 4, "wc_no_key")
-    out.append((sc, S.path("sc_map_30690")))
-    sc = S.load("sc_e_0737")
+    assert "Map_30681_1" in door.replace("\\", "/").split("/") and ms[1]["operands"]["iValues"][:3] == [109, 1, 4] \
+        and ms[2]["operands"]["sValues"][0] == "sc_e_0735_1" and ms[5]["operands"]["iValues"][:2] == [475, 1], \
+        "Cyan's door changed"
+    S.hook(sc, 1, "wc_mt_zozo", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        if_flag(WC_FLAGS, CHECK_FLAGS["mt_zozo"], 1, "@closed"),
+        if_flag("ScenarioFlag2", 109, 1, "@vanilla"),
+    ] + gate("mt_zozo", "@closed") + [
+        S.op("Jump", i=["@vanilla"]),
+        S.label("closed"),                          # or done
+        S.op("Jump", i=[4]),                        # to the cliff, no scene
+    ])
+    out.append((sc, door))
+
+    f = [x for x in S.all_paths("sc_e_0735_1") if "Map_30690" in x.replace("\\", "/").split("/")]
+    assert len(f) == 1, f"the cliff scene: {f}"
+    f = f[0]
+    sc = S.load_path(f)
     ms = sc["Mnemonics"]
-    assert ms[1]["operands"]["iValues"][:3] == [110, 0, 21] and ms[21]["label"] and \
-        ms[22]["operands"]["sValues"][0] == "E0737_00_474_a_01" and ms[8]["operands"]["iValues"][0] == 48, "Cyan's chest changed"
-    wc_jump(sc, 1, 21, "wc_locked")
-    out.append((sc, S.path("sc_e_0737")))
+    assert ms[1]["mnemonic"] == "StopBGM" and ms[2]["operands"]["sValues"][0] == "ev_e_0735" and \
+        ms[4]["mnemonic"] == "FadeIn" and [ms[k]["operands"]["iValues"][:3] for k in (33, 34, 35)] == \
+        [[0, -3, 38], [1, 0, 41], [2, 15, 44]] and ms[47]["label"] and \
+        [ms[k]["operands"]["iValues"][:3] for k in (56, 57)] == [[1, 15, 67], [2, 0, 78]] and \
+        ms[76]["mnemonic"] == "Hide" and ms[86]["mnemonic"] == "Lerp", "the cliff scene changed"
+    S.hook(sc, 1, "wc_mt_zozo", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("SetEntities", s=["ev_e_0735"]),       # the bird
+        S.op("Call", i=["@start"]),
+    ] + S.copy_ops(sc, 4, 5) + [                    # FadeIn
+        S.op("Call", i=[47]),                       # the camera up to the ledge
+        S.op("Wait", r=[0.7]),
+        S.op("Call", i=["@fly"]),                   # the bird flies off, the camera after it
+        S.op("Wait", r=[0.7]),
+        S.op("Call", i=["@ledge"]),                 # back down to where it stood
+        S.op("SetEntities", s=["ev_e_0736"]),       # what it dropped
+        S.op("Wait", r=[1.4]),
+        S.op("Call", i=["@party"]),                 # the camera back to the party
+        flag("ScenarioFlag2", 109),
+        S.op("Exit"),
+        S.label("start", kind=2),
+        S.op("SetPuppet", i=[0, 0, 41], kind=2),    # vanilla's camera and bird spots, no Cyan
+        S.op("SetPuppet", i=[1, 15, 44], kind=2),
+        S.op("ExecPuppet", kind=2),
+        S.op("Return", kind=2),
+        S.label("fly", kind=2),
+        S.op("SetPuppet", i=[0, 15, 67], kind=2),
+        S.op("SetPuppet", i=[1, 0, 78], kind=2),
+        S.op("ExecPuppet", kind=2),
+        S.op("Return", kind=2),
+    ] + puppets("ledge", (0,), lambda k: [S.op("Lerp", i=[14, 17], r=[2], kind=2)])
+      + puppets("party", (0,), lambda k: [S.op("MoveTo", i=[1, 1, -1001], kind=2)]))
+    out.append((sc, f))
+
+    sc = S.load("sc_e_0736")
+    ms = sc["Mnemonics"]
+    assert ms[1]["mnemonic"] == "PlaySE" and ms[2]["operands"]["sValues"][0] == "E0736_00_475_a_01" and \
+        ms[3]["operands"]["iValues"][0] == 9 and ms[4]["operands"]["iValues"][0] == 110, "Cyan's key changed"
+    S.hook(sc, 1, "wc_mt_zozo", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        if_flag(WC_FLAGS, CHECK_FLAGS["mt_zozo"], 1, "@vanilla"),
+        S.op("Call", i=[9]),                        # the sparkle gone
+    ] + give("mt_zozo", [("ScenarioFlag2", 110)], theme=14) + S.copy_ops(sc, 1, 3) + [
+        S.op("Exit"),
+    ])
+    out.append((sc, S.path("sc_e_0736")))
     return out
 
 
@@ -5169,7 +5226,7 @@ SCRIPTS = [opening, blackjack_helm, falcon_helm, blackjack_party_npc, falcon_par
            quest_checkpoint_start, quest_checkpoint_south, quest_checkpoint_north, quest_zozo_clock, bum_rush_last,
            opera_performance, narshe_rooms, thamasa_shops, thamasa_strago_house, south_figaro_basement,
            story_music, story_scenes, phantom_train_scenes, doma_dream, tower_scenes, wor_scenes,
-           thamasa_inn, mt_zozo_books, phantom_forest_map, figaro_cave_siegfried]
+           thamasa_inn, phantom_forest_map, figaro_cave_siegfried]
 
 
 # Lines WC removes that the PR gives no speaker (the user's Deck, 2026-11-12: "i'm gettting
