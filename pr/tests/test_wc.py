@@ -1171,6 +1171,41 @@ class WcScripts(unittest.TestCase):
         self.assertEqual([t[2][0] for t in Run(self.script("sc_map_20050"), vanilla).did("PlayBGM")], [9],
                          "vanilla is unchanged")
 
+    def test_figaro_throne_check_is_in_the_wor_throne_room_too(self):
+        # WC's SNES game has one throne room (map 58) for both worlds: an open throne check waits
+        # there in the WoR (dialog 81: "The Figaro Throne reward exists in both worlds!"), behind
+        # inside doors that open with the Tentacles. The PR's WoR copy (map 260) gets the layer.
+        st, _ = self.new_game()
+        wor = "sc_map_20371_13"
+        self.assertEqual(self.sets(wor, st), [], "the castle's doors: not before the Tentacles")
+        st.set(E.WC_FLAGS, E.CHECK_FLAGS["figaro_castle_wor"], 1)
+        r = Run(self.script(wor), st)
+        self.assertEqual([t[3][0] for t in r.did("SetEntities")], ["ev_e_0029"], "the open check after the Tentacles")
+        self.assertEqual([t[2][0] for t in r.did("PlayBGM")], [8], "the room's music as vanilla")
+        st.set(E.WC_FLAGS, E.CHECK_FLAGS["figaro_castle_wob"], 1)
+        self.assertEqual(self.sets(wor, st), [], "a done check stays gone")
+        vanilla = State()
+        vanilla.set(E.WC_FLAGS, E.CHECK_FLAGS["figaro_castle_wor"], 1)
+        self.assertEqual(self.sets(wor, vanilla), [], "vanilla is unchanged")
+
+        room = os.path.join(self.tmp, *E.wor_throne_rel("").split("/"))
+        layer = load(os.path.join(room, "ev_e_0029.json"))
+        objs = [(g["name"], o) for g in layer["layers"] for o in g["objects"]]
+        self.assertEqual(len(objs), 1, "Edgar only")
+        group, edgar = objs[0]
+        props = {p["name"]: p["value"] for p in edgar["properties"]}
+        self.assertEqual(group, "UpperObject", "the WoR room's walkable floor")
+        self.assertEqual((props["entity_id"], props["script_id"]), (18, 58), "sc_e_0029's actor")
+        wob = load(self.built["sc_e_0029"]) if "20051_13" in self.built["sc_e_0029"] else None
+        here = load(os.path.join(room, "sc_e_0029.json"))
+        self.assertIn("wc_reward", [seg["Label"] for seg in here["Segments"]], "the room's copy is WC's script")
+        if wob is not None:
+            self.assertEqual(here, wob)
+        pkg = load(os.path.join(self.tmp, "map_20371", "Assets", "GameAssets", "Serial", "Res", "Map", "Map_20371", "package.json"))
+        entry = next(m for m in pkg["map"] if m["name"] == "Map_20371_13")
+        self.assertIn("ev_e_0029", [e["name"] for e in entry["entity"]])
+        self.assertIn("sc_e_0029", [e["name"] for e in entry["script"]])
+
     # --- music: WC's SNES game read in the SNES harness (seed gaadl68ix7j4), the user's
     # "what about the story changing other music" (2026-11-12) ---------------------------------
     def bgm(self, name, st, syscalls=None):
@@ -1630,8 +1665,18 @@ class WcScripts(unittest.TestCase):
         at = next(i for i, m in enumerate(ms) if m.get("label") == "wc_cyan_hide")
         puppet = next(m for m in ms[at:at + 4] if m["mnemonic"] == "SetPuppet")
         self.assertEqual((puppet["operands"]["iValues"][1], ms[puppet["operands"]["iValues"][2] + 1]["mnemonic"]), (-3, "Hide"))
+        # The user's seed uww3davn1ct5 (Cyan in slot 3): vanilla's placing and gathering puppet slots
+        # 1-3 and -3 together, two puppets on one actor, and the scene hung. WC's own: slots 1-4, no -3.
+        for label, ids in (("wc_wake_places", [-1001, -1002, -1003, 0, -1004]), ("wc_wake_gather", [-1001, -1002, -1003, -1004])):
+            at = next(i for i, m in enumerate(ms) if m.get("label") == label)
+            got = [m["operands"]["iValues"][1] for m in ms[at:at + 8] if m["mnemonic"] == "SetPuppet"]
+            self.assertEqual(got, ids, f"{label}: the party slots, never Cyan's own actor")
         st, _ = self.new_game()
         run = Run(script, st)
+        calls = [t[2][0] for t in run.trace if t[1] == "Call"]
+        self.assertNotIn(29, calls, "not vanilla's placing")
+        self.assertNotIn(77, calls, "not vanilla's gathering")
+        self.assertIn(100, calls, "the leader shown again")
         order = [t[3][0] if t[1] == "SysCall" else t[1] for t in run.trace if t[1] in ("SysCall", "Msg")]
         self.assertIn("WC:park_actors", order, "Cyan's actor parked")
         self.assertLess(order.index("WC:park_actors"), order.index("Msg"), "before the reward's line")
@@ -2428,6 +2473,7 @@ class WcScripts(unittest.TestCase):
         def run(name, gate_name=None, **kw):
             st = kw.pop("st", None) or self.new_game()[0]
             sys_ = {f"WC:gate {gate_name}": gate(True)} if gate_name else {}
+            sys_.update(kw.pop("syscalls", {}))
             return st, Run(self.script(name), st, syscalls=sys_, **kw)
 
         def story(r):
@@ -2455,9 +2501,17 @@ class WcScripts(unittest.TestCase):
         st, r = run("sc_e_0110_1", black=True)
         self.assertEqual(([t[3][0] for t in r.did("Msg")], r.end[:3]), (["WC_REWARD"], ("ChangeMap", 75, 1)), "Doma: reward, out")
         self.assertEqual(r.black_lines, [])
-        st, r = run("sc_e_0950_1", black=True)
+        # Ebot's Rock (SNES WC event/ebots_rock.py): a character reward ends in Strago's house (the end of
+        # the Thamasa scenes); an esper or item sets the after-Hidon bit and loads the WoR world map at
+        # 249,224 (esper_item_mod; issue 10)
+        party = {"WC:reward ebots_rock 0": lambda s: s.set(E.WC_FLAGS, E.PICK_PARTY, 1)}
+        st, r = run("sc_e_0950_1", black=True, syscalls=party)
         self.assertEqual(([t[3][0] for t in r.did("Msg")], r.end), (["WC_REWARD"], ("ChangeMap", 310, 1, "sc_e_0950_6")),
-                         "Ebot's Rock: reward, then the end of the Thamasa scenes")
+                         "Ebot's Rock, a character: reward, then the end of the Thamasa scenes")
+        st, r = run("sc_e_0950_1", black=True)
+        self.assertEqual(([t[3][0] for t in r.did("Msg")], r.end, st.get("ScenarioFlag2", 205)),
+                         (["WC_REWARD"], ("ChangeMap", E.WOR_MAP, E.EBOTS_WORLD_POINT, ""), 1),
+                         "Ebot's Rock, an esper or item: reward, then the WoR world map")
         st, r = run("sc_e_0218_2", black=True)
         self.assertEqual(([t[3][0] for t in r.did("Msg")], st.get("ScenarioFlag1", 125)), (["WC_REWARD"], 1), "Baren Falls: no Gau")
         self.assertEqual(([t[2][0] for t in r.did("Call") if t[2][0] >= 80], r.did("SysCall", "メンバー加入：ガウ")),
@@ -2551,7 +2605,11 @@ class WcScripts(unittest.TestCase):
         self.assertEqual((len(won.did("SysCall", "WC:reward owzer_mansion 0")),
                           [t[3][0] for t in won.did("Msg")],
                           st.get(E.WC_FLAGS, E.CHECK_FLAGS["owzer_mansion"]), st.get("ScenarioFlag2", 135), won.end),
-                         (1, ["WC_REWARD"], 1, 1, ("Exit",)), "fresh victory rewards immediately")
+                         (1, ["WC_REWARD"], 1, 1, ("ChangeMap", *E.OWZER_EXIT, "")),
+                         "fresh victory rewards immediately, then out to Jidoor by the mansion's door")
+        # SNES WC keeps vanilla's LoadMap after the reward (CB/4E1F: 0xC6 at 16,14 = Jidoor's point 9;
+        # event/owzer_mansion.py reserves only up to CB/4E1C); before 0.6.44 the party stayed in the room
+        self.assertTrue(won.black, "the room fades out before the map change")
 
         old, _ = self.new_game()
         old.set("ScenarioFlag2", 134, 1)          # Chadarnook already defeated by the old port
@@ -2752,12 +2810,17 @@ class WcScripts(unittest.TestCase):
         r3 = Run(self.script("sc_e_0079"), st3)
         self.assertEqual(r3.offered, [["E0079_01_050_c_01", "E0079_01_050_c_02"]])
 
-    def test_imperial_camp_lands_on_the_world_map_faded_in(self):
-        # the user's playtest (2026-11-06): after Cyan's third fight the screen stayed black (the
-        # reward's jump to the world map had no arrival script; this script starts before its
-        # own fade-in from the battle). It leaves as vanilla's camp exit does (sc_e_0133)
+    def test_imperial_camp_reloads_the_camp_faded_in(self):
+        # the user's playtest (2026-11-06): after Cyan's third fight the screen stayed black (this
+        # script starts before its own fade-in from the battle): the reward fades in first. Then, as
+        # SNES WC (event/imperial_camp.py: LoadMap 0x75 at 8,21 facing down, fade_in, entrance_event),
+        # the camp is reloaded with the party on that cell; through 0.6.44 it left for the world map
+        # beside the camp (sc_e_0133_1; issue 10)
         st, _ = self.new_game()
         r = Run(self.script("sc_e_0128_1"), st)
+        fade = [t[0] for t in r.did("FadeIn")]
+        reward = [t[0] for t in r.did("SysCall") if t[3][0].startswith("WC:reward imperial_camp")]
+        self.assertTrue(fade and reward and fade[0] < reward[0], "the reward's line opens faded in")
         self.assertEqual(len([t for t in r.did("SysCall") if t[3][0].startswith("WC:reward imperial_camp")]), 1)
         self.assertEqual([st.get("ScenarioFlag1", f) for f in (93, 94, 95, 96)], [1] * 4, "the escape's steps done")
         # not its end (97): the world map keeps the camp (its 4 chests; WC lets the party back in)
@@ -2767,9 +2830,19 @@ class WcScripts(unittest.TestCase):
         gate97 = world[at - 1]
         self.assertEqual((gate97["mnemonic"], gate97["operands"]["iValues"][:2], gate97["operands"]["sValues"][0]),
                          ("Branch", [97, 1], "ScenarioFlag1"), "the world map's camp entrance hangs on 97 alone")
-        self.assertEqual(r.end, ("ChangeMap", 1, 11, "sc_e_0133_1"))
-        arrive = [m["mnemonic"] for m in self.script("sc_e_0133_1")["Mnemonics"]]
-        self.assertIn("FadeIn", arrive, "the arrival fades the world map in")
+        self.assertEqual((r.end, st.get(E.WC_FLAGS, E.ARRIVE)), (("ChangeMap", 350, 1, ""), 1),
+                         "the camp reloaded (map 350), its own script placing the party")
+        # the camp's map script (no arrival script: the map change runs it as on any entry); the model
+        # doesn't run puppets, so read the leader's (-1001) routine it hands to ExecPuppet
+        camp_sc = self.script("sc_map_30410")
+        camp = Run(camp_sc, st)
+        leader = [t[2][2] for t in camp.did("SetPuppet") if t[2][1] == -1001]
+        self.assertEqual(len(leader), 1, "the leader moved once on arrival")
+        body = camp_sc["Mnemonics"][leader[0] + 1:]
+        body = body[:next(i for i, m in enumerate(body) if m["mnemonic"] == "Exit")]
+        self.assertEqual([(m["mnemonic"], m["operands"]["iValues"][:2]) for m in body],
+                         [("SetPos", [8, 21]), ("LookAt", [2, 0])], "the leader on SNES WC's cell (8, 21), facing down")
+        self.assertEqual(st.get(E.WC_FLAGS, E.ARRIVE), 0, "ARRIVE cleared on arrival")
 
     def test_imperial_camp_walk_to_cyans_duels(self):
         # WC: the trigger at (36, 23), down the camp's middle, runs "Cyan rushes in", which puts
@@ -2864,6 +2937,37 @@ class WcScripts(unittest.TestCase):
         self.assertEqual(run(True, 0), [("Move", (0, 1))] * 2, "set back north, the party and its follower")
         self.assertEqual(run(True, 1), [("Move", (2, 2))] * 2, "beaten: the drop")
         self.assertEqual(run(False, 0), [("Move", (2, 2))] * 2, "no -fbs: the drop")
+
+    def test_kefka_final_scene_straight_to_the_lineup(self):
+        """Kefka's room as SNES WC (kefka_scene_mod): Kefka appears, then no talk, no Light of
+        Judgment on the world map, no Terra called in from Mobliz: the final lineup and the battle.
+        The who's-here flags the lineup and the ending read are still set; another game's scene
+        is vanilla's."""
+        lineup_call = "パーティ編成：ラストバトル"
+        for wc in (1, 0):
+            st = State()
+            st.set(E.WC_FLAGS, E.WC_GAME, wc)
+            st.party = [1, 2, 3]                     # Terra, Locke, Cyan; Phunbaba not beaten
+            room = Run(self.script("sc_e_1002_1"), st)
+            said = [t[3][0] for t in room.trace if t[1] == "Msg"]
+            if wc:
+                self.assertEqual(room.end, ("ChangeMap", 571, 1, "sc_e_1002_5"))
+                # the three present characters' lines (spoken: the story rule skips them)
+                self.assertEqual(said, ["E1002_00_571_a_13", "E1002_00_571_a_14", "E1002_00_571_a_15"])
+                self.assertFalse([t for t in room.did("Call") if t[2][0] in (460, 498, 698, 728, 752)],
+                                 "no power show or attack on the party")
+                self.assertTrue(any(t[1] == "Call" and t[2][0] == 445 for t in room.trace), "Kefka appears")
+                self.assertTrue(any(t[1] == "Call" and t[2][0] == 790 for t in room.trace), "the parties hidden")
+            else:
+                self.assertEqual(room.end, ("ChangeMap", 2, 11, "sc_e_1002_2"))
+                self.assertIn("E1002_00_571_a_27", said)
+            self.assertEqual([st.get("ScenarioFlag3", f) for f in range(48, 60)], [1, 1, 1] + [0] * 9)
+            lineup = Run(self.script("sc_e_1002_5"), st)
+            if wc:
+                self.assertEqual(lineup.end, ("ChangeScript", "sc_e_1004"))
+                self.assertEqual(len(lineup.did("SysCall", lineup_call)), 1)
+            else:
+                self.assertEqual(lineup.end, ("ChangeScript", "sc_e_1003"))
 
     def test_party_pick_after_every_reward(self):
         """WC's RecruitAndSelectParty: every reward clears the pick flag before WC:reward and, the
@@ -3491,7 +3595,16 @@ class WcStatusTickModel(unittest.TestCase):
         # ADC $11AF / STA $EE / SEC / LDA #60 / SBC $EE / BCS +1 / TDC / ADC #20 / STA $3B05
         self.assertEqual(self.code(0xC2463F, 3), "a92000")
         self.assertEqual(self.code(0xC209B4, 26), "adaf1120654b186daf1185ee38a93ce5eeb0017b69149d053b60")
-        self.assertIn("return ee <= 60 ? 81 - ee : 20;", self.src)
+        # kit 8e2f71a (each mod's clock its own rules): vanilla's 60 / 20 / the level added are SnesClockRules'
+        # defaults, which WC keeps (BnwHost.HostClock = Vanilla, BNW's only with -bnw): 60 - e + 21 = 81 - e
+        self.assertIn("int ee = (CondemnedAddsLevel ? l : 0) + (l > 0 ? rng.Next(l) : 0);", self.src)
+        self.assertIn("return ee <= CondemnedBase ? CondemnedBase - ee + CondemnedFloor + 1 : CondemnedFloor;", self.src)
+        rules = self.src[self.src.index("public sealed class SnesClockRules"):]
+        self.assertIn("public int CondemnedBase = 60, CondemnedFloor = 20;", rules)
+        self.assertIn("public bool CondemnedAddsLevel = true;", rules)
+        self.assertIn("public static SnesClockRules Vanilla => new SnesClockRules();", rules)
+        with open(os.path.join(PR, "plugin", "BnwRules", "BnwHost.cs"), encoding="utf-8") as f:
+            self.assertIn("HostClock = SnesClockRules.Vanilla;", f.read())
         self.assertIn("CondemnedCount(DoomLevel, rng) - 1", self.src, "the countdown: $3B05 - 1 steps")
 
     def test_jump_air(self):
@@ -3510,7 +3623,12 @@ class WcStatusTickModel(unittest.TestCase):
                                                                       "Data", "Master", "ability.csv"), encoding="utf-8"))}
         self.assertEqual((rows["21"]["type_id"], rows["21"]["ability_wait"]), ("15", "1"))
         self.assertEqual((rows["22"]["type_id"], rows["22"]["ability_wait"]), ("16", "30"))
-        self.assertIn('"GetChantingTime"', atb)
+        # the chant hook is the kit's shared one since 5d19318 (AtbDisplayHooks.PatchChant: FF4/FF6's GetChantingTime)
+        self.assertIn("AtbDisplayHooks.PatchChant(h, typeof(SnesAtb), nameof(Chanting_Postfix))", atb)
+        with open(os.path.join(KIT_PLUGIN, "AtbDisplayHooks.cs"), encoding="utf-8") as f:
+            shared = f.read()
+        self.assertIn('"Last.Battle.BattleProgressATBFF6"', shared)
+        self.assertIn('AccessTools.DeclaredMethod(type, "GetChantingTime", ChantArgs)', shared)
         self.assertIn("chant == SnesAtbRules.Chant.Landing", atb)  # the landing (type 16) via SnesAtbRules.ChantOf since 11-20
         # Speed 33: (33 + 20) x 96 / 16 = 318 a move, 159 to the wait timer: 361 moves, 722 frames (1.75 gauges)
         per = (33 + 20) * 96 >> 4
@@ -3723,12 +3841,27 @@ class WcHookPlaces(unittest.TestCase):
                 after = src[m.end():m.end() + 400]
                 self.assertNotRegex(after.split("\n\n")[0], r"\.Patch\(", f"{name}: a Harmony patch on the shared code")
         rec = self.code["WcRecruits.cs"]
-        self.assertIn("GetFunctionPointerForDelegate", rec)
+        # the vtable entry is the kit's (SnesEquipmentAccess, shared with BNW): WC registers its -eu answer there
+        self.assertIn("SnesEquipmentAccess.Register(AccessoryPolicy)", rec)
         self.assertNotIn("CanOpenRestrictionMenuWindow", rec)
+        kit = {}
+        for name in ("Ff6/SnesEquipmentAccess.cs", "Ff6/UmaroEquipment.cs", "Hooks.cs"):
+            with open(os.path.join(KIT_PLUGIN, *name.split("/")), encoding="utf-8") as f:
+                kit[name] = "".join(re.sub(r"//.*", "", line) for line in f)
+        for name, src in kit.items():
+            for m in re.finditer(r"AccessTools\.Method\([^;]*\"IsChangeEquipmentOnlyAccessory\"[^;]*;", src):
+                after = src[m.end():m.end() + 400]
+                self.assertNotRegex(after.split("\n\n")[0], r"\.Patch\(", f"kit {name}: a Harmony patch on the shared code")
+        self.assertIn("Hooks.ReplaceVirtual<CharacterInfomationData>(method", kit["Ff6/SnesEquipmentAccess.cs"])
+        replace = kit["Hooks.cs"][kit["Hooks.cs"].index("static unsafe bool ReplaceVirtual<T>"):]
+        replace = replace[:replace.index("public static bool IsA<T>")]
+        self.assertIn("Marshal.GetFunctionPointerForDelegate(fn)", replace, "a vtable slot, not a detour")
+        self.assertIn("Volatile.Write(ref e[0], target)", replace)
 
     def test_gil_multiplied_where_it_is_paid(self):
         rew = self.code["WcRewards.cs"]
-        self.assertIn("GilTotal = AdjustGil", rew)
+        # with -bnw, BNW's gil rule first, then WC's -gpm (once: GilTotal is the one GetGil postfix's policy)
+        self.assertIn("GilTotal = gil => AdjustGil(WcBnwRules.On ? BraveNewWorld.PR.BattleRewards.Mod.GilTotal(gil) : gil)", rew)
         self.assertIn("gil = WcScaling.AdjustGil(gil);", rew)
         self.assertIn('typeof(BattleAddExpPlug), "GetGil", postfix: nameof(GilPostfix)', self.rewards)
         self.assertIn("__result = policy.GilTotal(__result);", self.rewards)

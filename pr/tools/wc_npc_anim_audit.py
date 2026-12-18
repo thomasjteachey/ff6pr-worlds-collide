@@ -80,7 +80,7 @@ def main():
         objs = [o for pairs in wc_npcs.PAIRS.values() for f, o in pairs if f == rel]
         folder = os.path.dirname(f"{P.VANILLA}/{rel}")
         for obj in sorted(set(objs)):
-            entity, asset = entity_of(rel, obj)
+            entity, asset = entity_of(wc_npcs.BASES.get(rel, rel), obj)
             if entity is None:
                 print(f"{rel} object {obj}: not found")
                 continue
