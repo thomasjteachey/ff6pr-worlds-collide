@@ -16,7 +16,7 @@ namespace WorldsCollide.PR
     // ("Worlds Collide", or "Mods" in the other modes: WcTitleMenu), or F7 anywhere.
     //  D-pad/arrows: move, change   A/Enter: toggle, edit, run   B/Esc: to the page list (left),
     //  and from there close   Left on a row without a value: the page list   L1/R1 (PageUp/
-    //  PageDown): previous/next page   text: type, Ctrl+V pastes (Deck: Steam+X)
+    //  PageDown): previous/next page   text: type, Ctrl+V pastes over it (Deck: Steam+X)
     // Drawn with IMGUI: the game's build keeps GUI.Box/Label/Button, not GUILayout's fields,
     // so the rows, cursor and text editing are our own.
     static partial class WcScreen
@@ -248,7 +248,7 @@ namespace WorldsCollide.PR
             }
         }
 
-        static int PageCount => Track ? TrackPages.Length : Plugin.WcMode ? Defs.Sections.Count + 1 : 1;
+        static int PageCount => Track ? TrackPages.Length : Plugin.WcMode && MagiciteLoaded() ? Defs.Sections.Count + 1 : 1;
 
         static void Move(List<UiRow> rows, int dir)
         {
@@ -328,11 +328,38 @@ namespace WorldsCollide.PR
             return $"wcrows: {n} builds, {sw.Elapsed.TotalMilliseconds / n:0.00} ms each, {rows} rows, {WcSeeds.All().Count} seeds";
         }
 
+        // Magicite, the PR's mod loader, is what puts a seed's data into the game. Asked once the screen opens
+        // (every plugin has loaded by then; WC can't make Magicite load first: Magicite scans WC's data folder,
+        // which WC's Load makes on a first start). Cached once true; logged once when missing.
+        static bool magiciteSeen, magiciteMissingLogged;
+        internal static bool MagiciteLoaded()
+        {
+            if (magiciteSeen) return true;
+            magiciteSeen = AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name == "Magicite");
+            if (!magiciteSeen && !magiciteMissingLogged)
+            {
+                magiciteMissingLogged = true;
+                Plugin.L.LogError("Magicite isn't loaded (no Magicite.dll in BepInEx/plugins?): seeds can't change the game's data; " +
+                                  "install it from https://github.com/Silvris/Magicite/releases");
+            }
+            return magiciteSeen;
+        }
+
         static List<UiRow> MainRows()
         {
             var rows = new List<UiRow>();
             bool wc = Plugin.WcMode;
             bool title = onTitle;
+            if (!MagiciteLoaded())
+            {
+                // without Magicite the mod still makes its data folder (WcMode is on) and seeds still generate,
+                // but none of it reaches the game: a player saw vanilla data for an hour before finding out
+                rows.Add(new UiRow { Header = true, Label = "Magicite isn't installed, so seeds can't change the game." });
+                rows.Add(new UiRow { Header = true, Label = "Get it from github.com/Silvris/Magicite/releases and extract its zip into the" });
+                rows.Add(new UiRow { Header = true, Label = "game folder (Magicite.dll ends up in BepInEx\\plugins). Then restart the game." });
+                rows.Add(new UiRow { Label = "Close", Activate = () => Show(false) });
+                return rows;
+            }
             if (!wc)
             {
                 rows.Add(new UiRow { Header = true, Label = "Worlds Collide's data isn't installed (its Magicite folder): reinstall the mod." });
@@ -670,7 +697,9 @@ namespace WorldsCollide.PR
             if (k == KeyCode.Return || k == KeyCode.KeypadEnter) CommitEdit();
             else if (k == KeyCode.Escape) editing = null;
             else if (k == KeyCode.Backspace) { if (editBuffer.Length > 0) editBuffer = editBuffer.Substring(0, editBuffer.Length - 1); }
-            else if (k == KeyCode.V && (e.control || e.command)) editBuffer += (GUIUtility.systemCopyBuffer ?? "").Replace("\r", " ").Replace("\n", " ");
+            // a paste replaces the text: the editor opens with the current value and has no cursor, so adding the
+            // clipboard to it joined the old flags to the pasted ones (old flags the paste doesn't name stayed on)
+            else if (k == KeyCode.V && (e.control || e.command)) editBuffer = (GUIUtility.systemCopyBuffer ?? "").Replace("\r", " ").Replace("\n", " ").Trim();
             else if (k == KeyCode.Delete) editBuffer = "";
             else
             {
@@ -1080,7 +1109,7 @@ namespace WorldsCollide.PR
             bool caret = ((int)(Time.unscaledTime * 2)) % 2 == 0;
             GUI.Box(R(ex + 16, ey + 46, 968, 44), C(""), sEditBox);
             Label(ex + 26, ey + 46, 948, 44, shown + (caret ? "|" : ""), sEdit);
-            Label(ex + 16, ey + 100, 968, 26, "Enter / A: OK    Esc / B: cancel    Ctrl+V: paste    Delete: clear", sPage);
+            Label(ex + 16, ey + 100, 968, 26, "Enter / A: OK    Esc / B: cancel    Ctrl+V: paste (replaces)    Delete: clear", sPage);
             Label(ex + 16, ey + 128, 968, 26, "Steam Deck: Steam + X opens the on-screen keyboard.", sPage);
         }
     }
