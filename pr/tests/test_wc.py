@@ -1759,6 +1759,41 @@ class WcScripts(unittest.TestCase):
         self.assertEqual((released["mnemonic"], released["operands"]["sValues"][0], released["operands"]["iValues"][0]),
                          ("SetFlag", "TreasureFlag4", 135), "the visible Blackjack still has its boarding prompt")
 
+    def test_south_figaro_cave_brings_the_blackjack_to_either_exit(self):
+        # WC south_figaro_cave_wob.py entrance_exit_mod: leaving the cave by either end moves the
+        # airship to that side of the mountains, check done or not.
+        ship = lambda r: [t[2][:6] for t in r.did("SetVehicle")]
+        castle = [E.BLACKJACK, E.WOB_MAP, *E.FIGARO_CAVE_CASTLE_SIDE, 1, 3]
+        town = [E.BLACKJACK, E.WOB_MAP, *E.FIGARO_CAVE_TOWN_SIDE, 1, 3]
+        no_gate = {"WC:gate south_figaro_cave_wob": gate(False)}
+
+        # the town end: its world exit (WoB point 4)
+        st, _ = self.new_game()
+        st.set(E.WC_FLAGS, E.FIGARO_CAVE_INSIDE, 1)
+        out = Run(self.script("sc_e_0036_0"), st)
+        self.assertEqual(ship(out), [town])
+        self.assertEqual(st.flag(BLACKJACK_RELEASED), 1, "the Blackjack is boardable")
+        self.assertEqual(st.get(E.WC_FLAGS, E.FIGARO_CAVE_INSIDE), 0, "left the cave")
+        self.assertEqual(out.end, ("ChangeMap", E.WOB_MAP, 4, ""))
+        self.assertEqual(Run(self.script("sc_e_0036_0"), State()).did("SetVehicle"), [], "vanilla leaves the airship")
+
+        # the castle end: a GotoMap to the ledge (map 328), which moves the airship only when the
+        # party comes out of the cave's castle-side room, not when it walks in from the world map
+        st, _ = self.new_game()
+        ledge = self.script("sc_map_30030")
+        self.assertEqual(ship(Run(ledge, st)), [], "from the world map: the airship stays")
+        Run(self.script("sc_map_30031_1"), st, syscalls=no_gate)
+        self.assertEqual(st.get(E.WC_FLAGS, E.FIGARO_CAVE_INSIDE), 1)
+        self.assertEqual(ship(Run(ledge, st)), [castle])
+        self.assertEqual(st.flag(BLACKJACK_RELEASED), 1)
+        self.assertEqual(st.get(E.WC_FLAGS, E.FIGARO_CAVE_INSIDE), 0)
+        self.assertEqual(ship(Run(ledge, st)), [], "once per exit")
+
+        vanilla = State()
+        Run(self.script("sc_map_30031_1"), vanilla)
+        self.assertEqual(vanilla.get(E.WC_FLAGS, E.FIGARO_CAVE_INSIDE), 0, "no WC flag outside a WC game")
+        self.assertEqual(Run(ledge, vanilla).did("SetVehicle"), [])
+
     def test_baren_falls_brings_the_blackjack_to_the_landing(self):
         # GitHub issue 3: WC's baren_falls.py moves the airship to the riverside's world exit on
         # every jump; PR's riverside (map 376) leaves by WoB point 37 at (192, 105).
