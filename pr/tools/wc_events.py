@@ -3434,6 +3434,10 @@ def moogle_defense_ask():
         S.op("Exit"),
         S.label("yes"),
         flag(WC_FLAGS, MOOGLE_OFFERED),
+        # The defense plays Locke's theme: vanilla starts it in this scene (ms[13], as Locke
+        # arrives), which the ask skips, so the house's music ran on into the mines. The mines'
+        # map script plays it again on re-entry while ScenarioFlag1 13 is set and 14 is not.
+        S.op("PlayBGM", i=[CHARACTER_THEMES[2], 1]),
         S.op("FadeOut", i=[0, 0, 0, 255], r=[0.7]),
         S.op("ChangeMap", i=[318, 1, 0, 0, 1], s=["sc_e_0017_6"]),
         S.op("Exit"),
