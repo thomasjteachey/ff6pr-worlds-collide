@@ -3570,6 +3570,8 @@ def fc_airship_trip():
       * 3 of the 6 fights (WC: CA/5978 branches to CA/59BB): after the first, on to the fifth,
         with what vanilla does after the fourth (the counter, the thing coming closer) but its
         "There's something strange up ahead!" (WC: a pause instead, CA/59BB);
+      * the party is healed as it jumps off the airship, before the Air Force (sc_e_0565_1;
+        SNES CA/5A37), not after it (sc_e_0565_2, sc_e_0565_3);
       * the landing (sc_e_0565_3) has no "Just ahead are Kefka, Gestahl..." (CA/5A68);
       * boarding from outside (sc_e_BJinboard_1) with the trip begun and not landed: a trip given
         up (the wheel was open on the trip's deck before the deck fix, and saves could keep its
@@ -3602,11 +3604,33 @@ def fc_airship_trip():
     ])
     out.append((sc, S.path("sc_e_1056_1")))
 
+    # The party's heal moves to between Ultros/Chupon and the Air Force, where the SNES has it
+    # (CA/5A37 calls CA/CFBD, statuses cleared and HP/MP full, as the party jumps off the
+    # airship; the landing heals nothing). The PR heals after the Air Force instead.
+    falls = S.load("sc_e_0565_1")
+    landed = S.load("sc_e_0565_2")
     sc = S.load("sc_e_0565_3")
-    ms = sc["Mnemonics"]
-    assert ms[9]["operands"]["sValues"][0] == "E0559_00_119_a_01" and ms[3]["operands"]["iValues"][0] == 30, \
+    fms, lms, ms = falls["Mnemonics"], landed["Mnemonics"], sc["Mnemonics"]
+    assert fms[10]["mnemonic"] == "EncountBoss" and fms[10]["operands"]["iValues"][0] == 460, "Air Force fight changed"
+    assert [m["mnemonic"] for m in lms[2:5]] == ["RemoveCondition", "RecoveryMP", "ChangeMap"], "Air Force's end changed"
+    assert ms[9]["operands"]["sValues"][0] == "E0559_00_119_a_01" and ms[3]["operands"]["iValues"][0] == 30 \
+        and [m["mnemonic"] for m in ms[11:14]] == ["RemoveCondition", "RecoveryHP", "AutoSave"], \
         "Floating Continent landing changed"
+    S.hook(falls, 10, "wc_jump_heal", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+    ] + S.copy_ops(landed, 2, 3) + S.copy_ops(sc, 12, 13) + S.copy_ops(landed, 3, 4))
+    out.append((falls, S.path("sc_e_0565_1")))
+    S.hook(landed, 2, "wc_no_heal", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("Jump", i=[3]),                      # on at the ChangeMap
+    ])
+    out.append((landed, S.path("sc_e_0565_2")))
+
     skip_at(sc, 9, "wc_no_line")
+    S.hook(sc, 11, "wc_no_heal", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("Jump", i=[12]),                     # on at the AutoSave
+    ])
     out.append((sc, S.path("sc_e_0565_3")))
 
     sc = S.load("sc_e_BJinboard_1")

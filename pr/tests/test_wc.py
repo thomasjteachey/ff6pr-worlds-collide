@@ -488,9 +488,17 @@ class WcScripts(unittest.TestCase):
         self.assertEqual([t[2][0] for t in r.did("EncountBoss")], [478])
         r = Run(self.script("sc_e_0565_1"), st)
         self.assertEqual([t[2][0] for t in r.did("EncountBoss")], [460])
+        # the SNES heal (CA/5A37 -> CA/CFBD) as the party jumps, before the Air Force; none after
+        heal = ("RemoveCondition", "RecoveryHP", "RecoveryMP")
+        ops = [t[1] for t in r.trace if t[1] in heal + ("EncountBoss",)]
+        self.assertEqual(ops, list(heal) + ["EncountBoss"], "healed before the Air Force")
         r = Run(self.script("sc_e_0565_2"), st)
         self.assertEqual(r.end[:2], ("ChangeMap", 431), "the landing")
+        self.assertEqual([t for t in r.trace if t[1] in heal], [], "no heal after the Air Force")
         r = Run(self.script(r.end[3]), st)
+        rest = Run(self.script("sc_e_0565_3"), st, start=7)       # after its ChangeScript
+        self.assertEqual([t for t in rest.trace if t[1] in heal], [], "no heal on landing")
+        self.assertEqual(len(rest.did("AutoSave")), 1)
         lines += [t[3][0] for t in r.did("Msg")]
         self.assertEqual(st.get("ScenarioFlag2", 30), 1)
         self.assertEqual(lines, [], "no line WC removes")
@@ -507,6 +515,10 @@ class WcScripts(unittest.TestCase):
         self.assertEqual([t[3][0] for t in r.did("Msg")], ["E0560_00_119_a_01", "E0560_00_119_a_02"])
         r = Run(self.script("sc_e_1056_1"), st)
         self.assertEqual(st.get("MapLocalVariable", 1), 1)
+        # the PR's heal stays after the Air Force
+        self.assertEqual(Run(self.script("sc_e_0565_1"), st).did("RecoveryHP"), [])
+        self.assertEqual(len(Run(self.script("sc_e_0565_2"), st).did("RecoveryMP")), 1)
+        self.assertEqual(len(Run(self.script("sc_e_0565_3"), st, start=7).did("RecoveryHP")), 1)
 
     def test_floating_continent_trip_given_up(self):
         """A trip left before landing (the wheel was open on its deck before the fix; a save kept
