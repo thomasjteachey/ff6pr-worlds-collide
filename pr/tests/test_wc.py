@@ -1497,6 +1497,21 @@ class WcScripts(unittest.TestCase):
             self.assertIn("WC:park_actors", order, f"{name}: the resident actors parked")
             self.assertLess(order.index("WC:park_actors"), order.index(end), f"{name}: before the {end}")
 
+    def test_doma_dream_leaves_no_cyan_standing(self):
+        # The user, 2026-12-17: "same bug with cyan after doma dream". Cyan's waking stands his own
+        # actor (-3) at (11, 11); with Cyan out of the party the game showed it again after the
+        # gathering's Hide. It is hidden and parked before the leader is shown and the reward given.
+        script = self.script("sc_e_0939_2")
+        ms = script["Mnemonics"]
+        at = next(i for i, m in enumerate(ms) if m.get("label") == "wc_cyan_hide")
+        puppet = next(m for m in ms[at:at + 4] if m["mnemonic"] == "SetPuppet")
+        self.assertEqual((puppet["operands"]["iValues"][1], ms[puppet["operands"]["iValues"][2] + 1]["mnemonic"]), (-3, "Hide"))
+        st, _ = self.new_game()
+        run = Run(script, st)
+        order = [t[3][0] if t[1] == "SysCall" else t[1] for t in run.trace if t[1] in ("SysCall", "Msg")]
+        self.assertIn("WC:park_actors", order, "Cyan's actor parked")
+        self.assertLess(order.index("WC:park_actors"), order.index("Msg"), "before the reward's line")
+
     def test_tritoch_beaten_leaves_the_lone_wolf_chase_in_the_wob(self):
         # The user's Deck, 2026-11-14: "killing tritech blocks me from doing the moogle lone wolf
         # check". Narshe's cliffs (sc_map_20040) asked "Tritoch done" first, in either world.

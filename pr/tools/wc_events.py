@@ -1194,6 +1194,20 @@ def doma_wor():
     S.hook(sc, 1, "wc_no_scene", [if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla")] + S.copy_ops(sc, 1, 5) + [
         S.op("Jump", i=[18]),
     ])
+    # The gathering (18) hides the party and Cyan's own actor (-3, stood at (11, 11) by 1), then
+    # Cyan joins (20). WC gives the reward instead, and Cyan needn't be in the party: then -3 is a
+    # resident actor of its own, which the game showed again, standing at (11, 11), and kept there
+    # after leaving and coming back (the user, 2026-12-17: "same bug with cyan after doma dream").
+    # As after Esper Mountain's statue scene: hidden, parked (WC:park_actors), then vanilla's 19
+    # shows the party's leader (-3 too when Cyan leads).
+    assert ms[18]["operands"]["iValues"][0] == 77 and ms[19]["operands"]["iValues"][0] == 100 and \
+        ms[81]["operands"]["iValues"][1] == -3, "Cyan's gathering changed"
+    S.hook(sc, 19, "wc_cyan_gone", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("Call", i=["@wc_cyan_hide"]),
+        S.op("SysCall", s=["WC:park_actors"]),
+        S.op("Jump", i=["@vanilla"]),
+    ] + puppets("wc_cyan_hide", (-3,), lambda k: [S.op("Hide", kind=2)]))
     # also skip 21, Cyan learning every Bushido: the game looks Cyan up and throws if he never joined
     reward_at(sc, 20, "doma_wor", then=22)
     return sc
