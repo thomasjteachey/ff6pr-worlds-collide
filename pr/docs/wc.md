@@ -8,6 +8,11 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
   exclusive and should be on the same page"). wc_flags_export.PORT_SECTIONS is one section, "Combat Rules", with one
   choice row (Brave New World / Pixel Remaster); its Off reads "SNES (Worlds Collide)" (WcScreen.ChoiceOff). The
   flags and seeds are unchanged: a pasted `-bnw -prc` still loads (BNW wins, as before) until the row is changed.
+- 2026-12-17: **Coliseum prize in the wager's description** (the user: "can we see rewards in the actual description
+  like bnw"). With `-crm`, moving the cursor over a wager puts "Prize: <item>" above its description, as BNW does
+  (the kit's `SnesColiseumMod.FormatPreview`); a prize `-crvr` hides reads "Prize: ???", a wager with none "Prize:
+  None". Without `-crm` nothing is added. WcTest `coliseum=1` checks every wager's line against the game's own
+  hidden answer and that the 5 Coliseum hooks are in.
 - 2026-12-11: **Use PR Combat Rules (`-prc`)** (the user: "add a flag to revert the snes combat rules and defer to PR").
   A port flag (wc_flags_export.PORT_SECTIONS, now "Combat Rules"; wc_seed.py takes it out before WC runs, nothing to
   generate). WcPrCombat follows the active seed each frame and turns off WcParity's kit rules (SnesAtb,
@@ -910,8 +915,11 @@ can be switched to at the title screen; "Play without a seed" = the game's own d
   innkeeper (ev_e_0540, product group 115 = 1 gil, as SNES WC with MET_STRAGO_RELM; vanilla's
   stranger is group 114 = 1500); with -cg until Strago is recruited both inns (WoB, WoR) give WC's
   stranger price (WC_THAMASA_INN, 100,000,000 gil: not enough money). (3) Mt. Zozo
-  (`mt_zozo_books`): no key on the cliff, Cyan's chest stays "It's locked." (the PR draws it in the
-  room's tiles: WC has no chest there at all). (4) Doma (`story_scenes`): Cyan's wife and son not
+  (`mt_zozo`, redone 2026-12-17): SNES WC has no chest or key; the PR draws Cyan's chest in the
+  room's tiles, so it stayed "It's locked." for good. Now the door out to the cliff plays the
+  cliff scene without Cyan (the bird flies off, as WC's esper/item version), the bird leaves the
+  sparkle (vanilla's key spot), and the sparkle gives the reward and the key: the chest opens as
+  vanilla. (4) Doma (`story_scenes`): Cyan's wife and son not
   lying in their room (sc_map_20101_6). (5) Phantom Forest (`phantom_forest_map`,
   `ghost_shop_files`): after the Phantom Train check a ghost (the train shopkeeper's entity,
   wandering a MoveArea) runs a copy of the train's shop (sc_e_1112, listed in map_30421's
@@ -926,10 +934,16 @@ can be switched to at the title screen; "Play without a seed" = the game's own d
   command 9 (Revert, listed only in Trance) and only Zozo's Maduin scene adds Trance (8)
   (Current.AddComamndTrance = OwnedCharacterClient.AddCommand(Terra, 8), decompiled): no one could
   Morph in a WC game. WcEvents.GiveMorph (WcObjectives.Poll) gives 8 to every owned holder of 9,
-  usable at morph points > 7 as in vanilla; a non-Terra holder (-com deals Morph to one character)
-  Morphing in battle is untested. (8) The forest's walk to the healing spring (ev_e_0158) is cut,
+  usable at morph points > 7 as in vanilla. A non-Terra holder (-com deals Morph to any character)
+  Morphing in battle threw in the game's InstantiateManager.ChangePlayerMotions: the Trance motions are
+  Terra's alone and it takes their first sprite unchecked (decompiled tools/decomp/trance_any), so
+  TranceConditionFunction.Start stopped (no Trance, no gauge). WcEvents.Motions_Prefix gives a character
+  with no Trance motions Terra's (character 1, job 1): whoever Morphs turns into Esper Terra, as on the
+  SNES, and back when Trance ends. The PC test 2026-12-17 (harness `wcmorph party 15`, then
+  `act pN 8 0 pN`): Sabin and Relm in Trance as Esper Terra, gauges shown, Trance ended on time and
+  both back in their own sprites, Locke's menu listing Trance; no exceptions. (8) The forest's walk to the healing spring (ev_e_0158) is cut,
   as WC deletes it (the spring itself stays). Not matched: SNES WC starts the burning house by
   sleeping at Thamasa's inn (in either world); here it stays the house's door. Offline:
   tests/test_wc.py (8 new tests). In-game check requests (`seed=kittest3;preset=moogle cup;
-  newgame=1;check=<name>`): thamasa_town, thamasa_inn, mt_zozo_books, doma_family, ghost_shop,
+  newgame=1;check=<name>`): thamasa_town, thamasa_inn, mt_zozo_bird, doma_family, ghost_shop,
   siegfried_gate, morph_start, forest_spring (not yet run).

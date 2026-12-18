@@ -1,3 +1,4 @@
+using System.Linq;
 using HarmonyLib;
 using PrKit.Ff6;
 
@@ -19,6 +20,17 @@ namespace WorldsCollide.PR
             Match = wager => WcSeeds.Active != null && WcSeeds.Active.Coliseum.TryGetValue(wager, out var match)
                 ? match : null,
             OverridePrizeDrop = true,
+            FormatPreview = Preview,
         });
+
+        // -crm (Coliseum Rewards Menu): the wager list names each wager's prize, as BNW's does, in the
+        // description line; a prize -crvr hides shows as question marks, as in WC.
+        internal static string Preview(int wager, string reward)
+        {
+            var s = WcSeeds.Active;
+            if (s == null || !s.Flags.Split(' ').Contains("-crm") || !s.Coliseum.TryGetValue(wager, out var match)) return null;
+            if (match[3] <= 0) return "Prize: None";
+            return match[4] != 0 ? "Prize: ???" : $"Prize: {reward}";
+        }
     }
 }

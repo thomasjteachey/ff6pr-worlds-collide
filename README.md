@@ -9,9 +9,16 @@ doesn't sync them). Seeds match the website's for the same seed and flags.
 ## Play
 
 Download `WorldsCollide-PR.zip` from the [latest release](../../releases/latest) and follow its
-README: BepInEx 6 (IL2CPP, bleeding edge) and Magicite first, then extract the zip into the
-game folder. Steam Deck / Linux: add `WINEDLLOVERRIDES="winhttp=n,b" %command%` to the game's
-launch options. The first start takes about ten seconds longer: the mod makes the game data it
+README. Install these two first, once, into the game folder (the one with `FINAL FANTASY VI.exe`):
+
+1. [BepInEx 6](https://builds.bepinex.dev/projects/bepinex_be) for Unity IL2CPP, x64 (a bleeding-edge build).
+2. [Magicite](https://github.com/Silvris/Magicite/releases), the Pixel Remaster mod loader: extract its
+   zip into the game folder, so `Magicite.dll` ends up in `BepInEx/plugins`. **Don't skip it:**
+   without Magicite seeds still generate but change nothing in the game (the Worlds Collide screen
+   says "Magicite isn't installed").
+
+Then extract `WorldsCollide-PR.zip` into the game folder. Steam Deck / Linux: add
+`WINEDLLOVERRIDES="winhttp=n,b" %command%` to the game's launch options. The first start takes about ten seconds longer: the mod makes the game data it
 works from out of your own copy of the game (no game files are distributed).
 
 On the title screen choose **Worlds Collide**, pick a preset or paste flags, then
