@@ -2544,13 +2544,13 @@ class WcScripts(unittest.TestCase):
         st, _ = self.new_game()
         changed = Run(sc, st, answers=[E.AIRSHIP_PARTY_CHOICE])
         self.assertEqual(changed.offered[0], [E.AIRSHIP_PARTY_CHOICE,
-                         "E0345_00_120_c_01", "E0345_00_120_c_02", "E0345_00_120_c_03"])
+                         E.AIRSHIP_UNEQUIP_RESERVE_CHOICE, E.AIRSHIP_UNEQUIP_ALL_CHOICE, "E0345_00_120_c_03"])
         self.assertEqual(len(changed.did("SysCall", E.PARTY_MENU)), 1)
         self.assertEqual(len(changed.did("SysCall", "WC:party_refresh")), 1)
         self.assertEqual(changed.end, ("Exit",))
 
-        reserve = Run(sc, st, answers=["E0345_00_120_c_01"])
-        everyone = Run(sc, st, answers=["E0345_00_120_c_02"])
+        reserve = Run(sc, st, answers=[E.AIRSHIP_UNEQUIP_RESERVE_CHOICE])
+        everyone = Run(sc, st, answers=[E.AIRSHIP_UNEQUIP_ALL_CHOICE])
         self.assertEqual(len(reserve.did("SysCall", "\u63a7\u3048\u30e1\u30f3\u30d0\u30fc\u306e\u88c5\u5099\u3092\u5916\u3059")), 1)
         self.assertEqual(len(everyone.did("SysCall", "\u5168\u54e1\u306e\u88c5\u5099\u3092\u5916\u3059")), 1)
 
@@ -2566,7 +2566,7 @@ class WcScripts(unittest.TestCase):
             st, _ = self.new_game()
             changed = Run(sc, st, answers=[E.AIRSHIP_PARTY_CHOICE])
             self.assertEqual(changed.offered[0], [E.AIRSHIP_PARTY_CHOICE,
-                             "E0345_00_120_c_01", "E0345_00_120_c_02", "E0345_00_120_c_03"], name)
+                             E.AIRSHIP_UNEQUIP_RESERVE_CHOICE, E.AIRSHIP_UNEQUIP_ALL_CHOICE, "E0345_00_120_c_03"], name)
             self.assertEqual(len(changed.did("SysCall", E.PARTY_MENU)), 1, name)
             self.assertEqual(len(changed.did("SysCall", "WC:party_refresh")), 1, name)
 
@@ -2581,10 +2581,11 @@ class WcScripts(unittest.TestCase):
         Umaro's equipment when the seed has -eu; outside a WC game, the PR's call alone."""
         for name in ("sc_e_0345", "sc_e_0678", "sc_e_0704"):
             sc = self.script(name)
-            for answer, call, which in (("E0345_00_120_c_01", E.UNEQUIP_RESERVE, "reserve"),
-                                        ("E0345_00_120_c_02", E.UNEQUIP_ALL, "all")):
+            for answer, wc_answer, call, which in (
+                    ("E0345_00_120_c_01", E.AIRSHIP_UNEQUIP_RESERVE_CHOICE, E.UNEQUIP_RESERVE, "reserve"),
+                    ("E0345_00_120_c_02", E.AIRSHIP_UNEQUIP_ALL_CHOICE, E.UNEQUIP_ALL, "all")):
                 st, _ = self.new_game()
-                r = Run(sc, st, answers=[answer])
+                r = Run(sc, st, answers=[wc_answer])
                 calls = [t[3][0] for t in r.did("SysCall")]
                 self.assertEqual(calls, [call, f"WC:eu_unequip {which}"], f"{name} {which}")
                 self.assertEqual(r.end, ("Exit",), f"{name} {which}")

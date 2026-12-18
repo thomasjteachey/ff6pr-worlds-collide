@@ -3390,7 +3390,7 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                 (5f, () =>
                 {
                     var menu = WcEvents.TestSelects.FirstOrDefault() ?? "";
-                    Check(menu == $"{Party}/E0345_00_120_c_01/E0345_00_120_c_02/E0345_00_120_c_03", $"airship_crew: the crew member offers [{menu}]");
+                    Check(menu == $"{Party}/WC_AIRSHIP_UNEQUIP_RESERVE/WC_AIRSHIP_UNEQUIP_ALL/E0345_00_120_c_03", $"airship_crew: the crew member offers [{menu}]");
                     var option = MessageManager.Instance?.GetMessage(Party, false);
                     Check(WcEvents.TestMessages.Contains("WC_AIRSHIP_SERVICE: What do you need?") && option == "Change party members.",
                           $"airship_crew: WC's text from Magicite: [{string.Join(" | ", WcEvents.TestMessages)}], option '{option}'");
@@ -3460,12 +3460,12 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                     return true;
                 }),
                 (1f, equip),
-                (1f, RunAnswering("sc_e_0345", "E0345_00_120_c_01", "eu_unequip")),
+                (1f, RunAnswering("sc_e_0345", "WC_AIRSHIP_UNEQUIP_RESERVE", "eu_unequip")),
                 (5f, Expect(false)),
                 (0f, Warp(Deck, "the Blackjack's deck")),
                 (5f, Warp(Cabin, "the Blackjack's cabin")),
                 (5f, equip),
-                (1f, RunAnswering("sc_e_0345", "E0345_00_120_c_02", "eu_unequip")),
+                (1f, RunAnswering("sc_e_0345", "WC_AIRSHIP_UNEQUIP_ALL", "eu_unequip")),
                 (5f, Expect(true)),
             };
         }
