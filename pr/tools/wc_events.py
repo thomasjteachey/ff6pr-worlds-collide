@@ -2490,8 +2490,11 @@ def veldt_cave(name):
         # carries over the map change (a map script's PlayAnim waits, and the map never fades in)
         S.op("Call", i=["@wc_stand"]),
         S.op("FadeOut", i=[0, 0, 0, 255], r=[0.7]),
-        # as vanilla's flight leaves it (sc_e_0744_3 [45]), on SNES WC's tile
-        S.op("SetVehicle", i=[FALCON, WOR_MAP, VELDT_FALCON[0], VELDT_FALCON[1], 0, 3]),
+        # on SNES WC's tile, parked to be walked up to as vanilla's own Thamasa landing does
+        # (sc_e_0950_6: layer 1, facing 3). Vanilla's flight (sc_e_0744_3 [45]) uses layer 0, but
+        # its scene carries on to another map: a layer-0 Falcon left for the party could be seen
+        # and not boarded (the user's seed uww3davn1ct5, 2026-12-17), as the Blackjack at Nikeah
+        S.op("SetVehicle", i=[FALCON, WOR_MAP, VELDT_FALCON[0], VELDT_FALCON[1], 1, 3]),
         flag(WC_FLAGS, ARRIVE),
         S.op("ChangeMap", i=[311, 1, 0, 0, 0, 0]),
         S.op("Exit"),
