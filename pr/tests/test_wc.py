@@ -969,21 +969,43 @@ class WcScripts(unittest.TestCase):
                 self.assertEqual(len(repeat.did("RecoveryHP")), 1)
                 self.assertFalse(Run(self.script("sc_e_0539_1"), st, black=True).did("SysCall", "WC:reward burning_house 0"))
 
-    def test_mt_zozo_has_no_book_of_secrets(self):
-        # WC event/mt_zozo.py: BOOK_OF_SECRETS_CHEST_MT_ZOZO cleared, the chest and its key NOP'd
+    def test_mt_zozo_bird_drops_the_reward(self):
+        # WC event/mt_zozo.py esper_item_mod: the cliff scene without Cyan, the bird flies off,
+        # the reward waits on the cliff (the user, 2026-12-17). Here the sparkle (vanilla's key
+        # to Cyan's chest) holds it, and gives the key too: the chest opens (it's in the tiles).
         st, _ = self.new_game()
-        st.set("ScenarioFlag2", 109, 1)                      # the mt_zozo check sets it
-        self.assertEqual(self.sets("sc_map_30690", st), [], "no sparkling key on the cliff")
-        for key in (0, 1):                                   # 1: a save that took the key before
-            st.set("ScenarioFlag2", 110, key)
-            r = Run(self.script("sc_e_0737"), st)
-            self.assertEqual([t[3][0] for t in r.did("Msg")], ["E0737_00_474_a_01"], "It's locked.")
-            self.assertEqual((r.did("GetItem"), r.did("TreasureBox"), st.get("ScenarioFlag2", 111)), ([], [], 0))
-        vanilla = State()
-        vanilla.set("ScenarioFlag2", 109, 1)
-        self.assertEqual(self.sets("sc_map_30690", vanilla), ["ev_e_0736"])
-        vanilla.set("ScenarioFlag2", 110, 1)
-        self.assertEqual([t[2][:2] for t in Run(self.script("sc_e_0737"), vanilla).did("GetItem")], [[48, 1]], "vanilla's Books")
+        door = lambda g=True: Run(self.script("sc_e_0735"), st, syscalls={"WC:gate mt_zozo": gate(g)})
+        self.assertEqual(door(False).end, ("ChangeMap", 475, 1, ""), "gate closed: the cliff, no scene")
+        self.assertEqual(door().end, ("ChangeMap", 475, 1, "sc_e_0735_1"), "the cliff scene")
+        self.assertEqual(st.get("ScenarioFlag2", 109), 0)
+        self.assertEqual(self.sets("sc_map_30690", st), [], "no sparkle before the bird")
+        scene = Run(self.script("sc_e_0735_1"), st)
+        self.assertEqual((scene.did("Msg"), scene.did("SysCall"), scene.did("StopBGM"), scene.end), ([], [], [], ("Exit",)))
+        self.assertEqual([t[3][0] for t in scene.did("SetEntities")], ["ev_e_0735", "ev_e_0736"], "the bird, then what it dropped")
+        ms = self.script("sc_e_0735_1")["Mnemonics"]
+        moved = {t[2][1] for t in scene.did("SetPuppet")}
+        self.assertEqual(moved, {0, 15}, "the camera and the bird only: no Cyan (-3), no party")
+        self.assertIn(67, [t[2][2] for t in scene.did("SetPuppet")], "vanilla's flight")
+        self.assertEqual(st.get("ScenarioFlag2", 109), 1)
+        self.assertEqual(st.get(E.WC_FLAGS, E.CHECK_FLAGS["mt_zozo"]), 0, "the reward not yet taken")
+        self.assertEqual(door().end, ("ChangeMap", 475, 1, ""), "back again: no scene")
+        self.assertEqual(self.sets("sc_map_30690", st), ["ev_e_0736"], "the sparkle stays until taken")
+        chest = lambda: Run(self.script("sc_e_0737"), st)
+        self.assertEqual([t[3][0] for t in chest().did("Msg")], ["E0737_00_474_a_01"], "It's locked.")
+        r = Run(self.script("sc_e_0736"), st)
+        self.assertEqual(len(r.did("SysCall", "WC:reward mt_zozo 0")), 1)
+        self.assertEqual([t[3][0] for t in r.did("Msg")], ["WC_REWARD", "E0736_00_475_a_01"], "the reward, then the key")
+        self.assertEqual((st.get(E.WC_FLAGS, E.CHECK_FLAGS["mt_zozo"]), st.get("ScenarioFlag2", 110)), (1, 1))
+        self.assertEqual(self.sets("sc_map_30690", st), [], "taken")
+        r = chest()
+        self.assertEqual(([t[2][:2] for t in r.did("GetItem")], st.get("ScenarioFlag2", 111)), ([[48, 1]], 1), "vanilla's Books")
+        # a save that took the reward at the door (before 2026-12-17): the sparkle is the key
+        st, _ = self.new_game()
+        st.set("ScenarioFlag2", 109, 1)
+        st.set(E.WC_FLAGS, E.CHECK_FLAGS["mt_zozo"], 1)
+        r = Run(self.script("sc_e_0736"), st)
+        self.assertEqual(([t[3][0] for t in r.did("Msg")], r.did("SysCall"), st.get("ScenarioFlag2", 110)),
+                         (["E0736_00_475_a_01"], [], 1))
 
     def test_doma_family_not_lying_in_their_room(self):
         # WC event/doma_wob.py clears VARIOUS_DOMA_POISONING: SNES map 124's wife and son hidden
@@ -1230,7 +1252,7 @@ class WcScripts(unittest.TestCase):
         # WC (music/song_utils.py, the events' character_music_mod): the vanilla character's theme
         # unless the reward is a character, then that character's
         sites = [("sc_map_20090", "gau_father_house", 12), ("sc_e_0218_2", "baren_falls", 19),
-                 ("sc_e_0438", "lone_wolf", 48), ("sc_e_0735", "mt_zozo", 14), ("sc_e_0775", "owzer_mansion", 50),
+                 ("sc_e_0438", "lone_wolf", 48), ("sc_e_0736", "mt_zozo", 14), ("sc_e_0775", "owzer_mansion", 50),
                  ("sc_e_0776", "fanatics_tower", 50), ("sc_e_0344_2", "opera_house_wob", 42)]
         for name, module, vanilla in sites:
             sc = self.script(name)
@@ -1337,6 +1359,9 @@ class WcScripts(unittest.TestCase):
         for k, v in E.MESSAGES.items():
             text[k], speaker[k] = v, ""
         keep = re.compile(r"^<CT>(Obtained|Received|Learned|Found|Got|HP and MP)|dragons? remaining|magicite!|joined the party", re.I)
+        # lines a check shows on purpose: Mt. Zozo's sparkle gives the reward and the key to Cyan's
+        # chest (wc_events.mt_zozo; the chest is in the room's tiles and opens as vanilla)
+        meant = {"E0736_00_475_a_01"}
 
         def calls(sc):
             return [(m["operands"].get("sValues") or [""])[0] for m in sc["Mnemonics"] if m["mnemonic"] == "SysCall"]
@@ -1389,7 +1414,7 @@ class WcScripts(unittest.TestCase):
                         st.set(E.WC_FLAGS, E.CHECK_FLAGS[mod], 0)
                     run = Run(sc, st, syscalls=Calls(), max_steps=5000)
                     for pc, mn, iv, sv in run.trace:
-                        if mn in ("Msg", "MsgFunfare") and sv and shown(sc, name, pc, sv[0]):
+                        if mn in ("Msg", "MsgFunfare") and sv and sv[0] not in meant and shown(sc, name, pc, sv[0]):
                             found.append(f"{mod}: {name} {sv[0]} '{text.get(sv[0], '')[:60]}'")
                     if run.end and run.end[0] == "ChangeMap" and run.end[3]:
                         todo.append(run.end[3])
@@ -2484,10 +2509,10 @@ class WcScripts(unittest.TestCase):
                                  f"done: nothing (not {who}'s vanilla join)")
                 self.assertEqual(again.did("SysCall", "メンバー加入：" + who), [])
         st, _ = self.new_game()
-        Run(self.script("sc_e_0735"), st, syscalls={"WC:gate mt_zozo": gate(True)})
+        Run(self.script("sc_e_0736"), st)
         again = Run(self.script("sc_e_0735"), st, syscalls={"WC:gate mt_zozo": gate(True)})
         self.assertEqual((again.did("SysCall"), again.end), ([], ("ChangeMap", 475, 1, "")),
-                         "Mt. Zozo done: the vanilla door into Cyan's room, no scene")
+                         "Mt. Zozo done: the vanilla door out to the cliff, no scene")
 
     def test_owzer_mansion_switch_exists_in_wor_and_is_gated_by_relm(self):
         """WC never runs vanilla's captured-Relm/diary story, so its flags cannot be required
