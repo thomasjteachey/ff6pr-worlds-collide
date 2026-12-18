@@ -1991,6 +1991,68 @@ namespace WorldsCollide.PR
         }
 
         static string ShownAll(params int[] ids) => string.Join("", ids.Select(i => Shown(i)));
+
+        // the mines after the Moogle Defense (the user, 2026-12-17: "terra just standing there after moogle
+        // defense"): the collapsed-Terra NPC (ev_e_0018's entity 32), Terra's own actor (-1), the party, and every
+        // shown entity with its cell. -> e32's and -1's "+"/"h"/"-"
+        static (string e32, string terra) MinesLook(string tag)
+        {
+            string terra;
+            try
+            {
+                var ch = Last.Interpreter.Integrator.Instance?.entityAccessor?.GetFieldEntity(-1);
+                terra = ch == null ? "-" : ch.gameObject.activeInHierarchy ? "+" : "h";
+            }
+            catch (Exception e) { terra = "? " + e.Message; }
+            string where;
+            try { where = PrKit.Events.SnesEventRunner.Positions(); } catch (Exception e) { where = "? " + e.Message; }
+            var shown = new List<string>();
+            try
+            {
+                var list = Field()?.entityList;
+                if (list != null)
+                    foreach (var e in list)
+                        if (e?.Property != null && e.gameObject.activeInHierarchy) shown.Add(e.Property.EntityId.ToString());
+            }
+            catch (Exception e) { shown.Add("? " + e.Message); }
+            var party = UserDataManager.Instance()?.GetPartyMemberData()?.ToArray().Select(p => p.characterStatusId) ?? new int[0];
+            Plugin.L.LogInfo($"[wc test] {tag}: map {UserDataManager.Instance()?.CurrentMapId}, script '{Last.Interpreter.Integrator.Instance?.scriptName}', " +
+                             $"party [{string.Join(" ", party)}], e32 {Shown(32)}, terra(-1) {terra}, shown [{string.Join(" ", shown)}], at {where}");
+            return (Shown(32), terra);
+        }
+
+        // the characters' own actors (-1 .. -16) and the party slots' (-1002 .. -1004) shown on the field
+        // besides the player: a scene's stand-in left behind (Terra after the Moogle Defense, Cyan after his
+        // dream: the user, 2026-12-17). "-3@11,11" each
+        static List<string> StrayActors()
+        {
+            var out_ = new List<string>();
+            try
+            {
+                var fc = Field();
+                var acc = Last.Interpreter.Integrator.Instance?.entityAccessor;
+                if (fc == null || acc == null) return out_;
+                var (ox, oy) = PrKit.Events.SnesEventRunner.Origin(fc);
+                foreach (int id in Enumerable.Range(1, 16).Select(c => -c).Concat(new[] { -1002, -1003, -1004 }))
+                {
+                    var e = acc.GetFieldEntity(id);
+                    if (e == null || !e.gameObject.activeInHierarchy || e.Pointer == fc.player?.Pointer) continue;
+                    var c = fc.ConvertWorldPositionToCellPosition(e.transform.position);
+                    int x = Mathf.FloorToInt(c.x + 0.5f) + ox, y = Mathf.FloorToInt(c.y + 0.5f) + oy;
+                    if (x < 0 || y < 0 || x > 1000 || y > 1000) continue;   // parked off the map (WC:park_actors: 1885,-52)
+                    out_.Add($"{id}@{x},{y}");
+                }
+            }
+            catch (Exception e) { out_.Add("? " + e.Message); }
+            return out_;
+        }
+
+        // Terra leads party 1: her actor (-1) is then the player's
+        static bool TerraLeads()
+        {
+            var lead = UserDataManager.Instance()?.GetPartyMemberData();
+            return lead != null && lead.Count > 0 && lead[0].characterStatusId == 1;
+        }
         static int Fl(DataStorage.Category c, int i) => WcEvents.Flag(c, i);
         static void SetFl(DataStorage.Category c, int i, int v) => DataStorage.Instance.Set(c, i, v);
         static bool Said(string key) => WcEvents.TestMessages.Any(m => m.StartsWith(key + ":"));
@@ -2868,9 +2930,31 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                     (0, Warp(17, 18)),
                     (3, () => WcEvents.RunScript("sc_e_0017_5")),
                     (3, inDefense),
-                    (0, () => WcEvents.RunScript("sc_e_0018_2")),
+                    (0, () =>
+                    {
+                        // Terra's actor (-1), the opening's collapsed figure, is not left standing beside the
+                        // defense's own collapsed Terra (entity 32) when she doesn't lead (the user, 2026-12-17)
+                        var (e32, terra) = MinesLook("mogparty: in the defense");
+                        Check(e32 == "+", $"mogparty: the defense's collapsed Terra (entity 32) is there ({e32})");
+                        Check(TerraLeads() || terra != "+", $"mogparty: Terra's own actor is not shown in the defense (-1 {terra})");
+                        return WcEvents.RunScript("sc_e_0018_2");
+                    }),
                     (3, afterEnd),
                     (0, () => { Check(ended, "mogparty: reached the end"); return true; }),
+                    (3, () =>
+                    {
+                        var (e32, terra) = MinesLook("mogparty: after the end");
+                        Check(e32 != "+" && (TerraLeads() || terra != "+"), $"mogparty: no Terra left in the mines after the reward (32 {e32}, -1 {terra})");
+                        return true;
+                    }),
+                    (0, Warp(17, 18)),
+                    (4, Warp(318, 1)),
+                    (4, () =>
+                    {
+                        var (e32, terra) = MinesLook("mogparty: back in the mines");
+                        Check(e32 != "+" && (TerraLeads() || terra != "+"), $"mogparty: no Terra in the mines after leaving and coming back (32 {e32}, -1 {terra})");
+                        return true;
+                    }),
                 };
             }
             if (name == "narshe_moogle_defense" && req.ContainsKey("play"))
@@ -3160,6 +3244,43 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                         Check(mog, "moogles-end: recruited Mog remains available after temporary moogles leave");
                         return true;
                     }));
+                if (name == "burning_house")
+                {
+                    // the fire's character actors (Terra, Locke, Strago, ...) not left standing in the house,
+                    // nor anywhere the party goes next (the user, 2026-12-17)
+                    Func<string, Func<bool>> look = when => () =>
+                    {
+                        var stray = StrayActors();
+                        var party = UserDataManager.Instance()?.GetPartyMemberData()?.ToArray().Select(p => p.characterStatusId) ?? new int[0];
+                        Plugin.L.LogInfo($"[wc test] burning_house {when}: map {UserDataManager.Instance()?.CurrentMapId}, party [{string.Join(" ", party)}], stray [{string.Join(" ", stray)}]");
+                        Check(stray.Count == 0, $"burning_house: no character left standing {when} ([{string.Join(" ", stray)}])");
+                        return true;
+                    };
+                    plan.Add((3, look("after the check")));
+                    plan.Add((0, Warp(420, 1)));
+                    plan.Add((4, look("back in the house")));
+                }
+                if (name == "doma_wor")
+                {
+                    // Cyan's waking (sc_e_0939_2) gathers the party and Cyan's own actor (-3) and hides them,
+                    // where vanilla then has Cyan join; nobody may stay standing in the bedroom (the user,
+                    // 2026-12-17: "same bug with cyan after doma dream"), nor be shown there again later
+                    Func<string, Func<bool>> look = when => () =>
+                    {
+                        var party = UserDataManager.Instance()?.GetPartyMemberData()?.ToArray().Select(p => p.characterStatusId) ?? new int[0];
+                        var stray = StrayActors();
+                        string where;
+                        try { where = PrKit.Events.SnesEventRunner.Positions(); } catch (Exception e) { where = "? " + e.Message; }
+                        Plugin.L.LogInfo($"[wc test] doma_wor {when}: map {UserDataManager.Instance()?.CurrentMapId}, party [{string.Join(" ", party)}], " +
+                                         $"stray [{string.Join(" ", stray)}], at {where}");
+                        Check(stray.Count == 0, $"doma_wor: no character left standing {when} ([{string.Join(" ", stray)}])");
+                        return true;
+                    };
+                    plan.Add((3, look("after the reward")));
+                    plan.Add((0, Warp(304, 1)));
+                    plan.Add((4, Warp(300, 1)));
+                    plan.Add((4, look("back in the bedroom")));
+                }
                 // test only: where SNES WC leaves the party after the check (issue 10): endsat=<map>:<x>,<y>
                 // (polled up to 15 s: a map change may still run), ship=<vehicle id>:<map>:<x>,<y>
                 if (req.TryGetValue("endsat", out var endsAt))
