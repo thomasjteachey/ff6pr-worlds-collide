@@ -1728,6 +1728,47 @@ class WcScripts(unittest.TestCase):
         self.assertTrue(r.did("RecoveryHP"), "the vanilla cleanup/recovery tail remains")
         self.assertEqual(r.end, ("Exit",))
 
+    def test_fanatics_tower_follower_waits_for_the_magimaster_not_relm(self):
+        """WC's relm_event_mod: the follower triggers need the MagiMaster beaten, not Relm in the
+        party (the user's playtest, 2026-12-17: the cultist line gave nothing without Relm)."""
+        def triggers(magimaster, done=0, party=(1, 2, 3, 5), wc=True):
+            st, _ = self.new_game() if wc else (State(), None)
+            st.party = list(party)
+            st.set("ScenarioFlag2", 168, magimaster)
+            st.set("ScenarioFlag2", 136, done)
+            return bool(Run(self.script("sc_map_30700"), st).did("SetEntities", "ev_e_0776"))
+        self.assertFalse(triggers(0), "closed before the MagiMaster")
+        self.assertTrue(triggers(1), "open after the MagiMaster, no Relm needed")
+        self.assertFalse(triggers(1, done=1), "closed once the follower check is done")
+        self.assertTrue(triggers(0, party=(9, 1), wc=False), "vanilla: Relm still opens it")
+        self.assertFalse(triggers(1, wc=False), "vanilla: no Relm, no scene")
+
+    def test_fanatics_tower_scene_runs_once(self):
+        for wc in (True, False):
+            st, _ = self.new_game() if wc else (State(), None)
+            st.set("ScenarioFlag2", 136, 1)
+            r = Run(self.script("sc_e_0776"), st, syscalls={"WC:gate fanatics_tower": gate(True)})
+            self.assertEqual(r.end, ("Exit",))
+            self.assertEqual(r.did("Msg"), [], "the extra exit-row tiles do nothing after the scene")
+            self.assertFalse(r.did("SysCall", "WC:reward fanatics_tower 0"))
+
+    def test_fanatics_tower_exit_row_triggers(self):
+        out = tempfile.mkdtemp()
+        try:
+            rel, = E.fanatics_tower_trigger_files(out)
+            doc = json.load(open(os.path.join(out, *rel.split("/")), encoding="utf-8"))
+        finally:
+            shutil.rmtree(out)
+        objs = doc["layers"][0]["objects"]
+        props = [{p["name"]: p["value"] for p in o["properties"]} for o in objs]
+        bottom = max(o["y"] for o in objs)
+        self.assertEqual(sorted(o["x"] // 16 for o in objs if o["y"] == bottom), list(range(9, 20)),
+                         "the whole floor row above the exits")
+        self.assertEqual({p["script_id"] for p in props}, {804})
+        self.assertEqual(len({p["entity_id"] for p in props}), len(objs))
+        self.assertEqual(len({o["id"] for o in objs}), len(objs))
+        self.assertTrue(all(p["entity_id"] > 34 for p in props[8:]), "new entity ids past the map's own")
+
     def test_fanatics_tower_full_party_can_see_the_recruit_reward(self):
         st, _ = self.new_game()
         st.party = [8, 9, 3, 5]  # Strago, Relm, Cyan, Edgar

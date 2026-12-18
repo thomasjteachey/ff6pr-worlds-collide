@@ -2329,13 +2329,83 @@ def boss_battle_events():
     return out
 
 
+MAGIMASTER_DEFEATED = ("ScenarioFlag2", 168)   # sc_e_0881_1 (WC: DEFEATED_MAGIMASTER)
+STRAGO_TOWER_DONE = ("ScenarioFlag2", 136)     # sc_e_0776's tail: the tower's foot scene is over
+FANATICS_TOWER_FOOT = "map_30700/Assets/GameAssets/Serial/Res/Map/Map_30700/Map_30700"
+FANATICS_TOWER_EXIT_CELLS = range(9, 20)       # the floor row above the exits (the ring has 13-15)
+
+
+def fanatics_tower_map():
+    """The Cultists' Tower's foot (sc_map_30700): vanilla places the Relm/Strago triggers
+    (ev_e_0776) while Relm is in the party and Strago isn't recruited. WC (event/fanatics_tower.py
+    relm_event_mod) has no Relm condition: the follower check opens once the MagiMaster is beaten."""
+    sc = S.load("sc_map_30700")
+    ms = sc["Mnemonics"]
+    assert ms[5]["mnemonic"] == "BranchByCharacter" and ms[5]["operands"]["iValues"][:4] == [9, 1, 0, 8] \
+        and ms[6]["operands"]["iValues"][:3] == [136, 1, 8] and ms[7]["operands"]["sValues"][0] == "ev_e_0776" \
+        and ms[8]["mnemonic"] == "Nop", "Cultists' Tower foot changed"
+    S.hook(sc, 5, "wc_follower_triggers", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        if_flag(*MAGIMASTER_DEFEATED, 0, 8),
+        if_flag(*STRAGO_TOWER_DONE, 1, 8),
+        S.op("Jump", i=[6]),                 # on at 7: SetEntities ev_e_0776
+    ])
+    return sc
+
+
+def fanatics_tower_trigger_files(out_root):
+    """WC moves the tower foot's triggers to where the party comes down so it can't walk around
+    them after the MagiMaster. The PR's ring surrounds the world-map entrance and the floor is wider
+    than it, so copy the ring's bottom row across the whole row above the exits: nobody leaves
+    without crossing it. (Vanilla: the party arrives inside the ring, so it fires first as before.)"""
+    rel = f"{FANATICS_TOWER_FOOT}/ev_e_0776.json"
+    doc = S.load_path(os.path.join(P.VANILLA, *rel.split("/")))
+    ground = [g for g in doc["layers"] if g.get("name") == "GroundObject"]
+    assert len(ground) == 1, "the tower foot's trigger layer changed"
+    ring = ground[0]["objects"]
+    bottom = sorted((o for o in ring if o["y"] == max(r["y"] for r in ring)), key=lambda o: o["x"])
+    assert len(ring) == 8 and [o["x"] // 16 for o in bottom] == [13, 14, 15], "the tower foot's ring changed"
+    here = os.path.join(P.VANILLA, *FANATICS_TOWER_FOOT.split("/"))
+    ids, entities = set(), set()
+    for f in os.listdir(here):
+        if f.endswith(".json") and (f.startswith("ev_") or f == "entity_default.json"):
+            for g in json.load(open(os.path.join(here, f), encoding="utf-8")).get("layers", []):
+                for o in g.get("objects") or []:
+                    ids.add(o["id"])
+                    entities.add({p["name"]: p["value"] for p in o.get("properties", [])}.get("entity_id"))
+    next_id, next_entity = max(ids) + 1, max(e for e in entities if e is not None) + 1
+    for x in FANATICS_TOWER_EXIT_CELLS:
+        if x in (13, 14, 15):
+            continue
+        tile = copy.deepcopy(bottom[0])
+        tile.update(id=next_id, x=16 * x)
+        for p in tile["properties"]:
+            if p["name"] == "entity_id":
+                p["value"] = next_entity
+        ring.append(tile)
+        next_id, next_entity = next_id + 1, next_entity + 1
+    dest = os.path.join(out_root, *rel.split("/"))
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    with open(dest, "w", encoding="utf-8") as f:
+        json.dump(doc, f, ensure_ascii=False, separators=(",", ":"))
+    return [rel]
+
+
 def fanatics_tower():
     """The Cultists' Tower's foot (gate Strago; map 476): give the seed's follower reward
     with the field visible, then hide the follower and run the common recovery tail."""
     sc = S.load("sc_e_0776")
     ms = sc["Mnemonics"]
     assert ms[1]["mnemonic"] == "Call" and ms[1]["operands"]["iValues"][0] == 80 and \
-        ms[2]["mnemonic"] == "BranchByPlayerDirection" and ms[73]["mnemonic"] == "PlayBGM", "Cultists' Tower changed"
+        ms[2]["mnemonic"] == "BranchByPlayerDirection" and ms[73]["mnemonic"] == "PlayBGM" and \
+        ms[78]["mnemonic"] == "SetFlag" and ms[78]["operands"]["iValues"][0] == STRAGO_TOWER_DONE[1], \
+        "Cultists' Tower changed"
+    # The opening Call hides only the ring's 8 tiles: once the scene is over, the added exit-row
+    # tiles (fanatics_tower_trigger_files) do nothing, in either game.
+    S.hook(sc, 1, "wc_once", [
+        if_flag(*STRAGO_TOWER_DONE, 0, "@vanilla"),
+        S.op("Exit"),
+    ])
     gate_at(sc, 1, "fanatics_tower")
     # The initial call disables the triggers. From there, keep the party on the field so the
     # reward and picker can run before the post-scene recovery, even if the player swaps leaders.
@@ -5257,7 +5327,7 @@ SCRIPTS = [opening, blackjack_helm, falcon_helm, blackjack_party_npc, falcon_par
            doma_wor, doma_wor_throne, mobliz_wor_start, mobliz_wor, mobliz_fenrir, doom_gaze_start, doom_gaze,
            magitek_tubes, magitek_escape, lone_wolf_chase, lone_wolf_confront, lone_wolf, lone_wolf_hairpin, lone_wolf_cave, daryl_tomb_entrance, daryl_tomb, baren_falls_jump, baren_falls, south_figaro,
            figaro_castle_wob, mt_kolts_start, mt_kolts_map, mt_kolts, magitek_024_start, magitek_024, doma_stooges, doma_stooges_lines, veldt, veldt_world, veldt_battle, ultima_intros, nelapa_battle, wrexsoul_battle, ultros_battles, boss_battle_events,
-           fanatics_tower, fanatics_tower_dragon, magimaster, dragons, auction_golem, auction_zona_seeker, kefka_tower_atma, final_kefka,
+           fanatics_tower_map, fanatics_tower, fanatics_tower_dragon, magimaster, dragons, auction_golem, auction_zona_seeker, kefka_tower_atma, final_kefka,
            fc_airship_trip, fc_arrive, fc_airship_return, fc_beast, fc_statues, fc_escape, veldt_cave_start, veldt_cave_shadow,
            veldt_cave_relm, thamasa_wor_map, narshe_mines_map, lete_river_start, lete_river, imperial_observation_post_map,
            sealed_gate_start, sealed_gate, sealed_gate_after,
@@ -5419,6 +5489,7 @@ def build(out_root):
     # WC's ghost merchant in the Phantom Forest (phantom_forest_map places its layer)
     written += [r for r in ghost_shop_files(out_root) if r not in written]
     written += [r for r in burning_house_wake_files(out_root) if r not in written]
+    written += [r for r in fanatics_tower_trigger_files(out_root) if r not in written]
     S.require_continuations(out_root, S.field_scripts(out_root, written))
     return written
 
