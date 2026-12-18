@@ -4,8 +4,12 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
 
 ## Live progress (newest first)
 
+- 2026-12-17: **One Combat Rules page for `-bnw` and `-prc`** (the user: "bnw and pixel remaster combat are mutually
+  exclusive and should be on the same page"). wc_flags_export.PORT_SECTIONS is one section, "Combat Rules", with one
+  choice row (Brave New World / Pixel Remaster); its Off reads "SNES (Worlds Collide)" (WcScreen.ChoiceOff). The
+  flags and seeds are unchanged: a pasted `-bnw -prc` still loads (BNW wins, as before) until the row is changed.
 - 2026-12-11: **Use PR Combat Rules (`-prc`)** (the user: "add a flag to revert the snes combat rules and defer to PR").
-  A port flag (wc_flags_export.PORT_SECTIONS "Pixel Remaster"; wc_seed.py takes it out before WC runs, nothing to
+  A port flag (wc_flags_export.PORT_SECTIONS, now "Combat Rules"; wc_seed.py takes it out before WC runs, nothing to
   generate). WcPrCombat follows the active seed each frame and turns off WcParity's kit rules (SnesAtb,
   SnesStatusTicks, SnesAutobattle), WcSwdTech's gauge and WcSnesRules (SnesUmaro, the hit-rate lists via
   SnesHitRates.Set, SnesRelicPenalties, SnesSuplex). Kept: WC's data and SNES enemy scripts (WcEnemyAi), ability

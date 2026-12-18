@@ -525,6 +525,10 @@ namespace WorldsCollide.PR
             return r == "" ? "" : r + " ";
         }
 
+        // what a choice row with no option on means, where that isn't "Off": Combat Rules (-bnw / -prc, the port's
+        // own flags, wc_flags_export.PORT_SECTIONS) is WC's SNES rules when neither is on
+        static readonly Dictionary<string, string> ChoiceOff = new Dictionary<string, string> { ["Combat Rules"] = "SNES (Worlds Collide)" };
+
         static List<UiRow> FlagRows(Section sec)
         {
             var rows = new List<UiRow>();
@@ -535,10 +539,11 @@ namespace WorldsCollide.PR
                 {
                     int sel = values.Selected(cr);
                     var help = string.Join("\n", cr.Options.Select((o, i) => $"{cr.OptionLabels[i]}: {o.Help}"));
+                    if (ChoiceOff.TryGetValue(cr.Label, out var offName)) help = $"{offName}: Worlds Collide's rules, the SNES game's.\n" + help;
                     rows.Add(new UiRow
                     {
                         Label = cr.Label,
-                        Value = sel < 0 ? "Off" : cr.OptionLabels[sel],
+                        Value = sel < 0 ? (ChoiceOff.TryGetValue(cr.Label, out var off) ? off : "Off") : cr.OptionLabels[sel],
                         Help = help,
                         Step = (d, _) =>
                         {
