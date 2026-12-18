@@ -77,6 +77,9 @@ namespace WorldsCollide.PR
             if (exit != null) h.Patch(exit, postfix: new HarmonyMethod(typeof(WcEvents), nameof(Exit_Postfix)));
             var morph = AccessTools.Method(typeof(global::Last.Battle.TranceConditionFunction), "Start");
             if (morph != null) h.Patch(morph, postfix: new HarmonyMethod(typeof(WcEvents), nameof(Morph_Postfix)));
+            var motions = AccessTools.Method(typeof(global::Last.Battle.InstantiateManager), "ChangePlayerMotions");
+            if (motions != null) h.Patch(motions, prefix: new HarmonyMethod(typeof(WcEvents), nameof(Motions_Prefix)));
+            else Plugin.L.LogWarning("[wc] no InstantiateManager.ChangePlayerMotions: only Terra can Morph");
             var organize = AccessTools.Method(typeof(Last.Interpreter.Instructions.SystemCall.Current), "OrganizeOneParty");
             if (organize != null) h.Patch(organize, prefix: new HarmonyMethod(typeof(WcEvents), nameof(Organize_Prefix)));
             var secede = AccessTools.Method(typeof(Last.Interpreter.Instructions.SystemCall.Current), "SecedeCharacter",
@@ -712,6 +715,22 @@ namespace WorldsCollide.PR
                         return;
                     }
                 case "is_asset": SetWcFlag(Scratch, IsAsset(int.Parse(args[1]), int.Parse(args[2])) ? 1 : 0); return;
+                // WC:join_before <module> <n>: a character reward joins the party before the check's
+                // last fight when the party has room (WC event/mobliz_wor.py add_character: Phunbaba 3's
+                // breath may have sent two to the airship); its line and party pick come after the
+                // fight (WC:reward: the character is already in the party, Join does nothing)
+                case "join_before":
+                    {
+                        var c = CheckOf(args[1]);
+                        int n = int.Parse(args[2]);
+                        if (c == null || c.Rewards.Count <= n) return;
+                        var (kind, id) = c.Rewards[n];
+                        int size = UserDataManager.Instance()?.GetPartyMemberData()?.Count ?? 4;
+                        bool joins = kind == "character" && size < 4;
+                        Plugin.L.LogInfo($"[wc] {args[1]}: reward {kind} {id}, party of {size}: {(joins ? "joins before the fight" : "no join")}");
+                        if (joins) Join(id);
+                        return;
+                    }
                 // WC:recruits <n>: Scratch = 1 when at least n characters are recruited (WC's
                 // characters_required, e.g. Kefka at Narshe's two parties)
                 case "recruits":
@@ -1550,6 +1569,52 @@ namespace WorldsCollide.PR
             catch (Exception e) { WcRunner.WarnOnce("morph", e); }
         }
 
+        // Morph on anyone (-com deals it to any character): the PR's Trance motions (the esper form's sprites)
+        // are Terra's alone. InstantiateManager.ChangePlayerMotions (decompiled tools/decomp/trance_any) takes
+        // the first sprite of LoadPlayerMotions(character, job, Trance) with no null check, so anyone else's
+        // Morph threw a NullReferenceException inside TranceConditionFunction.Start: no Trance, no gauge
+        // (the PC test run 2026-12-17, Sabin and Relm). As on the SNES, whoever Morphs turns into Esper
+        // Terra: a character with no Trance motions of its own takes Terra's (character 1, job 1). The
+        // end of Trance asks for the character's own motions again (condition Non), so it turns back.
+        const int TerraId = 1, TerraJob = 1;
+        static readonly Dictionary<(int, int, int), bool> TranceMotions = new();
+        internal static string LastMotions = "";
+
+        static bool HasMotions(global::Last.Battle.InstantiateManager im, int character, int job,
+                               global::Last.Defaine.ConditionType condition)
+        {
+            var key = (character, job, (int)condition);
+            if (TranceMotions.TryGetValue(key, out bool has)) return has;
+            var sprites = im.LoadPlayerMotions(character, job, condition);
+            if (sprites != null) foreach (var kv in sprites) { has = kv.Value != null; break; }
+            return TranceMotions[key] = has;
+        }
+
+        public static void Motions_Prefix(global::Last.Battle.InstantiateManager __instance, ref int characterStatusId, ref int jobId,
+                                          ref global::Last.Defaine.ConditionType conditionType)
+        {
+            if (conditionType != global::Last.Defaine.ConditionType.Trance &&
+                conditionType != global::Last.Defaine.ConditionType.PermanentTrance) return;
+            try
+            {
+                if (HasMotions(__instance, characterStatusId, jobId, conditionType)) return;
+                string who = $"character {characterStatusId} (job {jobId})";
+                if (HasMotions(__instance, TerraId, TerraJob, conditionType))
+                {
+                    characterStatusId = TerraId;
+                    jobId = TerraJob;
+                    LastMotions = who + ": no Trance motions of its own, Esper Terra's";
+                }
+                else
+                {
+                    conditionType = global::Last.Defaine.ConditionType.Non;
+                    LastMotions = who + ": no Trance motions (Terra's neither), its own kept";
+                }
+                Plugin.L.LogInfo("[wc] Morph: " + LastMotions);
+            }
+            catch (Exception e) { WcRunner.WarnOnce("trance-motions", e); }
+        }
+
         // WC's start enables Morph (event/zozo.py init bits: battle bit ENABLE_MORPH_COMMAND): whoever
         // WC dealt Morph can use it from the start. The port deals SNES Morph as the PR's command 9
         // (tools/port.py SNES_CMD: the id Terra's own row has, "Revert", listed only while in Trance);
@@ -1580,6 +1645,40 @@ namespace WorldsCollide.PR
                 Plugin.L.LogInfo($"[wc] Morph: the Trance command for {LastMorphGiven}, as Zozo's scene gives Terra");
             }
             return n;
+        }
+
+        // harness "wcmorph <character|party> [morph points]": deal a character (or every party member but
+        // Terra) Morph the way a seed does (the Morph slot, 9, in its commands), set its morph points, then
+        // GiveMorph as the field does
+        internal static string MorphCommand(string[] a)
+        {
+            const string usage = "error: wcmorph <character|party> [morph points]";
+            if (a.Length < 1) return usage;
+            var udm = UserDataManager.Instance();
+            var who = new List<global::Last.Data.User.OwnedCharacterData>();
+            if (a[0] == "party")
+            {
+                // (GetPartyMemberData gives copies: the owned characters themselves, by id)
+                var party = new HashSet<int>();
+                foreach (var c in udm.GetPartyMemberData()) if (c != null && c.characterStatusId != 1) party.Add(c.Id);
+                foreach (var c in udm.OwnedCharacterList) if (c != null && party.Contains(c.Id)) who.Add(c);
+            }
+            else if (int.TryParse(a[0], out int id))
+            {
+                foreach (var c in udm.OwnedCharacterList) if (c != null && c.characterStatusId == id) who.Add(c);
+            }
+            else return usage;
+            if (who.Count == 0 || who.Any(c => c.CommandList == null)) return $"error: no such owned character {a[0]}";
+            int points = -1;
+            if (a.Length > 1 && !int.TryParse(a[1], out points)) return usage;
+            foreach (var c in who)
+            {
+                if (!WcEspers.HasCommand(c, MorphSlot)) c.CommandList.Add(MasterManager.Instance.GetData<Command>(MorphSlot));
+                if (points >= 0) c.MagicLearningValue = points;
+            }
+            int given = GiveMorph();
+            return $"wcmorph: given {given}; " + string.Join("; ", who.Select(c =>
+                $"character {c.characterStatusId} morph points {c.MagicLearningValue} commands [{string.Join(" ", c.CommandList.ToArray().Select(x => x?.Id ?? -1))}]"));
         }
 
         static void Party(MainCore mc)
@@ -1693,19 +1792,23 @@ namespace WorldsCollide.PR
             // native depth 149 while Nikeah's world-map player is at 349. Repair the saved row and
             // live transforms once per map object. Do not call TransportationEnabled here: map
             // setup already registered this enabled ship, and enabling it again duplicates its
-            // native boarding behavior.
-            if (map == WobMap && ship != null && ship.MapId == WobMap && ship.Enable)
+            // native boarding behavior. Builds through 0.6.75 parked the Falcon outside Thamasa
+            // (the Veldt cave's reward, 251,231) on layer 0 the same way: seen, not boardable.
+            if (ship != null && ship.MapId == map && ship.Enable)
             {
                 int sx = UnityEngine.Mathf.RoundToInt(ship.Position.x);
                 int sy = UnityEngine.Mathf.RoundToInt(ship.Position.y);
-                if (sx >= 104 && sx <= 128 && sy >= 48 && sy <= 72)
+                string name = ship.Id == FalconId ? "Falcon" : "Blackjack";
+                bool nikeah = map == WobMap && sx >= 104 && sx <= 128 && sy >= 48 && sy <= 72;
+                bool veldt = map == WorMap && sx >= 245 && sx <= 257 && sy >= 225 && sy <= 237;
+                if ((nikeah || veldt) && !WcTest.NoDepthRepair)
                 {
                     var fc = global::PrKit.FieldMaps.Controller;
-                    var live = fc?.Last_Map_IEntityAccessor_GetTransportation(BlackjackId);
+                    var live = fc?.Last_Map_IEntityAccessor_GetTransportation(ship.Id);
                     var ptr = live?.MapObject?.Pointer ?? IntPtr.Zero;
                     Last.Map.TransportationInfo riding = null;
                     try { riding = fc?.Last_Map_IEntityAccessor_GetCurrentTransportation(); } catch { }
-                    if (fc?.player != null && riding?.Id != BlackjackId && ptr != IntPtr.Zero && ptr != LastNikeahRepairedObject)
+                    if (fc?.player != null && riding?.Id != ship.Id && ptr != IntPtr.Zero && ptr != LastNikeahRepairedObject)
                     {
                         // Bad historical builds stored layer 3's native Z (149). Nikeah's exit
                         // player is on layer 1/native Z 349. TransportationEnabled can preserve
@@ -1717,7 +1820,7 @@ namespace WorldsCollide.PR
                             ship.Position = new UnityEngine.Vector3(sx, sy, depth);
                             ship.SetDataStorageFlag(true);
                             udm.SetTransportationData(ship);
-                            done.Add($"Blackjack depth {oldDepth:0} -> {depth:0}");
+                            done.Add($"{name} depth {oldDepth:0} -> {depth:0}");
                         }
                         if (live?.MapObject != null)
                         {
@@ -1730,7 +1833,7 @@ namespace WorldsCollide.PR
                             live.ColliderObject.transform.localPosition = new UnityEngine.Vector3(p.x, p.y, depth);
                         }
                         LastNikeahRepairedObject = ptr;
-                        done.Add("Blackjack live depth repaired");
+                        done.Add($"{name} live depth repaired");
                     }
                 }
             }
