@@ -1428,6 +1428,10 @@ class WcScripts(unittest.TestCase):
         yes = Run(self.script("sc_e_0017_5"), st, answers=[0])
         self.assertEqual(yes.end, ("ChangeMap", 318, 1, "sc_e_0017_6"))
         self.assertEqual(st.get(E.WC_FLAGS, E.MOOGLE_OFFERED), 1)
+        # The defense plays Locke's theme (vanilla starts it in this scene, which the ask skips);
+        # (Not now.) leaves the house's music alone.
+        self.assertEqual([t[2][0] for t in yes.did("PlayBGM")], [5], "Locke's theme for the defense")
+        self.assertEqual(no.did("PlayBGM"), [])
         opening = Run(self.script("sc_e_0017_6"), st)
         self.assertEqual(opening.end, ("ChangeMap", 584, 1, "sc_e_0017_7"))
         self.assertEqual(st.get(E.WC_FLAGS, E.MOOGLE_OFFERED), 0)
