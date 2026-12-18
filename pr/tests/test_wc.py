@@ -1108,6 +1108,20 @@ class WcScripts(unittest.TestCase):
     def bgm(self, name, st, syscalls=None):
         return [t[2][0] for t in Run(self.script(name), st, syscalls=syscalls or {}).did("PlayBGM")]
 
+    def test_wob_world_map_plays_terras_theme(self):
+        # a streamer's report (2026-12-17): the WoB overworld played Narshe's theme all game. The
+        # PR's world map plays it (3) until ScenarioFlag3 68, set only by the Figaro Castle arrival
+        # scene WC skips; SNES WC's world map plays Terra's theme (27)
+        st, _ = self.new_game()
+        self.assertEqual(st.get("ScenarioFlag3", 68), 1, "WC's start sets the flag")
+        self.assertEqual(self.bgm("sc_map_10010", st), [27], "Terra's theme on the WoB world map")
+        self.assertEqual(self.bgm("sc_map_30030", st), [27], "and on sc_map_30030")
+        old = State()                                    # a WC game started before the fix
+        old.set(E.WC_FLAGS, E.WC_GAME, 1)
+        self.assertEqual(self.bgm("sc_map_10010", old), [27], "old saves too, on their next world map")
+        self.assertEqual(old.get("ScenarioFlag3", 68), 1)
+        self.assertEqual(self.bgm("sc_map_10010", State()), [3], "vanilla keeps Narshe's theme before Figaro")
+
     def test_map_music_follows_wcs_story_state(self):
         st, _ = self.new_game()
         for name in ("sc_map_20160", "sc_Map_20161_1", "sc_map_20161_2", "sc_map_20161_3", "sc_map_20161_4",
