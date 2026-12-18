@@ -3571,7 +3571,8 @@ def fc_airship_trip():
         with what vanilla does after the fourth (the counter, the thing coming closer) but its
         "There's something strange up ahead!" (WC: a pause instead, CA/59BB);
       * the party is healed as it jumps off the airship, before the Air Force (sc_e_0565_1;
-        SNES CA/5A37), not after it (sc_e_0565_2, sc_e_0565_3);
+        SNES CA/5A37); on landing (sc_e_0565_2, sc_e_0565_3) and before the escape's fight
+        (sc_e_0606) only with -bnw, as BNW does (EE/B156, EE/B14A);
       * the landing (sc_e_0565_3) has no "Just ahead are Kefka, Gestahl..." (CA/5A68);
       * boarding from outside (sc_e_BJinboard_1) with the trip begun and not landed: a trip given
         up (the wheel was open on the trip's deck before the deck fix, and saves could keep its
@@ -3604,9 +3605,12 @@ def fc_airship_trip():
     ])
     out.append((sc, S.path("sc_e_1056_1")))
 
-    # The party's heal moves to between Ultros/Chupon and the Air Force, where the SNES has it
-    # (CA/5A37 calls CA/CFBD, statuses cleared and HP/MP full, as the party jumps off the
-    # airship; the landing heals nothing). The PR heals after the Air Force instead.
+    # The party's heals (CA/CFBD: statuses cleared, HP/MP full). The SNES heals as the party
+    # jumps off the airship, between Ultros/Chupon and the Air Force (CA/5A37), and the landing
+    # heals nothing; BNW keeps that heal and adds two (ca_cb_cc.asm, ee.asm): on landing
+    # (CA/5A5D -> EE/B156) and before the escape's fight (CA/DA48 -> EE/B14A). The PR heals only
+    # after the Air Force. In a WC game: the jump's heal always; the landing's and the escape's
+    # with -bnw (BNW is the base game), else none.
     falls = S.load("sc_e_0565_1")
     landed = S.load("sc_e_0565_2")
     sc = S.load("sc_e_0565_3")
@@ -3616,22 +3620,34 @@ def fc_airship_trip():
     assert ms[9]["operands"]["sValues"][0] == "E0559_00_119_a_01" and ms[3]["operands"]["iValues"][0] == 30 \
         and [m["mnemonic"] for m in ms[11:14]] == ["RemoveCondition", "RecoveryHP", "AutoSave"], \
         "Floating Continent landing changed"
-    S.hook(falls, 10, "wc_jump_heal", [
-        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
-    ] + S.copy_ops(landed, 2, 3) + S.copy_ops(sc, 12, 13) + S.copy_ops(landed, 3, 4))
+    heal = S.copy_ops(landed, 2, 3) + S.copy_ops(sc, 12, 13) + S.copy_ops(landed, 3, 4)
+    S.hook(falls, 10, "wc_jump_heal", [if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla")] + heal)
     out.append((falls, S.path("sc_e_0565_1")))
-    S.hook(landed, 2, "wc_no_heal", [
-        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
-        S.op("Jump", i=[3]),                      # on at the ChangeMap
-    ])
+
+    def bnw_heal_only(past):
+        """The PR's heal here runs in a WC game only with -bnw (else on after `past`)."""
+        return [
+            if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+            S.op("SysCall", s=["WC:has -bnw"]),
+            if_flag(WC_FLAGS, SCRATCH, 1, "@vanilla"),
+            S.op("Jump", i=[past]),
+        ]
+    S.hook(landed, 2, "wc_landing_heal", bnw_heal_only(3))      # on at the ChangeMap
     out.append((landed, S.path("sc_e_0565_2")))
 
     skip_at(sc, 9, "wc_no_line")
-    S.hook(sc, 11, "wc_no_heal", [
-        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
-        S.op("Jump", i=[12]),                     # on at the AutoSave
-    ])
+    S.hook(sc, 11, "wc_landing_heal", bnw_heal_only(12))       # on at the AutoSave
     out.append((sc, S.path("sc_e_0565_3")))
+
+    escape = S.load("sc_e_0606")
+    ems = escape["Mnemonics"]
+    assert ems[1]["mnemonic"] == "Encount" and ems[1]["operands"]["iValues"][0] == 452, "escape's fight changed"
+    S.hook(escape, 1, "wc_escape_heal", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("SysCall", s=["WC:has -bnw"]),
+        if_flag(WC_FLAGS, SCRATCH, 0, "@vanilla"),
+    ] + copy.deepcopy(heal))
+    out.append((escape, S.path("sc_e_0606")))
 
     sc = S.load("sc_e_BJinboard_1")
     ms = sc["Mnemonics"]

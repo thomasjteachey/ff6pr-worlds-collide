@@ -492,11 +492,12 @@ class WcScripts(unittest.TestCase):
         heal = ("RemoveCondition", "RecoveryHP", "RecoveryMP")
         ops = [t[1] for t in r.trace if t[1] in heal + ("EncountBoss",)]
         self.assertEqual(ops, list(heal) + ["EncountBoss"], "healed before the Air Force")
-        r = Run(self.script("sc_e_0565_2"), st)
+        no_bnw = {"WC:has -bnw": lambda s: s.set(E.WC_FLAGS, E.SCRATCH, 0)}
+        r = Run(self.script("sc_e_0565_2"), st, syscalls=no_bnw)
         self.assertEqual(r.end[:2], ("ChangeMap", 431), "the landing")
         self.assertEqual([t for t in r.trace if t[1] in heal], [], "no heal after the Air Force")
         r = Run(self.script(r.end[3]), st)
-        rest = Run(self.script("sc_e_0565_3"), st, start=7)       # after its ChangeScript
+        rest = Run(self.script("sc_e_0565_3"), st, start=7, syscalls=no_bnw)  # after its ChangeScript
         self.assertEqual([t for t in rest.trace if t[1] in heal], [], "no heal on landing")
         self.assertEqual(len(rest.did("AutoSave")), 1)
         lines += [t[3][0] for t in r.did("Msg")]
@@ -519,6 +520,23 @@ class WcScripts(unittest.TestCase):
         self.assertEqual(Run(self.script("sc_e_0565_1"), st).did("RecoveryHP"), [])
         self.assertEqual(len(Run(self.script("sc_e_0565_2"), st).did("RecoveryMP")), 1)
         self.assertEqual(len(Run(self.script("sc_e_0565_3"), st, start=7).did("RecoveryHP")), 1)
+
+    def test_floating_continent_heals_with_bnw(self):
+        """-bnw plays BNW's heals too: on landing (EE/B156; the PR's heal after the Air Force) and
+        before the escape's fight (EE/B14A); without it the escape's fight has none (SNES)."""
+        st, _ = self.new_game()
+
+        def has_bnw(on):
+            return {"WC:has -bnw": lambda s: s.set(E.WC_FLAGS, E.SCRATCH, 1 if on else 0)}
+        r = Run(self.script("sc_e_0565_2"), st, syscalls=has_bnw(True))
+        self.assertEqual((len(r.did("RecoveryMP")), r.end[:2]), (1, ("ChangeMap", 431)))
+        r = Run(self.script("sc_e_0565_3"), st, start=7, syscalls=has_bnw(True))
+        self.assertEqual((len(r.did("RecoveryHP")), len(r.did("AutoSave"))), (1, 1))
+        for on in (True, False):
+            r = Run(self.script("sc_e_0606"), st, syscalls=has_bnw(on))
+            ops = [t[1] for t in r.trace if t[1] in ("RemoveCondition", "RecoveryHP", "RecoveryMP", "Encount")]
+            want = ["RemoveCondition", "RecoveryHP", "RecoveryMP"] if on else []
+            self.assertEqual(ops, want + ["Encount"], f"escape's fight, -bnw {on}")
 
     def test_floating_continent_trip_given_up(self):
         """A trip left before landing (the wheel was open on its deck before the fix; a save kept
