@@ -179,6 +179,10 @@ PICK_PARTY = 99            # the plugin's answer to WC:reward: 1 = a character j
 REWARD_LINE = 129          # the plugin's: a reward given in a battle; the battle script shows its line
 PARTY_MENU = "\u30d1\u30fc\u30c6\u30a3\u7de8\u6210\uff1a\uff11\u30d1\u30fc\u30c6\u30a3"   # the PR's party select, one party
 AIRSHIP_PARTY_CHOICE = "WC_AIRSHIP_PARTY"
+# the unequip services in WC's words: under WC's "What do you need?" the PR's answers to its own
+# "Need to unequip some party members?" (E0345_00_120_c_01/02) don't say they unequip
+AIRSHIP_UNEQUIP_RESERVE_CHOICE = "WC_AIRSHIP_UNEQUIP_RESERVE"
+AIRSHIP_UNEQUIP_ALL_CHOICE = "WC_AIRSHIP_UNEQUIP_ALL"
 SKIES_PENDING = 128        # ScenarioFlag4: (Search the skies.)'s deck fight is on; the wheel's script, its follow-up, ends it
 # Off for 0.6.10 (2026-11-21, lean coordinator): wc-11's search_skies run lost the game both times as the fight started
 # (log ends at "[wc] battle: party 464 -> 20063"; build/test_logs/20261121-122657_wc10-search_skies.log). Not the sky
@@ -232,6 +236,8 @@ START_FLAGS = [
 MESSAGES = {
     "WC_AIRSHIP_SERVICE": "What do you need?",
     AIRSHIP_PARTY_CHOICE: "Change party members.",
+    AIRSHIP_UNEQUIP_RESERVE_CHOICE: "Unequip those not in party.",   # WC event/airship.py
+    AIRSHIP_UNEQUIP_ALL_CHOICE: "Unequip all members.",
     "WC_HELM_WOR": "(Fly to the World of Ruin.)",
     "WC_HELM_WOB": "(Fly to the World of Balance.)",
     "WC_HELM_SKIES": "(Search the skies.)",
@@ -453,8 +459,8 @@ def airship_party_npc(script, msg_at, reserve_at, everyone_at, nothing_at):
     S.hook(sc, msg_at, "wc_party_npc", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
         S.op("Msg", s=["WC_AIRSHIP_SERVICE"]),
-        S.op("Select", s=[AIRSHIP_PARTY_CHOICE, "E0345_00_120_c_01",
-                          "E0345_00_120_c_02", "E0345_00_120_c_03"]),
+        S.op("Select", s=[AIRSHIP_PARTY_CHOICE, AIRSHIP_UNEQUIP_RESERVE_CHOICE,
+                          AIRSHIP_UNEQUIP_ALL_CHOICE, "E0345_00_120_c_03"]),
         selection(0, "@party"),
         selection(1, reserve_at),       # unequip members outside the current party
         selection(2, everyone_at),      # unequip everybody
