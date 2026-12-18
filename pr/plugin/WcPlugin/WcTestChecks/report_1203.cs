@@ -1,6 +1,7 @@
 // A player's MC seed report (2026-12-02, Discord): the reproductions, one check each.
 //   banon_path      Narshe's snowfield before Kefka at Narshe: past Banon to the cliffs' path (Lone Wolf)
 //   lone_wolf_chase Narshe's cliffs: the Lone Wolf chase starts only with Mog recruited (WC's gate)
+//   lone_wolf_mog_first Narshe's cliffs: Mog talked to first clears the cliff (2026-12-17 softlock)
 //   narshe_parties  Kefka at Narshe: WC's two parties, and WC's "find another ally" with one recruit
 //   fc_kohlingen_wob / fc_kohlingen_wor   Figaro Castle on the Kohlingen side: out, then back in
 //   kt_skip_go      Kefka's Tower skip taken: from the formation to the final room
@@ -98,8 +99,48 @@ namespace WorldsCollide.PR
             };
         }
 
+        // The Lone Wolf's cliff (map 20) with Mog talked to first (the user's playtest, 2026-12-17: "if i
+        // talk to mog first, lone wolf doesn't fall down and i can't leave"): the reward, then the Lone
+        // Wolf (33), Mog (32), both talk triggers (27, 28) and the push-back step trigger (34) gone
+        static List<(float, Func<bool>)> Plan_lone_wolf_mog_first(string name)
+        {
+            const int Cliffs = 20, Mog = 11, LoneWolfCheck = 21, LoneWolf2Check = 22;
+            int F1(int i) => Fl(DataStorage.Category.kScenarioFlag1, i);
+            var s1 = DataStorage.Category.kScenarioFlag1;
+            var s4 = DataStorage.Category.kScenarioFlag4;
+            return new List<(float, Func<bool>)>
+            {
+                (0f, () =>
+                {
+                    // the two hanging at the cliff's edge (sc_e_0437 seen): the map places ev_e_0438
+                    foreach (var (f, v) in new[] { (212, 1), (213, 1), (214, 1), (215, 0), (216, 0) }) SetFl(s1, f, v);
+                    SetFl(s4, WcEvents.Recruited + Mog, 1);
+                    SetFl(s4, LoneWolfCheck, 0);
+                    SetFl(s4, LoneWolf2Check, 0);
+                    Check(WcEvents.GotoMap(Cliffs, 1), "lone_wolf_mog_first: warp to Narshe's cliffs (map 20)");
+                    return true;
+                }),
+                (8f, () =>
+                {
+                    Plugin.L.LogInfo($"[wc test] lone_wolf_mog_first: before: entities 32 33 27 28 34 {ShownAll(32, 33, 27, 28, 34)}, {ScriptState()}");
+                    Check(Shown(34) == "+", $"lone_wolf_mog_first: the push-back trigger is placed ({Shown(34)})");
+                    return true;
+                }),
+                (0f, RunWith("sc_e_0438", "lone_wolf_mog_first")),
+                (12f, () =>
+                {
+                    string after = ShownAll(32, 33, 27, 28, 34);
+                    Check(Said("WC_REWARD") && Fl(s4, LoneWolfCheck) == 1 && F1(215) == 1,
+                          $"lone_wolf_mog_first: the reward (check {Fl(s4, LoneWolfCheck)}, SF1 215 {F1(215)}); lines {Lines()}");
+                    Check(!after.Contains("+"), $"lone_wolf_mog_first: Mog, the Lone Wolf, their triggers and the push-back gone ({after}), {ScriptState()}");
+                    Check(!WcEvents.EventBusy(), $"lone_wolf_mog_first: the scene ended ({ScriptState()})");
+                    return false;
+                }),
+            };
+        }
+
         // Kefka at Narshe: one recruit -> "Hurry! Find another ally!", nothing else; then with the
-        // seed's party: the explanation's two parties, the two-party formation, the battle set up
+        // seed's party: no tutorial, the two-party formation, the battle set up
         static List<(float, Func<bool>)> Plan_narshe_parties(string name)
         {
             const int Snowfield = 19;
@@ -129,7 +170,7 @@ namespace WorldsCollide.PR
                     WcEvents.PartiesOrganized = 0;
                     return true;
                 }),
-                (2f, RunWith("sc_e_0256", "narshe_parties", 0, 0)),
+                (2f, RunWith("sc_e_0256", "narshe_parties", 0)),   // "Are you ready?": yes (no tutorial question after)
             };
             bool reported = false;
             for (int k = 0; k < 30; k++)
@@ -145,7 +186,7 @@ namespace WorldsCollide.PR
                     var corps = UserDataManager.Instance()?.corpsList;
                     var ids = new List<string>();
                     for (int i = 0; corps != null && i < corps.Count; i++) ids.Add($"{corps[i].CharacterId}:{(int)corps[i].Id}");
-                    Check(Said("WC_NARSHE_TWO") && !Said("E0256_01_999_a_03"), $"narshe_parties: the explanation says two parties; lines {Lines()}");
+                    Check(!Said("E0256_01_999_a_01") && !Said("E0256_01_999_a_03"), $"narshe_parties: no battle tutorial; lines {Lines()}");
                     Check(WcEvents.PartiesOrganized == 2, $"narshe_parties: the formation asked for {WcEvents.PartiesOrganized} parties (want 2); corps [{string.Join(" ", ids)}]");
                     Check(setUp, $"narshe_parties: the battle set up on the snowfield (SF1 137 {F1(137)}, SF3 41 {F3(41)}; {ScriptState()})");
                     // the other parties the field remembers (drawn on their map until forgotten)
