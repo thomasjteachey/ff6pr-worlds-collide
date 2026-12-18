@@ -1991,6 +1991,42 @@ namespace WorldsCollide.PR
         }
 
         static string ShownAll(params int[] ids) => string.Join("", ids.Select(i => Shown(i)));
+
+        // the mines after the Moogle Defense (the user, 2026-12-17: "terra just standing there after moogle
+        // defense"): the collapsed-Terra NPC (ev_e_0018's entity 32), Terra's own actor (-1), the party, and every
+        // shown entity with its cell. -> e32's and -1's "+"/"h"/"-"
+        static (string e32, string terra) MinesLook(string tag)
+        {
+            string terra;
+            try
+            {
+                var ch = Last.Interpreter.Integrator.Instance?.entityAccessor?.GetFieldEntity(-1);
+                terra = ch == null ? "-" : ch.gameObject.activeInHierarchy ? "+" : "h";
+            }
+            catch (Exception e) { terra = "? " + e.Message; }
+            string where;
+            try { where = PrKit.Events.SnesEventRunner.Positions(); } catch (Exception e) { where = "? " + e.Message; }
+            var shown = new List<string>();
+            try
+            {
+                var list = Field()?.entityList;
+                if (list != null)
+                    foreach (var e in list)
+                        if (e?.Property != null && e.gameObject.activeInHierarchy) shown.Add(e.Property.EntityId.ToString());
+            }
+            catch (Exception e) { shown.Add("? " + e.Message); }
+            var party = UserDataManager.Instance()?.GetPartyMemberData()?.ToArray().Select(p => p.characterStatusId) ?? new int[0];
+            Plugin.L.LogInfo($"[wc test] {tag}: map {UserDataManager.Instance()?.CurrentMapId}, script '{Last.Interpreter.Integrator.Instance?.scriptName}', " +
+                             $"party [{string.Join(" ", party)}], e32 {Shown(32)}, terra(-1) {terra}, shown [{string.Join(" ", shown)}], at {where}");
+            return (Shown(32), terra);
+        }
+
+        // Terra leads party 1: her actor (-1) is then the player's
+        static bool TerraLeads()
+        {
+            var lead = UserDataManager.Instance()?.GetPartyMemberData();
+            return lead != null && lead.Count > 0 && lead[0].characterStatusId == 1;
+        }
         static int Fl(DataStorage.Category c, int i) => WcEvents.Flag(c, i);
         static void SetFl(DataStorage.Category c, int i, int v) => DataStorage.Instance.Set(c, i, v);
         static bool Said(string key) => WcEvents.TestMessages.Any(m => m.StartsWith(key + ":"));
@@ -2868,9 +2904,31 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                     (0, Warp(17, 18)),
                     (3, () => WcEvents.RunScript("sc_e_0017_5")),
                     (3, inDefense),
-                    (0, () => WcEvents.RunScript("sc_e_0018_2")),
+                    (0, () =>
+                    {
+                        // Terra's actor (-1), the opening's collapsed figure, is not left standing beside the
+                        // defense's own collapsed Terra (entity 32) when she doesn't lead (the user, 2026-12-17)
+                        var (e32, terra) = MinesLook("mogparty: in the defense");
+                        Check(e32 == "+", $"mogparty: the defense's collapsed Terra (entity 32) is there ({e32})");
+                        Check(TerraLeads() || terra != "+", $"mogparty: Terra's own actor is not shown in the defense (-1 {terra})");
+                        return WcEvents.RunScript("sc_e_0018_2");
+                    }),
                     (3, afterEnd),
                     (0, () => { Check(ended, "mogparty: reached the end"); return true; }),
+                    (3, () =>
+                    {
+                        var (e32, terra) = MinesLook("mogparty: after the end");
+                        Check(e32 != "+" && (TerraLeads() || terra != "+"), $"mogparty: no Terra left in the mines after the reward (32 {e32}, -1 {terra})");
+                        return true;
+                    }),
+                    (0, Warp(17, 18)),
+                    (4, Warp(318, 1)),
+                    (4, () =>
+                    {
+                        var (e32, terra) = MinesLook("mogparty: back in the mines");
+                        Check(e32 != "+" && (TerraLeads() || terra != "+"), $"mogparty: no Terra in the mines after leaving and coming back (32 {e32}, -1 {terra})");
+                        return true;
+                    }),
                 };
             }
             if (name == "narshe_moogle_defense" && req.ContainsKey("play"))
