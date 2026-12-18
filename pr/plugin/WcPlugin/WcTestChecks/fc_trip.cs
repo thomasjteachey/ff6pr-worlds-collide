@@ -37,6 +37,28 @@ namespace WorldsCollide.PR
                 float fightAt = -1;
                 bool inFight = false, triggerSeen = false, stepped = false, wheelSeen = false, attackSeen = false, landed = false;
                 int deckChecks = 0, airFights = -1, walkTries = 0, quiet = 0;
+                // the air force's fights keep the field's song (parties 176/177 have battle song 0), also
+                // where the seed swapped in a party with a song of its own (WcBattles.BattleBgm_Prefix;
+                // the user, 2026-12-17): the deck's song before a fight, then in it: a battle's own song plays
+                // on the second channel with the field's paused (BattleController.PlayBGM); 0 resumes the field's
+                int keptBefore = WcBattles.KeptSongs, fieldSong = -1;
+                var songs = new List<string>();
+                bool songChecked = false, songsKept = true;
+                int Song()
+                {
+                    try { return AudioManager.Instance?.GetPlayingBgmId(BgmChannel.Primary) ?? -1; } catch (Exception) { return -1; }
+                }
+                string BattleSong()
+                {
+                    try
+                    {
+                        var a = AudioManager.Instance;
+                        if (a == null) return "no audio";
+                        return a.IsPlaying(BgmChannel.Secondary) ? $"battle song {a.GetPlayingBgmId(BgmChannel.Secondary)}" :
+                               a.IsPaused(BgmChannel.Primary) ? "field song paused" : $"field song {Song()}";
+                    }
+                    catch (Exception e) { return e.GetType().Name; }
+                }
                 string State()
                 {
                     var b = BattlePlugManager.Instance();
@@ -69,6 +91,13 @@ namespace WorldsCollide.PR
                     var air = fights.Where(p => p == 176 || p == 177).Count();
                     Check(air == 3, $"fc_trip: WC's three air force fights ({air}; the script's parties [{string.Join(" ", fights)}])");
                     Check(triggerSeen, "fc_trip: Ultros/Chupon's trigger placed after them");
+                    // the seed's parties for 176/177 and their own battle songs (6: the battle theme)
+                    string Swap(int p) => $"{p} -> {WcBattles.Map(p)} (song {WcBattles.BgmOf(WcBattles.Map(p))})";
+                    bool ownSong = WcBattles.BgmOf(WcBattles.Map(176)) > 0 || WcBattles.BgmOf(WcBattles.Map(177)) > 0;
+                    Check(songsKept && songs.Count >= air && songs.Skip(air).Any(x => x.Contains("battle song")),
+                          $"fc_trip: the air force's fights kept the field's song [{string.Join(", ", songs)}] (seed's {Swap(176)}, {Swap(177)}; kept by WC's rule {WcBattles.KeptSongs - keptBefore})");
+                    Check(!ownSong || WcBattles.KeptSongs - keptBefore == air,
+                          $"fc_trip: swapped fights with a song of their own kept the field's by WC's rule ({WcBattles.KeptSongs - keptBefore} of {air}{(ownSong ? "" : "; this seed's parties keep it themselves")})");
                     Check(fights.Contains(478) && fights.Contains(460) && fights.IndexOf(478) < fights.IndexOf(460),
                           $"fc_trip: Ultros/Chupon (478), then Air Force (460): [{string.Join(" ", fights)}]");
                     Check(landed, $"fc_trip: landed on the Floating Continent (map {UserDataManager.Instance()?.CurrentMapId}, ScenarioFlag2 30 = {F2(30)})");
@@ -91,6 +120,7 @@ namespace WorldsCollide.PR
                                 inFight = true;
                                 fightAt = now;
                                 fights.Add(WcBattles.CurrentOriginal);
+                                songChecked = false;
                                 Plugin.L.LogInfo($"[wc test] fc_trip: fight {fights.Count}: the script's party {WcBattles.CurrentOriginal} (party {b.MonsterParty?.Id}; {WcBattles.LastSwap})");
                             }
                             else if (fights[fights.Count - 1] < 0 && WcBattles.CurrentOriginal > 0)
@@ -101,6 +131,18 @@ namespace WorldsCollide.PR
                             }
                             else if (now - fightAt > 4)
                             {
+                                if (!songChecked)
+                                {
+                                    // the bosses after them (own songs: 25) show the reading tells the two apart
+                                    songChecked = true;
+                                    string song = BattleSong();
+                                    songs.Add($"fight {fights.Count}: {fieldSong} -> {song}");
+                                    // the party's own song on the battle channel, or the field's paused, is the
+                                    // interruption (a test's quick start can leave the title's song, 105, on the
+                                    // battle channel until the first fight ends: not the battle's)
+                                    int own = WcBattles.BgmOf(WcBattles.Map(176));
+                                    if (fights.Count <= 3 && (song == "field song paused" || own > 0 && song == $"battle song {own}")) songsKept = false;
+                                }
                                 var j = b.BattleEndJugment;
                                 if (j != null && !j.isForce)
                                 {
@@ -117,6 +159,7 @@ namespace WorldsCollide.PR
                         if (map == Deck && F2(29) == 1)
                         {
                             deckChecks++;
+                            if (fights.Count < 3) fieldSong = Song();
                             if (FieldEntity(Wheel) == "+") wheelSeen = true;
                             if (FieldEntity(1) == "+" || FieldEntity(4) == "+") attackSeen = true;
                             if (!triggerSeen && FieldEntity(23) == "+")

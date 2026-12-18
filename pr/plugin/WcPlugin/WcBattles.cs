@@ -27,7 +27,39 @@ namespace WorldsCollide.PR
             if (create != null) h.Patch(create, postfix: new HarmonyMethod(typeof(WcBattles), nameof(Create_Postfix)));
             var bgId = AccessTools.Method(typeof(global::Last.Battle.BattleEnemyInstanceData), "GetBackgroundId");
             if (bgId != null) h.Patch(bgId, postfix: new HarmonyMethod(typeof(WcBattles), nameof(BackgroundId_Postfix)));
+            var bgm = AccessTools.Method(typeof(global::Last.Battle.BattleEnemyInstanceData), "GetBgmId");
+            if (bgm != null) h.Patch(bgm, postfix: new HarmonyMethod(typeof(WcBattles), nameof(BgmId_Postfix)));
+            else Plugin.L.LogWarning("[wc] battles: BattleEnemyInstanceData.GetBgmId not found (swapped fights keep no field song)");
             BattleActCreation.Observe(h, ObserveAct);
+        }
+
+        // A swapped event fight keeps the field's song where the fight it replaces did (the user, 2026-12-17:
+        // "floating continent airship gauntlet interrupts the song with the standard fight song"). The air
+        // force's parties 176/177 have battle song 0 (the field's song goes on), as their SNES formations
+        // 175/176 have battle music off; -fer puts random parties there with the battle theme (6). SNES WC
+        // does the same (its random formations bring their own music flag): the user chose the song here.
+        // The battle asks its BattleEnemyInstanceData for the song (GetBgmId: the party row's), and plays
+        // it on the second channel, or resumes the field's for 0 (BattleController.PlayBGM: a Harmony
+        // prefix there never ran, 2026-12-17 laptop runs, while GetBgmId's postfix did, once a battle).
+        static bool keepSongPending;
+        static float keepSongAt;
+        internal static int KeptSongs;   // tests: fights that kept the field's song
+
+        internal static int BgmOf(int party) =>
+            global::Last.Data.Master.MasterManager.Instance?.GetData<global::Last.Data.Master.MonsterParty>(party)?.BattleBgmAssetId ?? -1;
+
+        public static void BgmId_Postfix(ref int __result)
+        {
+            try
+            {
+                if (!keepSongPending) return;
+                keepSongPending = false;
+                if (__result == 0 || UnityEngine.Time.realtimeSinceStartup - keepSongAt > 60) return;   // not this battle's
+                Plugin.L.LogInfo($"[wc] battle: keeps the field's song, as the fight it replaces did (the party's was {__result})");
+                __result = 0;
+                KeptSongs++;
+            }
+            catch (Exception e) { WcRunner.WarnOnce("keep-song", e); }
         }
 
         // The Cultists' Tower's magic-only status goes with the place, as on the SNES (the tower's
@@ -176,6 +208,7 @@ namespace WorldsCollide.PR
         static (int[] Parties, Action Completed)? ChooseParties(bool _, IReadOnlyList<int> parties)
         {
             towerPending = false;
+            keepSongPending = false;
             if (!Active() || PrKit.Seeds.ChestBattles.Starting) return null;
             // a monster-in-a-box: the port gave its script the seed's battle (port_chests), which
             // the remap (by party) could only make wrong
@@ -184,16 +217,20 @@ namespace WorldsCollide.PR
             var mapped = new int[parties.Count];
             var origins = new Dictionary<int, int>();
             bool needsTower = false;
+            // the script's parties all keep the field's song and one was swapped: the fight keeps it too
+            bool originalsKeepSong = true, swapped = false;
             var log = new List<string>();
             for (int k = 0; k < parties.Count; k++)
             {
                 int party = parties[k];
                 mapped[k] = party;
                 if (party <= 0) continue;
+                if (BgmOf(party) != 0) originalsKeepSong = false;
                 int to = Map(party);
                 mapped[k] = to;
                 origins[to] = party;
                 if (to == party) continue;
+                swapped = true;
                 if (ScriptOf(party) == TowerScript && ScriptOf(to) != TowerScript)
                     needsTower = true;
                 log.Add($"{party} -> {to}");
@@ -204,6 +241,8 @@ namespace WorldsCollide.PR
                 foreach (var (replacement, original) in origins) pending[replacement] = original;
                 towerPending = needsTower;
                 if (needsTower) towerPendingAt = UnityEngine.Time.realtimeSinceStartup;
+                keepSongPending = swapped && originalsKeepSong;
+                if (keepSongPending) keepSongAt = UnityEngine.Time.realtimeSinceStartup;
                 if (log.Count > 0)
                 {
                     LastSwap = string.Join(", ", log);
