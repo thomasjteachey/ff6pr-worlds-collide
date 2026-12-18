@@ -69,6 +69,8 @@ DECK_MAP = 119             # Map_20170, the Blackjack's deck (Falcon's: 268, Map
 NARSHE_PARK = (84, 34)     # WC parks the airship here (SNES and PR world tiles agree)
 LETE_WASHUP = (161, 37)    # PR WoB point 35 (SNES WC's corresponding tile is 93, 41)
 BAREN_LANDING = (192, 105)  # player tile on arrival at PR WoB point 37
+FIGARO_CAVE_CASTLE_SIDE = (73, 95)  # PR WoB point 3, out of South Figaro's cave by the castle (SNES WC: 73, 94)
+FIGARO_CAVE_TOWN_SIDE = (75, 104)   # PR WoB point 4, out by the town (SNES WC: 75, 103)
 WC_VAR = 6                 # map-local variable the plugin sets to 1 when it ran WC's start
 
 # WC's own flags live in ScenarioFlag4 0-131, which no vanilla script sets or tests (saved with
@@ -174,6 +176,7 @@ SCRATCH = 131              # the plugin's answer to WC:gate (1 = the check may b
 LETE_AIRSHIP_REPAIRED = 132  # one-time repair for saves made after the old airship-less river exit
 COLLAPSING_HOUSE_REPAIRED = 133  # one-time field-control reset for saves made by the old short ending
 MT_KOLTS_REPAIRED = 134  # one-time map reload for saves with vanilla Vargas-scene puppets left behind
+FIGARO_CAVE_INSIDE = 86    # in South Figaro cave's castle-side room: its ledge brings the Blackjack (south_figaro_cave_ledge)
 ARRIVE = 127               # a check's end changes map: the map's own script puts the party on SNES WC's cell (arrive_on_entry)
 PICK_PARTY = 99            # the plugin's answer to WC:reward: 1 = a character joined (the party pick follows)
 REWARD_LINE = 129          # the plugin's: a reward given in a battle; the battle script shows its line
@@ -2910,6 +2913,13 @@ def south_figaro_cave_map():
     sc = S.load("sc_map_30031_1")
     ms = sc["Mnemonics"]
     assert ms[19]["operands"]["sValues"][0] == "ev_e_0086" and ms[20]["label"], "South Figaro cave changed"
+    assert ms[1]["mnemonic"] == "Call" and not ms[1]["label"], "South Figaro cave's start changed"
+    # WC's entrance_exit_mod: leaving this room (SNES map 0x46) for the ledge moves the airship
+    # to the castle side; the ledge (sc_map_30030) does it when this flag says we came from here
+    S.hook(sc, 1, "wc_cave_inside", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        flag(WC_FLAGS, FIGARO_CAVE_INSIDE),
+    ])
     S.hook(sc, 9, "wc_armor", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
         if_flag(WC_FLAGS, CHECK_FLAGS["south_figaro_cave_wob"], 1, "@vanilla"),
@@ -2934,6 +2944,45 @@ def south_figaro_cave():
     ms = sc["Mnemonics"]
     assert ms[4]["operands"]["iValues"][0] == 64 and ms[10]["mnemonic"] == "Exit", "Tunnel Armor changed"
     reward_at(sc, 4, "south_figaro_cave_wob", then=10)
+    return sc
+
+
+def south_figaro_cave_ledge():
+    """The ledge outside South Figaro cave's castle end (sc_map_30030, map 328 = SNES map 0x47).
+    SNES WC (south_figaro_cave_wob.py entrance_exit_mod) moves the airship to the castle side
+    whenever the party leaves the cave this way, check done or not: the cave is the only walk
+    between the two sides of the mountains. The PR's exit is a plain GotoMap, so the ledge does
+    it on arrival when the cave's castle-side room set FIGARO_CAVE_INSIDE (coming from the world
+    map leaves the airship where it is). The Blackjack goes on the tile the ledge's exit leaves
+    the party on (WoB point 3)."""
+    sc = S.load("sc_map_30030")
+    ms = sc["Mnemonics"]
+    assert ms[1]["mnemonic"] == "Branch" and not ms[1]["label"] and ms[27]["operands"]["sValues"][0] == "ev_e_0066", \
+        "South Figaro cave's ledge changed"
+    S.hook(sc, 1, "wc_cave_airship", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        if_flag(WC_FLAGS, FIGARO_CAVE_INSIDE, 0, "@vanilla"),
+        reset(WC_FLAGS, FIGARO_CAVE_INSIDE),
+        S.op("SetVehicle", i=[BLACKJACK, WOB_MAP, *FIGARO_CAVE_CASTLE_SIDE, 1, 3]),
+        flag("TreasureFlag4", 135),               # released / boardable
+    ])
+    return sc
+
+
+def south_figaro_cave_town_exit():
+    """South Figaro cave's town-side exit (sc_e_0036_0, map 333 = SNES map 0x45's world exit):
+    SNES WC moves the airship to the town side on the way out, check done or not. The Blackjack
+    goes on WoB point 4, where this exit leaves the party."""
+    sc = S.load("sc_e_0036_0")
+    ms = sc["Mnemonics"]
+    assert ms[2]["mnemonic"] == "ChangeMap" and ms[2]["operands"]["iValues"][:2] == [WOB_MAP, 4], \
+        "South Figaro cave's town exit changed"
+    S.hook(sc, 1, "wc_cave_airship", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        reset(WC_FLAGS, FIGARO_CAVE_INSIDE),
+        S.op("SetVehicle", i=[BLACKJACK, WOB_MAP, *FIGARO_CAVE_TOWN_SIDE, 1, 3]),
+        flag("TreasureFlag4", 135),
+    ])
     return sc
 
 
@@ -5161,6 +5210,7 @@ SCRIPTS = [opening, blackjack_helm, falcon_helm, blackjack_party_npc, falcon_par
            sealed_gate_start, sealed_gate, sealed_gate_after,
            sealed_gate_map, serpent_trench_start, serpent_trench_cave, serpent_trench_cliff, serpent_trench, nikeah_ferry,
            phantom_train_start, phantom_train, south_figaro_cave_map, south_figaro_cave_start, south_figaro_cave,
+           south_figaro_cave_ledge, south_figaro_cave_town_exit,
            doma_siege_start, doma_siege, phoenix_cave_entry, phoenix_cave_map, phoenix_cave, narshe_battle_map, narshe_lineups,
            narshe_battle_start, narshe_battle, opera_scripts, camp_scripts, moogle_defense_ask, moogle_defense_party,
            moogle_defense, event_timers, blackjack_deck, narshe_town, figaro_castle_map, figaro_throne_map, figaro_shops, thamasa_burning_map,
