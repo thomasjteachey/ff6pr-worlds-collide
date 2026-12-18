@@ -1508,6 +1508,29 @@ class WcScripts(unittest.TestCase):
         self.assertLess(restored, order.index("Msg"), "restored before the reward's line")
         self.assertLess(restored, picker, "restored before the one-party picker opens")
 
+    def test_moogle_defense_leaves_no_terra_standing(self):
+        # The user, 2026-12-17: "terra just standing there after moogle defense". The opening's
+        # collapsed figure is Terra's own actor (-1); stood up for a leading Terra, it otherwise
+        # stood beside the defense's collapsed Terra and stayed after the reward. Both the opening's
+        # end and the reward hide it, park the resident actors and show the party's leader again.
+        def gone(script):
+            ms = script["Mnemonics"]
+            at = next(i for i, m in enumerate(ms) if m.get("label") == "wc_terra_gone")
+            routine = ms[at:at + 12]
+            puppets = {m["operands"]["iValues"][1]: m["operands"]["iValues"][2] for m in routine if m["mnemonic"] == "SetPuppet"}
+            return {e: ms[to + 1]["mnemonic"] for e, to in puppets.items()}
+
+        for name, end in (("sc_e_0017_6", "ChangeMap"), ("sc_e_0018_2", "Msg")):
+            script = self.script(name)
+            self.assertEqual(gone(script), {-1: "Hide", -1001: "Show"}, f"{name}: Terra's actor hidden, the leader shown")
+            st, _ = self.new_game()
+            if name == "sc_e_0017_6":
+                st.set(E.WC_FLAGS, E.MOOGLE_OFFERED, 1)
+            run = Run(script, st)
+            order = [t[3][0] if t[1] == "SysCall" else t[1] for t in run.trace if t[1] in ("SysCall", end)]
+            self.assertIn("WC:park_actors", order, f"{name}: the resident actors parked")
+            self.assertLess(order.index("WC:park_actors"), order.index(end), f"{name}: before the {end}")
+
     def test_tritoch_beaten_leaves_the_lone_wolf_chase_in_the_wob(self):
         # The user's Deck, 2026-11-14: "killing tritech blocks me from doing the moogle lone wolf
         # check". Narshe's cliffs (sc_map_20040) asked "Tritoch done" first, in either world.
