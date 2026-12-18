@@ -1693,19 +1693,23 @@ namespace WorldsCollide.PR
             // native depth 149 while Nikeah's world-map player is at 349. Repair the saved row and
             // live transforms once per map object. Do not call TransportationEnabled here: map
             // setup already registered this enabled ship, and enabling it again duplicates its
-            // native boarding behavior.
-            if (map == WobMap && ship != null && ship.MapId == WobMap && ship.Enable)
+            // native boarding behavior. Builds through 0.6.75 parked the Falcon outside Thamasa
+            // (the Veldt cave's reward, 251,231) on layer 0 the same way: seen, not boardable.
+            if (ship != null && ship.MapId == map && ship.Enable)
             {
                 int sx = UnityEngine.Mathf.RoundToInt(ship.Position.x);
                 int sy = UnityEngine.Mathf.RoundToInt(ship.Position.y);
-                if (sx >= 104 && sx <= 128 && sy >= 48 && sy <= 72)
+                string name = ship.Id == FalconId ? "Falcon" : "Blackjack";
+                bool nikeah = map == WobMap && sx >= 104 && sx <= 128 && sy >= 48 && sy <= 72;
+                bool veldt = map == WorMap && sx >= 245 && sx <= 257 && sy >= 225 && sy <= 237;
+                if ((nikeah || veldt) && !WcTest.NoDepthRepair)
                 {
                     var fc = global::PrKit.FieldMaps.Controller;
-                    var live = fc?.Last_Map_IEntityAccessor_GetTransportation(BlackjackId);
+                    var live = fc?.Last_Map_IEntityAccessor_GetTransportation(ship.Id);
                     var ptr = live?.MapObject?.Pointer ?? IntPtr.Zero;
                     Last.Map.TransportationInfo riding = null;
                     try { riding = fc?.Last_Map_IEntityAccessor_GetCurrentTransportation(); } catch { }
-                    if (fc?.player != null && riding?.Id != BlackjackId && ptr != IntPtr.Zero && ptr != LastNikeahRepairedObject)
+                    if (fc?.player != null && riding?.Id != ship.Id && ptr != IntPtr.Zero && ptr != LastNikeahRepairedObject)
                     {
                         // Bad historical builds stored layer 3's native Z (149). Nikeah's exit
                         // player is on layer 1/native Z 349. TransportationEnabled can preserve
@@ -1717,7 +1721,7 @@ namespace WorldsCollide.PR
                             ship.Position = new UnityEngine.Vector3(sx, sy, depth);
                             ship.SetDataStorageFlag(true);
                             udm.SetTransportationData(ship);
-                            done.Add($"Blackjack depth {oldDepth:0} -> {depth:0}");
+                            done.Add($"{name} depth {oldDepth:0} -> {depth:0}");
                         }
                         if (live?.MapObject != null)
                         {
@@ -1730,7 +1734,7 @@ namespace WorldsCollide.PR
                             live.ColliderObject.transform.localPosition = new UnityEngine.Vector3(p.x, p.y, depth);
                         }
                         LastNikeahRepairedObject = ptr;
-                        done.Add("Blackjack live depth repaired");
+                        done.Add($"{name} live depth repaired");
                     }
                 }
             }

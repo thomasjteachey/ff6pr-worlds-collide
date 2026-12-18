@@ -54,6 +54,8 @@ namespace WorldsCollide.PR
         internal static bool NoAssetChange => req != null && req.GetValueOrDefault("noasset", "0") == "1";
         // nopark=1: WC:park_actors does nothing, to see the leftover scene stand-ins (issue 7)
         internal static bool NoPark => req != null && req.GetValueOrDefault("nopark", "0") == "1";
+        // norepair=1: WcEvents.WorldSync leaves an airship's wrong depth alone (an old seed's Veldt Falcon as players had it)
+        internal static bool NoDepthRepair => req != null && req.GetValueOrDefault("norepair", "0") == "1";
         internal static bool AllowsSave(int slot) => req != null && (req.GetValueOrDefault("checkpoint", "") == "opera" &&
             int.TryParse(req.GetValueOrDefault("slot", "20"), out int wanted) && slot == wanted || SeedSavesRun && slot == 20);
         static float since = -1, stepAt;
@@ -3108,22 +3110,45 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                     }));
                 if (name == "serpent_trench")
                     plan.Add((0f, () => { IdleInterpreter(); return Warp(WcEvents.WobMap, 17)(); }));
-                if (name == "baren_falls" || name == "serpent_trench")
+                // the Veldt cave leaves the party in Strago's house and the Falcon outside Thamasa
+                // (WoR point 16): out to the world map, then onto the Falcon's tile
+                if (name == "veldt_cave_wor")
                 {
-                    var landing = name == "baren_falls" ? new Vector2(192, 105) : new Vector2(116, 61);
+                    plan.Add((0f, () => { IdleInterpreter(); return Warp(WcEvents.WorMap, 16)(); }));
                     plan.Add((7f, () =>
                     {
+                        var fc = Field();
+                        var at = WcEvents.PlayerCell();
+                        var falcon = WcEvents.Vehicle(WcEvents.FalconId);
+                        Plugin.L.LogInfo($"[wc test] veldt_cave_wor: world map player {at}, Falcon map {falcon?.MapId} at {falcon?.Position} enable {falcon?.Enable}");
+                        if (fc?.player != null && at.HasValue && ((Vector2)at.Value - new Vector2(251, 231)).sqrMagnitude > 0.01f)
+                        {
+                            var dest = fc.ConvertCellPositionToWorldPosition(new Vector3(251, 231, at.Value.z));
+                            fc.player.transform.position = dest;
+                            Plugin.L.LogInfo($"[wc test] veldt_cave_wor: player put on the Falcon's tile 251,231 (from {at})");
+                        }
+                        return true;
+                    }));
+                }
+                if (name == "baren_falls" || name == "serpent_trench" || name == "veldt_cave_wor")
+                {
+                    bool wor = name == "veldt_cave_wor";
+                    int shipId = wor ? WcEvents.FalconId : WcEvents.BlackjackId, world = wor ? WcEvents.WorMap : WcEvents.WobMap;
+                    string shipName = wor ? "Falcon" : "Blackjack";
+                    var landing = name == "baren_falls" ? new Vector2(192, 105) : wor ? new Vector2(251, 231) : new Vector2(116, 61);
+                    plan.Add((wor ? 2f : 7f, () =>
+                    {
                         var player = WcEvents.PlayerCell();
-                        var ship = WcEvents.Vehicle(WcEvents.BlackjackId);
+                        var ship = WcEvents.Vehicle(shipId);
                         bool onShip = player.HasValue && ship != null &&
-                            UserDataManager.Instance()?.CurrentMapId == WcEvents.WobMap && ship.MapId == WcEvents.WobMap &&
+                            UserDataManager.Instance()?.CurrentMapId == world && ship.MapId == world &&
                             (Vector2)player.Value == landing && (Vector2)ship.Position == landing;
                         var field = Field();
-                        var liveShip = field?.Last_Map_IEntityAccessor_GetTransportation(WcEvents.BlackjackId)?.MapObject;
+                        var liveShip = field?.Last_Map_IEntityAccessor_GetTransportation(shipId)?.MapObject;
                         field?.interactiveTargetObserver?.SearchInteractiveArea();
                         var target = field?.Last_Map_IEntityAccessor_GetNearestInteractiveTargetEntity();
                         Check(onShip && liveShip != null && target?.Pointer == liveShip.Pointer,
-                              $"{name}: Blackjack is the Action target on the landing tile (player {player}, " +
+                              $"{name}: {shipName} is the Action target on the landing tile (player {player}, " +
                               $"player local {field?.player?.transform.localPosition}, ship local {liveShip?.transform.localPosition}, " +
                               $"target {target?.Pointer}, ship {liveShip?.Pointer}; {WcEvents.Report()})");
                         var controllers = field?.FieldPlayerControllerList;
@@ -3134,7 +3159,7 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                     }));
                     plan.Add((7f, () =>
                     {
-                        Check(Riding()?.Id == WcEvents.BlackjackId, $"{name}: party boarded the Blackjack");
+                        Check(Riding()?.Id == shipId, $"{name}: party boarded the {shipName}");
                         return true;
                     }));
                 }
