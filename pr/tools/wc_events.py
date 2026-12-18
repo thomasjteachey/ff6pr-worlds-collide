@@ -4721,6 +4721,51 @@ def final_kefka():
     return [(sc, f[0])]
 
 
+def final_scene():
+    """Kefka's room (WC event/kefka_tower.py kefka_scene_mod: "ultimate power, each party member's
+    joy", "wor attack and pillar scenes", "its over kefka, terra mobliz scene"): SNES WC keeps
+    Kefka's appearance, then goes straight to the final lineup and battle. In a WC game:
+      * sc_e_1002_1 (map 571): the arrival and Kefka's appearance (barrier, Kefka, the camera) as
+        vanilla; then no talk and no attack on the party: on to the who's-here flags
+        (ScenarioFlag3 48-59, which sc_e_1002_5, sc_e_1004 and the ending read; their lines are
+        spoken, so the story rule skips them), then the scene's own fade-out and the parties'
+        hiding, and the map reloads at sc_e_1002_5 (vanilla's return from the second World of
+        Ruin shot). No Light of Judgment on the world map (sc_e_1002_2, sc_e_1002_4) and no
+        second talk (sc_e_1002_3);
+      * sc_e_1002_5: the final lineup whether or not Mobliz's Phunbaba was beaten (ScenarioFlag2
+        100): no children calling Terra in from Mobliz (sc_e_1003*), as SNES WC."""
+    sc = S.load("sc_e_1002_1")
+    ms = sc["Mnemonics"]
+    key = lambda i: ms[i]["operands"]["sValues"][0]
+    assert ms[36]["mnemonic"] == "Call" and ms[36]["operands"]["iValues"][0] == 445 \
+        and ms[37]["mnemonic"] == "Msg" and key(37) == "E1002_00_571_a_03" and key(38) == "E1002_00_571_a_04" \
+        and ms[83]["mnemonic"] == "Call" and ms[84]["mnemonic"] == "ChangePartySlot" \
+        and ms[85]["mnemonic"] == "BranchByCharacter" and ms[91]["operands"]["iValues"][0] == 48 \
+        and ms[201]["operands"]["iValues"][0] == 59 and ms[204]["mnemonic"] == "ChangePartySlot" \
+        and ms[205]["mnemonic"] == "Call" and ms[205]["operands"]["iValues"][0] == 698 \
+        and ms[241]["mnemonic"] == "FadeOut" and ms[243]["operands"]["iValues"][0] == 790 \
+        and ms[250]["mnemonic"] == "ChangeMap" and ms[250]["operands"]["iValues"][0] == 2 \
+        and key(250) == "sc_e_1002_2", "Kefka's room changed"
+    # the flag runs set ScenarioFlag3 48-59 by who's in the three parties (a line each)
+    assert sorted(m["operands"]["iValues"][0] for m in ms[84:204] if m["mnemonic"] == "SetFlag") == list(range(48, 60)), \
+        "Kefka's room's who's-here flags changed"
+    wc_jump(sc, 38, 83, "wc_no_talk")            # on at 84 (a_03 before it is a WC-removed line)
+    wc_jump(sc, 205, 240, "wc_no_attack")         # on at 241: fade out, the parties hidden
+    S.hook(sc, 250, "wc_to_lineup", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("ChangeMap", i=[571, 1, 0, 0, 1], s=["sc_e_1002_5"]),
+        S.op("Exit"),
+    ])
+    lineup = S.load("sc_e_1002_5")
+    lm = lineup["Mnemonics"]
+    assert lm[52]["mnemonic"] == "Msg" and lm[52]["operands"]["sValues"][0] == "E1002_00_571_a_34" \
+        and lm[53]["mnemonic"] == "Branch" and lm[53]["operands"]["iValues"][:3] == [100, 1, 63] \
+        and lm[63]["label"] and lm[64]["mnemonic"] == "SysCall" and lm[65]["operands"]["sValues"][0] == "sc_e_1004" \
+        and lm[62]["operands"]["sValues"][0] == "sc_e_1003", "the final lineup changed"
+    wc_jump(lineup, 53, 63, "wc_no_mobliz")       # on at 64: the lineup, then sc_e_1004
+    return [(sc, S.path("sc_e_1002_1")), (lineup, S.path("sc_e_1002_5"))]
+
+
 def auction(name, announce, se, got, item, n, check):
     """Jidoor's auction (WC event/auction_house.py; map 111): the sale of an esper (`name`)
     announces and gives the seed's n-th reward instead (the vanilla bidding and prices)."""
@@ -5590,7 +5635,7 @@ SCRIPTS = [opening, blackjack_helm, falcon_helm, blackjack_party_npc, falcon_par
            doma_wor, doma_wor_throne, mobliz_wor_start, mobliz_wor, mobliz_fenrir, doom_gaze_start, doom_gaze,
            magitek_tubes, magitek_escape, lone_wolf_chase, lone_wolf_confront, lone_wolf, lone_wolf_hairpin, lone_wolf_cave, daryl_tomb_entrance, daryl_tomb, baren_falls_jump, baren_falls, south_figaro,
            figaro_castle_wob, mt_kolts_start, mt_kolts_map, mt_kolts, magitek_024_start, magitek_024, doma_stooges, doma_stooges_lines, veldt, veldt_world, veldt_battle, ultima_intros, nelapa_battle, wrexsoul_battle, ultros_battles, boss_battle_events,
-           fanatics_tower_map, fanatics_tower, fanatics_tower_dragon, magimaster, dragons, auction_golem, auction_zona_seeker, kefka_tower_atma, final_kefka,
+            fanatics_tower_map, fanatics_tower, fanatics_tower_dragon, magimaster, dragons, auction_golem, auction_zona_seeker, kefka_tower_atma, final_kefka, final_scene,
            fc_airship_trip, fc_arrive, fc_airship_return, fc_beast, fc_statues, fc_escape, veldt_cave_start, veldt_cave_shadow,
            veldt_cave_relm, thamasa_wor_map, narshe_mines_map, lete_river_start, lete_river, imperial_observation_post_map,
            sealed_gate_start, sealed_gate, sealed_gate_after,

@@ -343,7 +343,7 @@ namespace WorldsCollide.PR
         }
 
         // Kefka's Tower skip: the formation's script (sc_e_0966_3_1) on its own map, (Straight to
-        // Kefka.), then wherever it goes: the final room (map 571) and its first line, or a hang
+        // Kefka.), then wherever it goes: the final room (map 571) and its lineup, or a hang
         static List<(float, Func<bool>)> Plan_kt_skip_go(string name)
         {
             const int Formation = 584, Stairway = 570, FinalRoom = 571;
@@ -368,12 +368,16 @@ namespace WorldsCollide.PR
                     int map = UserDataManager.Instance()?.CurrentMapId ?? -1;
                     if (maps.Count == 0 || maps[maps.Count - 1] != map) maps.Add(map);
                     Plugin.L.LogInfo($"[wc test] kt_skip_go: {ScriptState()}, parties asked {WcEvents.PartiesOrganized}");
-                    bool welcomed = Said("E1002_00_571_a_04");   // (a_01, a Msg [3], is not logged)
-                    if (!welcomed && !last) return true;
+                    // the final room's scene, cut as SNES WC's: Kefka appears, then the room reloads
+                    // for the final lineup (sc_e_1002_5) and the battle (sc_e_1004); no talk and no
+                    // Light of Judgment on the world map (map 2)
+                    string script = Integrator.Instance?.scriptName ?? "";
+                    bool lineup = map == FinalRoom && (script == "sc_e_1002_5" || script == "sc_e_1004");
+                    if (!lineup && !last) return true;
                     reported = true;
                     Check(Said("WC_KT_ASK"), $"kt_skip_go: the skip offered; lines {Lines()}");
-                    Check(welcomed && map == FinalRoom,
-                          $"kt_skip_go: reached the final room's scene (maps [{string.Join(" ", maps)}], want {Stairway}/{FinalRoom}; {ScriptState()})");
+                    Check(lineup && !maps.Contains(2) && !Said("E1002_00_571_a_04"),
+                          $"kt_skip_go: the final room's scene to the lineup (maps [{string.Join(" ", maps)}], want {Stairway}/{FinalRoom}; {ScriptState()}; lines {Lines()})");
                     return false;
                 }));
             }

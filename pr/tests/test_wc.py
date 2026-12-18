@@ -2865,6 +2865,37 @@ class WcScripts(unittest.TestCase):
         self.assertEqual(run(True, 1), [("Move", (2, 2))] * 2, "beaten: the drop")
         self.assertEqual(run(False, 0), [("Move", (2, 2))] * 2, "no -fbs: the drop")
 
+    def test_kefka_final_scene_straight_to_the_lineup(self):
+        """Kefka's room as SNES WC (kefka_scene_mod): Kefka appears, then no talk, no Light of
+        Judgment on the world map, no Terra called in from Mobliz: the final lineup and the battle.
+        The who's-here flags the lineup and the ending read are still set; another game's scene
+        is vanilla's."""
+        lineup_call = "パーティ編成：ラストバトル"
+        for wc in (1, 0):
+            st = State()
+            st.set(E.WC_FLAGS, E.WC_GAME, wc)
+            st.party = [1, 2, 3]                     # Terra, Locke, Cyan; Phunbaba not beaten
+            room = Run(self.script("sc_e_1002_1"), st)
+            said = [t[3][0] for t in room.trace if t[1] == "Msg"]
+            if wc:
+                self.assertEqual(room.end, ("ChangeMap", 571, 1, "sc_e_1002_5"))
+                # the three present characters' lines (spoken: the story rule skips them)
+                self.assertEqual(said, ["E1002_00_571_a_13", "E1002_00_571_a_14", "E1002_00_571_a_15"])
+                self.assertFalse([t for t in room.did("Call") if t[2][0] in (460, 498, 698, 728, 752)],
+                                 "no power show or attack on the party")
+                self.assertTrue(any(t[1] == "Call" and t[2][0] == 445 for t in room.trace), "Kefka appears")
+                self.assertTrue(any(t[1] == "Call" and t[2][0] == 790 for t in room.trace), "the parties hidden")
+            else:
+                self.assertEqual(room.end, ("ChangeMap", 2, 11, "sc_e_1002_2"))
+                self.assertIn("E1002_00_571_a_27", said)
+            self.assertEqual([st.get("ScenarioFlag3", f) for f in range(48, 60)], [1, 1, 1] + [0] * 9)
+            lineup = Run(self.script("sc_e_1002_5"), st)
+            if wc:
+                self.assertEqual(lineup.end, ("ChangeScript", "sc_e_1004"))
+                self.assertEqual(len(lineup.did("SysCall", lineup_call)), 1)
+            else:
+                self.assertEqual(lineup.end, ("ChangeScript", "sc_e_1003"))
+
     def test_party_pick_after_every_reward(self):
         """WC's RecruitAndSelectParty: every reward clears the pick flag before WC:reward and, the
         flag set (a character joined), opens the PR's one-party select screen, then redraws the
