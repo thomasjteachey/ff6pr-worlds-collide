@@ -1248,13 +1248,29 @@ def doma_wor():
         ms[19]["mnemonic"] == "Call", "Cyan's waking changed"
     # WC skips Cyan kneeling, the flashes and his walk (doma_wor.py "cyan walks down and soul
     # cleared", "peak swordsmanship"): the room fades in, the party gathers (19), the reward
-    S.hook(sc, 1, "wc_no_scene", [if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla")] + S.copy_ops(sc, 1, 5) + [
-        S.op("Jump", i=[18]),
-    ])
-    # The gathering (18) hides the party and Cyan's own actor (-3, stood at (11, 11) by 1), then
-    # Cyan joins (20). WC gives the reward instead, and Cyan needn't be in the party: then -3 is a
-    # resident actor of its own, which the game showed again, standing at (11, 11), and kept there
-    # after leaving and coming back (the user, 2026-12-17: "same bug with cyan after doma dream").
+    # The room's placing (1: Call 29) and the gathering (18: Call 77) puppet party slots 1-3 and
+    # Cyan's own actor (-3) in one go: vanilla's Cyan is in the reserve by then. WC keeps the party,
+    # and with Cyan in slots 1-3 the same actor got two puppets and the scene hung at its first step
+    # (the user's seed uww3davn1ct5, Cyan in slot 3, 2026-12-17). WC's own placing and gathering:
+    # slots 1-4 (the 4th where vanilla stands Cyan; vanilla never moved it), no -3.
+    assert ms[1]["operands"]["iValues"][0] == 29 and [ms[i]["operands"]["iValues"][1] for i in range(30, 35)] == \
+        [-1001, -1002, -1003, 0, -3] and [ms[i]["operands"]["iValues"][1] for i in range(78, 82)] == \
+        [-1001, -1002, -1003, -3], "Cyan's waking puppets changed"
+    places = [(-1001, 38), (-1002, 41), (-1003, 44), (0, 47), (-1004, 50)]      # Puppet_0000's SetPos each
+    gathers = [(-1001, 85), (-1002, 89), (-1003, 93), (-1004, 97)]              # Puppet_0004's Lerp + Hide
+    S.hook(sc, 1, "wc_no_scene", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("Call", i=["@wc_wake_places"]),
+    ] + S.copy_ops(sc, 2, 5) + [
+        S.op("Call", i=["@wc_wake_gather"]),
+        S.op("Jump", i=[18]),                     # on at 19 (WC's 19 hook first: Cyan's actor away)
+    ] + puppets("wc_wake_places", [e for e, _ in places], lambda k: S.copy_ops(sc, places[k][1], places[k][1] + 1))
+      + puppets("wc_wake_gather", [e for e, _ in gathers], lambda k: S.copy_ops(sc, gathers[k][1], gathers[k][1] + 2)))
+    # Vanilla's gathering (18) hides the party and Cyan's own actor (-3, stood at (11, 11) by 1),
+    # then Cyan joins (20). WC through 0.6.75 went on at 19 (Jump 18), past the gathering, and gives
+    # the reward instead: with Cyan out of the party -3 is a resident actor of its own, left
+    # standing at (11, 11) and kept there after leaving and coming back (the user, 2026-12-17:
+    # "same bug with cyan after doma dream").
     # As after Esper Mountain's statue scene: hidden, parked (WC:park_actors), then vanilla's 19
     # shows the party's leader (-3 too when Cyan leads).
     assert ms[18]["operands"]["iValues"][0] == 77 and ms[19]["operands"]["iValues"][0] == 100 and \
