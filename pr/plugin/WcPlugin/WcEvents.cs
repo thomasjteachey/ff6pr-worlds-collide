@@ -77,6 +77,9 @@ namespace WorldsCollide.PR
             if (exit != null) h.Patch(exit, postfix: new HarmonyMethod(typeof(WcEvents), nameof(Exit_Postfix)));
             var morph = AccessTools.Method(typeof(global::Last.Battle.TranceConditionFunction), "Start");
             if (morph != null) h.Patch(morph, postfix: new HarmonyMethod(typeof(WcEvents), nameof(Morph_Postfix)));
+            var motions = AccessTools.Method(typeof(global::Last.Battle.InstantiateManager), "ChangePlayerMotions");
+            if (motions != null) h.Patch(motions, prefix: new HarmonyMethod(typeof(WcEvents), nameof(Motions_Prefix)));
+            else Plugin.L.LogWarning("[wc] no InstantiateManager.ChangePlayerMotions: only Terra can Morph");
             var organize = AccessTools.Method(typeof(Last.Interpreter.Instructions.SystemCall.Current), "OrganizeOneParty");
             if (organize != null) h.Patch(organize, prefix: new HarmonyMethod(typeof(WcEvents), nameof(Organize_Prefix)));
             var secede = AccessTools.Method(typeof(Last.Interpreter.Instructions.SystemCall.Current), "SecedeCharacter",
@@ -1550,6 +1553,52 @@ namespace WorldsCollide.PR
             catch (Exception e) { WcRunner.WarnOnce("morph", e); }
         }
 
+        // Morph on anyone (-com deals it to any character): the PR's Trance motions (the esper form's sprites)
+        // are Terra's alone. InstantiateManager.ChangePlayerMotions (decompiled tools/decomp/trance_any) takes
+        // the first sprite of LoadPlayerMotions(character, job, Trance) with no null check, so anyone else's
+        // Morph threw a NullReferenceException inside TranceConditionFunction.Start: no Trance, no gauge
+        // (the PC test run 2026-12-17, Sabin and Relm). As on the SNES, whoever Morphs turns into Esper
+        // Terra: a character with no Trance motions of its own takes Terra's (character 1, job 1). The
+        // end of Trance asks for the character's own motions again (condition Non), so it turns back.
+        const int TerraId = 1, TerraJob = 1;
+        static readonly Dictionary<(int, int, int), bool> TranceMotions = new();
+        internal static string LastMotions = "";
+
+        static bool HasMotions(global::Last.Battle.InstantiateManager im, int character, int job,
+                               global::Last.Defaine.ConditionType condition)
+        {
+            var key = (character, job, (int)condition);
+            if (TranceMotions.TryGetValue(key, out bool has)) return has;
+            var sprites = im.LoadPlayerMotions(character, job, condition);
+            if (sprites != null) foreach (var kv in sprites) { has = kv.Value != null; break; }
+            return TranceMotions[key] = has;
+        }
+
+        public static void Motions_Prefix(global::Last.Battle.InstantiateManager __instance, ref int characterStatusId, ref int jobId,
+                                          ref global::Last.Defaine.ConditionType conditionType)
+        {
+            if (conditionType != global::Last.Defaine.ConditionType.Trance &&
+                conditionType != global::Last.Defaine.ConditionType.PermanentTrance) return;
+            try
+            {
+                if (HasMotions(__instance, characterStatusId, jobId, conditionType)) return;
+                string who = $"character {characterStatusId} (job {jobId})";
+                if (HasMotions(__instance, TerraId, TerraJob, conditionType))
+                {
+                    characterStatusId = TerraId;
+                    jobId = TerraJob;
+                    LastMotions = who + ": no Trance motions of its own, Esper Terra's";
+                }
+                else
+                {
+                    conditionType = global::Last.Defaine.ConditionType.Non;
+                    LastMotions = who + ": no Trance motions (Terra's neither), its own kept";
+                }
+                Plugin.L.LogInfo("[wc] Morph: " + LastMotions);
+            }
+            catch (Exception e) { WcRunner.WarnOnce("trance-motions", e); }
+        }
+
         // WC's start enables Morph (event/zozo.py init bits: battle bit ENABLE_MORPH_COMMAND): whoever
         // WC dealt Morph can use it from the start. The port deals SNES Morph as the PR's command 9
         // (tools/port.py SNES_CMD: the id Terra's own row has, "Revert", listed only while in Trance);
@@ -1580,6 +1629,40 @@ namespace WorldsCollide.PR
                 Plugin.L.LogInfo($"[wc] Morph: the Trance command for {LastMorphGiven}, as Zozo's scene gives Terra");
             }
             return n;
+        }
+
+        // harness "wcmorph <character|party> [morph points]": deal a character (or every party member but
+        // Terra) Morph the way a seed does (the Morph slot, 9, in its commands), set its morph points, then
+        // GiveMorph as the field does
+        internal static string MorphCommand(string[] a)
+        {
+            const string usage = "error: wcmorph <character|party> [morph points]";
+            if (a.Length < 1) return usage;
+            var udm = UserDataManager.Instance();
+            var who = new List<global::Last.Data.User.OwnedCharacterData>();
+            if (a[0] == "party")
+            {
+                // (GetPartyMemberData gives copies: the owned characters themselves, by id)
+                var party = new HashSet<int>();
+                foreach (var c in udm.GetPartyMemberData()) if (c != null && c.characterStatusId != 1) party.Add(c.Id);
+                foreach (var c in udm.OwnedCharacterList) if (c != null && party.Contains(c.Id)) who.Add(c);
+            }
+            else if (int.TryParse(a[0], out int id))
+            {
+                foreach (var c in udm.OwnedCharacterList) if (c != null && c.characterStatusId == id) who.Add(c);
+            }
+            else return usage;
+            if (who.Count == 0 || who.Any(c => c.CommandList == null)) return $"error: no such owned character {a[0]}";
+            int points = -1;
+            if (a.Length > 1 && !int.TryParse(a[1], out points)) return usage;
+            foreach (var c in who)
+            {
+                if (!WcEspers.HasCommand(c, MorphSlot)) c.CommandList.Add(MasterManager.Instance.GetData<Command>(MorphSlot));
+                if (points >= 0) c.MagicLearningValue = points;
+            }
+            int given = GiveMorph();
+            return $"wcmorph: given {given}; " + string.Join("; ", who.Select(c =>
+                $"character {c.characterStatusId} morph points {c.MagicLearningValue} commands [{string.Join(" ", c.CommandList.ToArray().Select(x => x?.Id ?? -1))}]"));
         }
 
         static void Party(MainCore mc)
