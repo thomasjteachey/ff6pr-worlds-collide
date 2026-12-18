@@ -37,6 +37,16 @@ namespace WorldsCollide.PR
                 float fightAt = -1;
                 bool inFight = false, triggerSeen = false, stepped = false, wheelSeen = false, attackSeen = false, landed = false;
                 int deckChecks = 0, airFights = -1, walkTries = 0, quiet = 0;
+                // the air force's fights keep the field's song (parties 176/177 have battle song 0), also
+                // where the seed swapped in a party with a song of its own (WcBattles.BattleBgm_Prefix;
+                // the user, 2026-12-17): the song playing on the deck before a fight, then in it
+                int keptBefore = WcBattles.KeptSongs, fieldSong = -1;
+                var songs = new List<string>();
+                bool songChecked = false, songsKept = true;
+                int Song()
+                {
+                    try { return AudioManager.Instance?.GetPlayingBgmId(BgmChannel.Primary) ?? -1; } catch (Exception) { return -1; }
+                }
                 string State()
                 {
                     var b = BattlePlugManager.Instance();
@@ -69,6 +79,10 @@ namespace WorldsCollide.PR
                     var air = fights.Where(p => p == 176 || p == 177).Count();
                     Check(air == 3, $"fc_trip: WC's three air force fights ({air}; the script's parties [{string.Join(" ", fights)}])");
                     Check(triggerSeen, "fc_trip: Ultros/Chupon's trigger placed after them");
+                    int swapped = WcBattles.Map(176) != 176 || WcBattles.Map(177) != 177 ? air : 0;
+                    Check(songsKept && songs.Count >= air,
+                          $"fc_trip: the air force's fights kept the field's song [{string.Join(", ", songs)}] (seed's 176 -> {WcBattles.Map(176)}, 177 -> {WcBattles.Map(177)}; kept by the swap {WcBattles.KeptSongs - keptBefore})");
+                    Check(WcBattles.KeptSongs - keptBefore >= (swapped > 0 ? 1 : 0), $"fc_trip: a swapped air force fight kept the song by WC's rule ({WcBattles.KeptSongs - keptBefore})");
                     Check(fights.Contains(478) && fights.Contains(460) && fights.IndexOf(478) < fights.IndexOf(460),
                           $"fc_trip: Ultros/Chupon (478), then Air Force (460): [{string.Join(" ", fights)}]");
                     Check(landed, $"fc_trip: landed on the Floating Continent (map {UserDataManager.Instance()?.CurrentMapId}, ScenarioFlag2 30 = {F2(30)})");
@@ -91,6 +105,7 @@ namespace WorldsCollide.PR
                                 inFight = true;
                                 fightAt = now;
                                 fights.Add(WcBattles.CurrentOriginal);
+                                songChecked = false;
                                 Plugin.L.LogInfo($"[wc test] fc_trip: fight {fights.Count}: the script's party {WcBattles.CurrentOriginal} (party {b.MonsterParty?.Id}; {WcBattles.LastSwap})");
                             }
                             else if (fights[fights.Count - 1] < 0 && WcBattles.CurrentOriginal > 0)
@@ -101,6 +116,13 @@ namespace WorldsCollide.PR
                             }
                             else if (now - fightAt > 4)
                             {
+                                if (!songChecked && fights.Count <= 3)
+                                {
+                                    songChecked = true;
+                                    int song = Song();
+                                    songs.Add($"fight {fights.Count}: {fieldSong} -> {song}");
+                                    if (song != fieldSong) songsKept = false;
+                                }
                                 var j = b.BattleEndJugment;
                                 if (j != null && !j.isForce)
                                 {
@@ -117,6 +139,7 @@ namespace WorldsCollide.PR
                         if (map == Deck && F2(29) == 1)
                         {
                             deckChecks++;
+                            if (fights.Count < 3) fieldSong = Song();
                             if (FieldEntity(Wheel) == "+") wheelSeen = true;
                             if (FieldEntity(1) == "+" || FieldEntity(4) == "+") attackSeen = true;
                             if (!triggerSeen && FieldEntity(23) == "+")
