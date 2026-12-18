@@ -248,12 +248,8 @@ MESSAGES = {
     "WC_THAMASA_INN": "You're outsiders... It's gonna cost you 100,000,000 gil if you wanna stay here.",
     # WC event/figaro_castle_wor.py with -cg (dialog 2379)
     "WC_SIEGFRIED_WAIT": "Pretty dangerous from here on. Wait here.",
-    # WC event/narshe_battle.py (dialog 878, over the Mog tutorial) and the PR's explanation
-    # (E0256_01_999_a_03) for WC's two parties
+    # WC event/narshe_battle.py (dialog 878, over the Mog tutorial)
     "WC_NARSHE_ALLY": "Hurry! Find another ally!",
-    "WC_NARSHE_TWO": "You'll fight using two different parties. Use the L button to switch between them.<P>\\n"
-                     "Defeat Kefka before his men reach Banon, or the battle is lost!<P>\\n"
-                     "After you've made two parties on the party formation screen, select Done to start the battle.",
 }
 NOT_ENOUGH_GIL = "S9999_999_a_12"
 
@@ -871,7 +867,8 @@ def zozo():
     return sc
 
 
-def talk_reward(name, at, module, done_flags, expect=None, hide=(), after_state=False, theme=None, blocked=()):
+def talk_reward(name, at, module, done_flags, expect=None, hide=(), after_state=False, theme=None, blocked=(),
+                then=()):
     """A recruit scene as a WC check: in a WC game, talking gives the seed's reward right away
     (WC strips these cutscenes) if the check's gate is met, and sets the scene's vanilla done
     flags so the room's map script leaves its NPC out from the next load on; gate closed:
@@ -882,7 +879,8 @@ def talk_reward(name, at, module, done_flags, expect=None, hide=(), after_state=
     2026-11-12). after_state: the vanilla code branches on its own done flag (Mt. Zozo's door
     into Cyan's room) and runs once the check is done.
     hide: the stand-in's entity ids, hidden after the reward (and its party pick) as WC
-    deletes the NPC (Gogo, Umaro)."""
+    deletes the NPC (Gogo, Umaro). then: ops run after the reward, before the Exit (the vanilla
+    scene's own ending that clears the room: the Lone Wolf's fall)."""
     sc = S.load(name)
     ms = sc["Mnemonics"]
     if expect:
@@ -892,7 +890,7 @@ def talk_reward(name, at, module, done_flags, expect=None, hide=(), after_state=
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
     ] + [if_flag(*f, 1, "@closed") for f in blocked] + [
         if_flag(WC_FLAGS, CHECK_FLAGS[module], 1, "@vanilla" if after_state else "@closed"),
-    ] + gate(module, "@closed") + give(module, done_flags, theme=theme) + gone + [
+    ] + gate(module, "@closed") + give(module, done_flags, theme=theme) + gone + list(then) + [
         S.op("Exit"),
         S.label("closed"),
         S.op("Exit"),
@@ -1622,10 +1620,42 @@ def skip_at(sc, at, label="wc_skip"):
 
 def lone_wolf():
     """The Lone Wolf chase's end on Narshe's cliffs (WC event/lone_wolf.py, gate Mog; map 20):
-    Mog's scene (sc_e_0438) gives the seed's first reward instead of Mog (ScenarioFlag1 215)."""
+    Mog's scene (sc_e_0438) gives the seed's first reward instead of Mog (ScenarioFlag1 215).
+
+    Then the vanilla scene's own end, as SNES WC keeps it (lone_wolf.py copies the fall after its
+    reward): the Lone Wolf falls (call 189) and delete_trigger (call 244) hides Mog, the Lone
+    Wolf, both talk triggers and entity 34, the step trigger that pushes the party back while
+    the two hang there (sc_e_0437_0). Exiting right after the reward left all of them up: the
+    Lone Wolf never fell and the party couldn't leave the cliff (the user's playtest,
+    2026-12-17: "if i talk to mog first, lone wolf doesn't fall down and i can't leave")."""
+    vanilla = S.load("sc_e_0438")
+    ms = vanilla["Mnemonics"]
+    assert ms[41]["operands"]["iValues"][0] == 189 and ms[43]["mnemonic"] == "Wait" \
+        and ms[49]["mnemonic"] == "Calc" and ms[50]["operands"]["iValues"][0] == 244 \
+        and ms[244]["label"] == "delete_trigger" and ms[248]["operands"]["iValues"][:2] == [3, 34], \
+        "Mog's scene end changed"
+    end = S.copy_ops(vanilla, 41, 42) + S.copy_ops(vanilla, 43, 44) + S.copy_ops(vanilla, 49, 51)
     # WC ("Play Song Mog"): Mog's theme, or the reward character's
     return talk_reward("sc_e_0438", 1, "lone_wolf", [("ScenarioFlag1", 215)], expect="SysCall", theme=48,
-                       blocked=[("ScenarioFlag1", 216)])
+                       blocked=[("ScenarioFlag1", 216)], then=end)
+
+
+def lone_wolf_confront():
+    """The Lone Wolf holding Mog at the cliff's edge (sc_e_0437): his "You'll never get this Gold
+    Hairpin!" names the seed's second reward (WC randomizes it; the user, 2026-12-17: "he says
+    gold hairpin and i'm not convinced that's the case"), and Mog's "Kupo!" goes, as SNES WC
+    drops it (lone_wolf.py dialog_mod)."""
+    sc = S.load("sc_e_0437")
+    ms = sc["Mnemonics"]
+    assert ms[3]["operands"]["sValues"][0] == "E0437_00_020_a_02" \
+        and ms[10]["operands"]["sValues"][0] == "E0437_00_020_a_04", "Lone Wolf at the cliff changed"
+    skip_at(sc, 3)
+    S.hook(sc, 10, "wc_lone_wolf_taunt", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("SysCall", s=["WC:lone_wolf_taunt E0437_00_020_a_04"]),
+        S.op("Jump", i=["@vanilla"]),
+    ])
+    return sc
 
 
 def lone_wolf_chase():
@@ -1646,15 +1676,13 @@ def lone_wolf_hairpin():
     """The Lone Wolf's loot (sc_e_0439): the seed's second reward instead of the Gold Hairpin."""
     sc = S.load("sc_e_0439")
     ms = sc["Mnemonics"]
-    assert ms[3]["operands"]["sValues"][0] == "E0439_00_020_a_03" and ms[10]["mnemonic"] == "GetItem", "hairpin changed"
+    assert ms[3]["operands"]["sValues"][0] == "E0439_00_020_a_03" and ms[10]["mnemonic"] == "GetItem" \
+        and ms[5]["operands"]["sValues"][0] == "E0439_00_020_a_02", "hairpin changed"
     gate_at(sc, 1, "lone_wolf", check="lone_wolf_2", blocked=[("ScenarioFlag1", 215)])
-    # The vanilla line says Gold Hairpin. WC randomizes this reward, so name the seed's item.
-    S.hook(sc, 2, "wc_lone_wolf_taunt", [
-        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
-        S.op("SysCall", s=["WC:lone_wolf_taunt E0439_00_020_a_01"]),
-        S.op("Jump", i=["@vanilla"]),
-    ])
+    # "Snatched the treasure from Lone Wolf!" stays as it is: the taunt that names the Gold
+    # Hairpin is sc_e_0437's (lone_wolf_confront). This line once got the taunt's text instead.
     reward_at(sc, 3, "lone_wolf", n=1, check="lone_wolf_2")
+    skip_at(sc, 5)   # Mog's "Kupo..." as he falls (SNES WC: "lone wolf kupo before mog falls")
     skip_at(sc, 10)
     return sc
 
@@ -3153,7 +3181,7 @@ def narshe_battle_start():
     "Hurry! Find another ally!"; the formation (sc_e_0256_1) makes TWO parties, as WC's
     REFRESH_CHARACTERS_AND_SELECT_TWO_PARTIES does, not the PR's three (a player's MC seed,
     2026-12-02: "k@n is THREE parties? which meant only solo characters if you only have the
-    starting 3"), and its explanation says two. Returns [(script, vanilla file)]."""
+    starting 3"), with no battle tutorial. Returns [(script, vanilla file)]."""
     out = []
     sc = S.load("sc_e_0256")
     ms = sc["Mnemonics"]
@@ -3168,13 +3196,13 @@ def narshe_battle_start():
     out.append((sc, S.path("sc_e_0256")))
     sc = S.load("sc_e_0256_1")
     ms = sc["Mnemonics"]
-    assert ms[11]["operands"]["sValues"][0] == "E0256_01_999_a_03" and ms[22]["mnemonic"] == "SysCall" \
+    assert ms[5]["operands"]["sValues"][0] == "E0256_01_999_a_01" and ms[12]["label"] == "合流" \
+        and ms[11]["operands"]["sValues"][0] == "E0256_01_999_a_03" and ms[22]["mnemonic"] == "SysCall" \
         and ms[22]["operands"]["sValues"][0] == THREE_PARTIES, "Narshe battle formation changed"
-    S.hook(sc, 11, "wc_two_explained", [
-        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
-        S.op("Msg", s=["WC_NARSHE_TWO"]),
-        S.op("Jump", i=[11]),
-    ])
+    # No "Protect the esper from Kefka! Would you like an explanation?" and no explanation: SNES WC
+    # NOPs the battle's tutorial (narshe_battle.py: "narshe wob battle tutorial"; the user,
+    # 2026-12-17: "remove the mog explanations from narshe battle"). On at 12 (合流).
+    wc_jump(sc, 5, 11, "wc_no_tutorial")
     S.hook(sc, 22, "wc_two_parties", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
         S.op("SysCall", s=[TWO_PARTIES]),
@@ -5153,7 +5181,7 @@ SCRIPTS = [opening, blackjack_helm, falcon_helm, blackjack_party_npc, falcon_par
            esper_mountain_start, esper_mountain, figaro_castle_wor_start, figaro_castle_wor,
            collapsing_house_map, collapsing_house, narshe_wor, magitek_ifrit_shiva,
            doma_wor, doma_wor_throne, mobliz_wor_start, mobliz_wor, mobliz_fenrir, doom_gaze_start, doom_gaze,
-           magitek_tubes, magitek_escape, lone_wolf_chase, lone_wolf, lone_wolf_hairpin, lone_wolf_cave, daryl_tomb_entrance, daryl_tomb, baren_falls_jump, baren_falls, south_figaro,
+           magitek_tubes, magitek_escape, lone_wolf_chase, lone_wolf_confront, lone_wolf, lone_wolf_hairpin, lone_wolf_cave, daryl_tomb_entrance, daryl_tomb, baren_falls_jump, baren_falls, south_figaro,
            figaro_castle_wob, mt_kolts_start, mt_kolts_map, mt_kolts, magitek_024_start, magitek_024, doma_stooges, doma_stooges_lines, veldt, veldt_world, veldt_battle, ultima_intros, nelapa_battle, wrexsoul_battle, ultros_battles, boss_battle_events,
            fanatics_tower, fanatics_tower_dragon, magimaster, dragons, auction_golem, auction_zona_seeker, kefka_tower_atma, final_kefka,
            fc_airship_trip, fc_arrive, fc_airship_return, fc_beast, fc_statues, fc_escape, veldt_cave_start, veldt_cave_shadow,
