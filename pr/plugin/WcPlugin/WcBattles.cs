@@ -27,9 +27,9 @@ namespace WorldsCollide.PR
             if (create != null) h.Patch(create, postfix: new HarmonyMethod(typeof(WcBattles), nameof(Create_Postfix)));
             var bgId = AccessTools.Method(typeof(global::Last.Battle.BattleEnemyInstanceData), "GetBackgroundId");
             if (bgId != null) h.Patch(bgId, postfix: new HarmonyMethod(typeof(WcBattles), nameof(BackgroundId_Postfix)));
-            var bgm = AccessTools.Method(typeof(global::Last.Battle.BattleController), "PlayBGM", new[] { typeof(int) });
-            if (bgm != null) h.Patch(bgm, prefix: new HarmonyMethod(typeof(WcBattles), nameof(BattleBgm_Prefix)));
-            else Plugin.L.LogWarning("[wc] battles: BattleController.PlayBGM not found (swapped fights keep no field song)");
+            var bgm = AccessTools.Method(typeof(global::Last.Battle.BattleEnemyInstanceData), "GetBgmId");
+            if (bgm != null) h.Patch(bgm, postfix: new HarmonyMethod(typeof(WcBattles), nameof(BgmId_Postfix)));
+            else Plugin.L.LogWarning("[wc] battles: BattleEnemyInstanceData.GetBgmId not found (swapped fights keep no field song)");
             BattleActCreation.Observe(h, ObserveAct);
         }
 
@@ -38,22 +38,25 @@ namespace WorldsCollide.PR
         // force's parties 176/177 have battle song 0 (the field's song goes on), as their SNES formations
         // 175/176 have battle music off; -fer puts random parties there with the battle theme (6). SNES WC
         // does the same (its random formations bring their own music flag): the user chose the song here.
+        // The battle asks its BattleEnemyInstanceData for the song (GetBgmId: the party row's), and plays
+        // it on the second channel, or resumes the field's for 0 (BattleController.PlayBGM: a Harmony
+        // prefix there never ran, 2026-12-17 laptop runs, while GetBgmId's postfix did, once a battle).
         static bool keepSongPending;
         static float keepSongAt;
         internal static int KeptSongs;   // tests: fights that kept the field's song
 
-        static int BgmOf(int party) =>
+        internal static int BgmOf(int party) =>
             global::Last.Data.Master.MasterManager.Instance?.GetData<global::Last.Data.Master.MonsterParty>(party)?.BattleBgmAssetId ?? -1;
 
-        public static void BattleBgm_Prefix(ref int __0)
+        public static void BgmId_Postfix(ref int __result)
         {
             try
             {
                 if (!keepSongPending) return;
                 keepSongPending = false;
-                if (__0 == 0 || UnityEngine.Time.realtimeSinceStartup - keepSongAt > 60) return;   // not this battle's
-                Plugin.L.LogInfo($"[wc] battle: keeps the field's song, as the fight it replaces did (the party's was {__0})");
-                __0 = 0;
+                if (__result == 0 || UnityEngine.Time.realtimeSinceStartup - keepSongAt > 60) return;   // not this battle's
+                Plugin.L.LogInfo($"[wc] battle: keeps the field's song, as the fight it replaces did (the party's was {__result})");
+                __result = 0;
                 KeptSongs++;
             }
             catch (Exception e) { WcRunner.WarnOnce("keep-song", e); }
