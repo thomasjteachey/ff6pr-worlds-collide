@@ -1198,6 +1198,20 @@ def doma_wor():
     S.hook(sc, 1, "wc_no_scene", [if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla")] + S.copy_ops(sc, 1, 5) + [
         S.op("Jump", i=[18]),
     ])
+    # The gathering (18) hides the party and Cyan's own actor (-3, stood at (11, 11) by 1), then
+    # Cyan joins (20). WC gives the reward instead, and Cyan needn't be in the party: then -3 is a
+    # resident actor of its own, which the game showed again, standing at (11, 11), and kept there
+    # after leaving and coming back (the user, 2026-12-17: "same bug with cyan after doma dream").
+    # As after Esper Mountain's statue scene: hidden, parked (WC:park_actors), then vanilla's 19
+    # shows the party's leader (-3 too when Cyan leads).
+    assert ms[18]["operands"]["iValues"][0] == 77 and ms[19]["operands"]["iValues"][0] == 100 and \
+        ms[81]["operands"]["iValues"][1] == -3, "Cyan's gathering changed"
+    S.hook(sc, 19, "wc_cyan_gone", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("Call", i=["@wc_cyan_hide"]),
+        S.op("SysCall", s=["WC:park_actors"]),
+        S.op("Jump", i=["@vanilla"]),
+    ] + puppets("wc_cyan_hide", (-3,), lambda k: [S.op("Hide", kind=2)]))
     # also skip 21, Cyan learning every Bushido: the game looks Cyan up and throws if he never joined
     reward_at(sc, 20, "doma_wor", then=22)
     return sc
@@ -3490,14 +3504,35 @@ def moogle_defense_ask():
     # separate NPC. Release the PR entity's pose before the next map constructs WC's parties.
     assert ms[19]["mnemonic"] == "ChangeMap" and ms[19]["operands"]["sValues"][0] == "sc_e_0017_7", \
         "moogle party transition changed"
+    # Standing her up is not enough when Terra isn't leading: her actor is then a resident actor of
+    # its own, which outlives the map, and it stood at (14, 12) on top of the defense's collapsed
+    # Terra (ev_e_0018's entity 32) and stayed there after the reward, even after leaving the
+    # mines (the user, 2026-12-17: "terra just standing there after moogle defense"). Vanilla never
+    # shows it: Terra joins right after the defense. So, as after Esper Mountain's statue scene:
+    # hidden, parked (WC:park_actors) and the party's leader shown again (-1 when Terra leads).
     S.hook(sc, 19, "wc_release_terra", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
         S.op("Call", i=["@wc_terra_default"]),
+    ] + terra_actor_gone("wc_terra_gone") + [
         S.op("Jump", i=["@vanilla"]),
     ] + puppets("wc_terra_default", (-1,),
-                lambda k: [S.op("CueAnim", s=["Default"], i=[0, 1], kind=2)]))
+                lambda k: [S.op("CueAnim", s=["Default"], i=[0, 1], kind=2)])
+      + terra_actor_gone_puppets("wc_terra_gone"))
     out.append((sc, S.path("sc_e_0017_6")))
     return out
+
+
+TERRA_ACTOR_GONE = (-1, -1001)   # Terra's actor hidden, then the party's leader shown
+
+
+def terra_actor_gone(name):
+    """The ops hiding Terra's resident actor left by the defense's opening (moogle_defense_ask)."""
+    return [S.op("Call", i=[f"@{name}"]), S.op("SysCall", s=["WC:park_actors"])]
+
+
+def terra_actor_gone_puppets(name):
+    return puppets(name, TERRA_ACTOR_GONE,
+                   lambda k: [S.op("Show" if TERRA_ACTOR_GONE[k] == -1001 else "Hide", kind=2)])
 
 
 def moogle_defense_party():
@@ -3560,6 +3595,9 @@ def moogle_defense():
     S.hook(sc, 14, "wc_reward", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
         S.op("SysCall", s=["WC:moogle_party_restore"]),  # party 1 back, Mog selectable, guests gone
+        # Terra's actor off the field (moogle_defense_ask): again here for saves made during the
+        # defense on 0.6.75 or older, where it stood through the defense
+    ] + terra_actor_gone("wc_terra_gone") + [
         fade_in(),                                    # faded out at ms[10]: the reward's line shows
     ] + give("narshe_moogle_defense", [("ScenarioFlag1", 14)]) + [
         reset("ScenarioFlag3", 41),
@@ -3574,7 +3612,7 @@ def moogle_defense():
         flag(WC_FLAGS, ARRIVE),
         S.op("ChangeMap", i=[318, 1, 0, 0, 1, 0]),
         S.op("Exit"),
-    ])
+    ] + terra_actor_gone_puppets("wc_terra_gone"))
     return sc
 
 
@@ -4634,8 +4672,19 @@ def burning_house():
     assert ms[50]["mnemonic"] == "ChangeMap" and ms[50]["operands"]["iValues"][0] == 186, "Flame Eater changed"
     assert ms[47]["mnemonic"] == "FadeOut", "Flame Eater fade moved"
     assert ms[2]["mnemonic"] == "HidePlayer" and ms[3]["mnemonic"] == "FadeIn", "after the Flame Eater changed"
+    # The fire's scenes (sc_e_0539 going in, this one's first Call) stand the characters' own actors
+    # in the house: Terra, Locke, Shadow, Strago, Relm (-1, -2, -4, -8, -9). Vanilla's rescue scene and
+    # the inn put them away; WC goes from here to the reward and the inn, so they stayed: resident
+    # actors, which outlive the map (the user, 2026-12-17: "terra shown after the burning house check
+    # just standing", "with strago and locke"). As after Esper Mountain's statue scene: hidden, parked
+    # (WC:park_actors) and the party's leader shown (one of them, when it leads).
+    puppeted = {m["operands"]["iValues"][1] for m in ms if m["mnemonic"] == "SetPuppet"}
+    assert {-1, -2, -4, -9} <= puppeted and not (puppeted - set(FIRE_ACTORS)) & set(range(-16, 0)), \
+        "the fire's actors changed"
     S.hook(sc, 2, "wc_finish", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("Call", i=["@wc_fire_actors_gone"]),
+        S.op("SysCall", s=["WC:park_actors"]),
         if_flag(WC_FLAGS, CHECK_FLAGS["burning_house"], 1, "@return"),
         fade_in(),
     ] + give("burning_house") + [
@@ -4650,8 +4699,12 @@ def burning_house():
         S.label("wor"),
         S.op("ChangeMap", i=[THAMASA_INN_MAPS[1], BURNING_HOUSE_WAKE_POINT, 0, 0, 1], s=[BURNING_HOUSE_WAKE_SCRIPT]),
         S.op("Exit"),
-    ])
+    ] + puppets("wc_fire_actors_gone", FIRE_ACTORS,
+                lambda k: [S.op("Show" if FIRE_ACTORS[k] == -1001 else "Hide", kind=2)]))
     return sc
+
+
+FIRE_ACTORS = (-1, -2, -4, -8, -9, -1001)   # the Burning House's character actors hidden, then the leader shown
 
 
 def mines_1f_map():
