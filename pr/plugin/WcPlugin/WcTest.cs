@@ -2313,6 +2313,52 @@ namespace WorldsCollide.PR
             return steps;
         }
 
+        // 6b. The WoR Figaro cave's two scenes, as SNES WC keeps them without their lines (the user: "no
+        // cutscene in figaro cave wor like there is in the snes"): at the pond (map 449, sc_e_0667) the
+        // thieves call the turtle and ride off in map 448 (sc_e_0667_1, ScenarioFlag2 76); at the far end
+        // (map 454) Siegfried (ev_e_0670: entity 2) is there and runs off (sc_e_0670, ScenarioFlag2 77)
+        static List<(float, Func<bool>)> FigaroCaveScenesPlan()
+        {
+            const int Pond = 449, FarEnd = 454, Siegfried = 2;
+            int keep76 = 0, keep77 = 0;
+            return new List<(float, Func<bool>)>
+            {
+                (0f, () =>
+                {
+                    keep76 = Fl(DataStorage.Category.kScenarioFlag2, 76);
+                    keep77 = Fl(DataStorage.Category.kScenarioFlag2, 77);
+                    SetFl(DataStorage.Category.kScenarioFlag2, 76, 0);
+                    SetFl(DataStorage.Category.kScenarioFlag2, 77, 0);
+                    Check(Fl(DataStorage.Category.kScenarioFlag2, 75) == 1, "figaro_cave_scenes: WC's start set ScenarioFlag2 75");
+                    Check(WcEvents.GotoMap(Pond, 1), "figaro_cave_scenes: warp to the pond's room (map 449)");
+                    return true;
+                }),
+                (6f, RunWith("sc_e_0667", "figaro_cave_scenes")),
+                (30f, () =>
+                {
+                    int f76 = Fl(DataStorage.Category.kScenarioFlag2, 76);
+                    Check(UserDataManager.Instance()?.CurrentMapId == 448 && f76 == 1 && !Said("E0667_00_451"),
+                          $"figaro_cave_scenes: the thieves' turtle scene played without lines ({OnMap()}, ScenarioFlag2 76 = {f76}; lines {Lines()})");
+                    Check(WcEvents.GotoMap(FarEnd, 1), "figaro_cave_scenes: warp to the cave's far end (map 454)");
+                    return true;
+                }),
+                (8f, () =>
+                {
+                    Check(Shown(Siegfried) == "+", $"figaro_cave_scenes: Siegfried at the far end: {Shown(Siegfried)} ({OnMap()})");
+                    return true;
+                }),
+                (0f, RunWith("sc_e_0670", "figaro_cave_scenes")),
+                (12f, () =>
+                {
+                    int f77 = Fl(DataStorage.Category.kScenarioFlag2, 77);
+                    Check(f77 == 1 && !Said("E0670_00_454"), $"figaro_cave_scenes: Siegfried ran off silent (ScenarioFlag2 77 = {f77}; lines {Lines()})");
+                    SetFl(DataStorage.Category.kScenarioFlag2, 76, keep76);
+                    SetFl(DataStorage.Category.kScenarioFlag2, 77, keep77);
+                    return true;
+                }),
+            };
+        }
+
         // 7. Morph from the start (WcEvents.GiveMorph): whoever the seed dealt Morph (the PR's command 9 in
         // the character's row; else Terra, given it for the test) has the Trance command (8), listed, and
         // usable as the game's own rule has it: morph points over 7 (CommandAvailableData.IsAvailable)
@@ -2411,6 +2457,7 @@ namespace WorldsCollide.PR
             if (name == "doma_family") return DomaFamilyPlan();
             if (name == "ghost_shop") return GhostShopPlan();
             if (name == "siegfried_gate") return SiegfriedGatePlan();
+            if (name == "figaro_cave_scenes") return FigaroCaveScenesPlan();
             if (name == "morph_start") return MorphStartPlan();
             if (name == "forest_spring") return ForestSpringPlan();
             if (name == "empty_chest") return Plan_empty_chest(name);
