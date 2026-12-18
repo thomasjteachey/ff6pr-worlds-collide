@@ -24,7 +24,7 @@ works from out of your own copy of the game (no game files are distributed).
 On the title screen choose **Worlds Collide**, pick a preset or paste flags, then
 **Generate and play this seed** and start a New Game.
 
-Brave New World randomizer: the flag screen's last section, **Brave New World > Use BNW Rules** (`-bnw`),
+Brave New World randomizer: the flag screen's last page, **Combat Rules > Brave New World** (`-bnw`),
 makes Brave New World the seed's base game: Esper Levels and Spell Points, BNW's monsters with their
 AI and spells, its items, statuses, formulas, commands and ATB. WC's flags then randomize BNW's version
 of what they randomize: esper spells and SP costs, EL and equip bonuses, who may equip each esper,
@@ -33,11 +33,12 @@ and shield rules kept) and prices. A flag that's off leaves BNW's. Characters, c
 shops, bosses and scaling are WC's. With the spoiler log on, the BNW espers, natural magic and dances are
 listed after WC's sections. Seeds without the flag play exactly as before.
 
-Pixel Remaster combat: **Pixel Remaster > Use PR Combat Rules** (`-prc`) fights by the Pixel Remaster's
+Pixel Remaster combat: **Combat Rules > Pixel Remaster** (`-prc`) fights by the Pixel Remaster's
 own battle rules instead of the SNES rules Worlds Collide puts back: the PR's ATB and command waits,
 status timers, auto-battle and Bushido charge, Umaro's attack odds, Charm in the hit-rate statuses, the
 Offering and Genji Glove penalties on Attack only, and Suplex never missing. The seed itself is the
-same: its monsters, their scripts, steals and rewards are WC's. It has no effect together with `-bnw`.
+same: its monsters, their scripts, steals and rewards are WC's. Combat Rules takes one of the two; left at
+**SNES (Worlds Collide)**, the seed plays by WC's SNES rules.
 
 Racing: the field menu's **Track** has a **Timer** page with the run's load-free time (map and
 save loads don't count, so a PC and a Steam Deck race on equal terms), its splits, and options:
