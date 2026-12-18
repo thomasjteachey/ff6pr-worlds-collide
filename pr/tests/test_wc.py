@@ -2489,10 +2489,21 @@ class WcScripts(unittest.TestCase):
     def test_wor_scenes_on_the_way_to_checks(self):
         st, _ = self.new_game()
         st.set(*COLLAPSED, 1)
-        r = Run(load(self.built_path("sc_e_0667", "Map_30641_2")), st)
-        self.assertEqual((r.end, st.get("ScenarioFlag2", 76)), (("ChangeMap", 448, 1, ""), 1), "the turtle already shuttles")
+        # Figaro's cave: WC keeps both scenes, without their lines (the user: "no cutscene in
+        # figaro cave wor like there is in the snes")
+        pond = [p for p in S.all_paths("sc_e_0667") if "Map_30641_2" in p]   # vanilla: WC leaves it
+        r = Run(load(pond[0]), st)
+        self.assertEqual(r.end, ("ChangeMap", 448, 1, "sc_e_0667_1"), "the thieves' turtle scene")
+        r = Run(self.script("sc_e_0667_1"), st)
+        self.assertEqual((r.did("Msg"), st.get("ScenarioFlag2", 76)), ([], 1), "the scene without its lines")
+        self.assertEqual(len(r.did("AssignMoveRoute")), 1, "the turtle shuttles after it")
         r = Run(self.script("sc_map_30641_7"), st)
-        self.assertEqual(r.did("SetEntities", "ev_e_0670"), [], "Siegfried doesn't run off")
+        self.assertEqual(len(r.did("SetEntities", "ev_e_0670")), 1, "Siegfried at the far end")
+        r = Run(self.script("sc_e_0670"), st)
+        self.assertEqual((r.did("Msg"), r.did("SysCall"), st.get("ScenarioFlag2", 77)), ([], [], 1), "he runs off, silent")
+        vanilla = State()
+        self.assertEqual(len(Run(self.script("sc_e_0667_1"), vanilla).did("Msg")), 5)
+        self.assertEqual(len(Run(self.script("sc_e_0670"), vanilla).did("Msg")), 1)
         r = Run(self.script("sc_e_0707"), st)
         self.assertEqual((r.did("Msg"), st.get("ScenarioFlag2", 99), len(r.did("SetEntities", "ev_e_0709"))), ([], 1, 1))
         st.party = [6, 12, 1]                    # Sabin and Gau
