@@ -206,6 +206,22 @@ class WcScripts(unittest.TestCase):
     def script(self, name):
         return load(self.built.get(name.lower()) or S.path(name))
 
+    def test_no_wc_change_skips_an_undo_of_lasting_state(self):
+        """tools/wc_state_audit.py (a streamer's run, 2026-12-17: the party left Cyan's dream still on
+        Magitek armor and Mobliz soft-locked): no WC change may leave a vehicle, field condition, party
+        split, guest member or event timer set on a path where vanilla's own script undoes it."""
+        import wc_state_audit as SA
+        rows = SA.audit(["vehicle", "condition", "party", "member", "timer"], wc_root=self.tmp)
+        cut = [f"{r['key']} {r['script']}[{r['at']}]: {r['wc_new_ends']}" for r in rows if r["grade"] == "WC-CUT"]
+        self.assertEqual(cut, [])
+        # the dream's ride is a window vanilla closes: its only way on (map 529) holds the dismount
+        dream = [r for r in rows if r["script"] == "sc_e_0933" and r["key"] == "vehicle:6"]
+        self.assertTrue(dream)
+        for r in dream:
+            self.assertEqual(r["grade"], "WINDOW")
+            self.assertEqual(r["end_warp"], [])
+            self.assertIn(529, r["undo_on_walk"])
+
     def test_veldt_skips_tutorial_and_recruitment_cutscene(self):
         battle = self.script("sc_b_0239")
         segments = {s["Label"]: s["EntryPoint"] for s in battle["Segments"]}
