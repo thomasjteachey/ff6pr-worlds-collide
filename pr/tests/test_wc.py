@@ -206,6 +206,22 @@ class WcScripts(unittest.TestCase):
     def script(self, name):
         return load(self.built.get(name.lower()) or S.path(name))
 
+    def test_no_wc_change_skips_an_undo_of_lasting_state(self):
+        """tools/wc_state_audit.py (a streamer's run, 2026-12-17: the party left Cyan's dream still on
+        Magitek armor and Mobliz soft-locked): no WC change may leave a vehicle, field condition, party
+        split, guest member or event timer set on a path where vanilla's own script undoes it."""
+        import wc_state_audit as SA
+        rows = SA.audit(["vehicle", "condition", "party", "member", "timer"], wc_root=self.tmp)
+        cut = [f"{r['key']} {r['script']}[{r['at']}]: {r['wc_new_ends']}" for r in rows if r["grade"] == "WC-CUT"]
+        self.assertEqual(cut, [])
+        # the dream's ride is a window vanilla closes: its only way on (map 529) holds the dismount
+        dream = [r for r in rows if r["script"] == "sc_e_0933" and r["key"] == "vehicle:6"]
+        self.assertTrue(dream)
+        for r in dream:
+            self.assertEqual(r["grade"], "WINDOW")
+            self.assertEqual(r["end_warp"], [])
+            self.assertIn(529, r["undo_on_walk"])
+
     def test_veldt_skips_tutorial_and_recruitment_cutscene(self):
         battle = self.script("sc_b_0239")
         segments = {s["Label"]: s["EntryPoint"] for s in battle["Segments"]}
@@ -488,9 +504,18 @@ class WcScripts(unittest.TestCase):
         self.assertEqual([t[2][0] for t in r.did("EncountBoss")], [478])
         r = Run(self.script("sc_e_0565_1"), st)
         self.assertEqual([t[2][0] for t in r.did("EncountBoss")], [460])
-        r = Run(self.script("sc_e_0565_2"), st)
+        # the SNES heal (CA/5A37 -> CA/CFBD) as the party jumps, before the Air Force; none after
+        heal = ("RemoveCondition", "RecoveryHP", "RecoveryMP")
+        ops = [t[1] for t in r.trace if t[1] in heal + ("EncountBoss",)]
+        self.assertEqual(ops, list(heal) + ["EncountBoss"], "healed before the Air Force")
+        no_bnw = {"WC:has -bnw": lambda s: s.set(E.WC_FLAGS, E.SCRATCH, 0)}
+        r = Run(self.script("sc_e_0565_2"), st, syscalls=no_bnw)
         self.assertEqual(r.end[:2], ("ChangeMap", 431), "the landing")
+        self.assertEqual([t for t in r.trace if t[1] in heal], [], "no heal after the Air Force")
         r = Run(self.script(r.end[3]), st)
+        rest = Run(self.script("sc_e_0565_3"), st, start=7, syscalls=no_bnw)  # after its ChangeScript
+        self.assertEqual([t for t in rest.trace if t[1] in heal], [], "no heal on landing")
+        self.assertEqual(len(rest.did("AutoSave")), 1)
         lines += [t[3][0] for t in r.did("Msg")]
         self.assertEqual(st.get("ScenarioFlag2", 30), 1)
         self.assertEqual(lines, [], "no line WC removes")
@@ -507,6 +532,27 @@ class WcScripts(unittest.TestCase):
         self.assertEqual([t[3][0] for t in r.did("Msg")], ["E0560_00_119_a_01", "E0560_00_119_a_02"])
         r = Run(self.script("sc_e_1056_1"), st)
         self.assertEqual(st.get("MapLocalVariable", 1), 1)
+        # the PR's heal stays after the Air Force
+        self.assertEqual(Run(self.script("sc_e_0565_1"), st).did("RecoveryHP"), [])
+        self.assertEqual(len(Run(self.script("sc_e_0565_2"), st).did("RecoveryMP")), 1)
+        self.assertEqual(len(Run(self.script("sc_e_0565_3"), st, start=7).did("RecoveryHP")), 1)
+
+    def test_floating_continent_heals_with_bnw(self):
+        """-bnw plays BNW's heals too: on landing (EE/B156; the PR's heal after the Air Force) and
+        before the escape's fight (EE/B14A); without it the escape's fight has none (SNES)."""
+        st, _ = self.new_game()
+
+        def has_bnw(on):
+            return {"WC:has -bnw": lambda s: s.set(E.WC_FLAGS, E.SCRATCH, 1 if on else 0)}
+        r = Run(self.script("sc_e_0565_2"), st, syscalls=has_bnw(True))
+        self.assertEqual((len(r.did("RecoveryMP")), r.end[:2]), (1, ("ChangeMap", 431)))
+        r = Run(self.script("sc_e_0565_3"), st, start=7, syscalls=has_bnw(True))
+        self.assertEqual((len(r.did("RecoveryHP")), len(r.did("AutoSave"))), (1, 1))
+        for on in (True, False):
+            r = Run(self.script("sc_e_0606"), st, syscalls=has_bnw(on))
+            ops = [t[1] for t in r.trace if t[1] in ("RemoveCondition", "RecoveryHP", "RecoveryMP", "Encount")]
+            want = ["RemoveCondition", "RecoveryHP", "RecoveryMP"] if on else []
+            self.assertEqual(ops, want + ["Encount"], f"escape's fight, -bnw {on}")
 
     def test_floating_continent_trip_given_up(self):
         """A trip left before landing (the wheel was open on its deck before the fix; a save kept
@@ -923,21 +969,43 @@ class WcScripts(unittest.TestCase):
                 self.assertEqual(len(repeat.did("RecoveryHP")), 1)
                 self.assertFalse(Run(self.script("sc_e_0539_1"), st, black=True).did("SysCall", "WC:reward burning_house 0"))
 
-    def test_mt_zozo_has_no_book_of_secrets(self):
-        # WC event/mt_zozo.py: BOOK_OF_SECRETS_CHEST_MT_ZOZO cleared, the chest and its key NOP'd
+    def test_mt_zozo_bird_drops_the_reward(self):
+        # WC event/mt_zozo.py esper_item_mod: the cliff scene without Cyan, the bird flies off,
+        # the reward waits on the cliff (the user, 2026-12-17). Here the sparkle (vanilla's key
+        # to Cyan's chest) holds it, and gives the key too: the chest opens (it's in the tiles).
         st, _ = self.new_game()
-        st.set("ScenarioFlag2", 109, 1)                      # the mt_zozo check sets it
-        self.assertEqual(self.sets("sc_map_30690", st), [], "no sparkling key on the cliff")
-        for key in (0, 1):                                   # 1: a save that took the key before
-            st.set("ScenarioFlag2", 110, key)
-            r = Run(self.script("sc_e_0737"), st)
-            self.assertEqual([t[3][0] for t in r.did("Msg")], ["E0737_00_474_a_01"], "It's locked.")
-            self.assertEqual((r.did("GetItem"), r.did("TreasureBox"), st.get("ScenarioFlag2", 111)), ([], [], 0))
-        vanilla = State()
-        vanilla.set("ScenarioFlag2", 109, 1)
-        self.assertEqual(self.sets("sc_map_30690", vanilla), ["ev_e_0736"])
-        vanilla.set("ScenarioFlag2", 110, 1)
-        self.assertEqual([t[2][:2] for t in Run(self.script("sc_e_0737"), vanilla).did("GetItem")], [[48, 1]], "vanilla's Books")
+        door = lambda g=True: Run(self.script("sc_e_0735"), st, syscalls={"WC:gate mt_zozo": gate(g)})
+        self.assertEqual(door(False).end, ("ChangeMap", 475, 1, ""), "gate closed: the cliff, no scene")
+        self.assertEqual(door().end, ("ChangeMap", 475, 1, "sc_e_0735_1"), "the cliff scene")
+        self.assertEqual(st.get("ScenarioFlag2", 109), 0)
+        self.assertEqual(self.sets("sc_map_30690", st), [], "no sparkle before the bird")
+        scene = Run(self.script("sc_e_0735_1"), st)
+        self.assertEqual((scene.did("Msg"), scene.did("SysCall"), scene.did("StopBGM"), scene.end), ([], [], [], ("Exit",)))
+        self.assertEqual([t[3][0] for t in scene.did("SetEntities")], ["ev_e_0735", "ev_e_0736"], "the bird, then what it dropped")
+        ms = self.script("sc_e_0735_1")["Mnemonics"]
+        moved = {t[2][1] for t in scene.did("SetPuppet")}
+        self.assertEqual(moved, {0, 15}, "the camera and the bird only: no Cyan (-3), no party")
+        self.assertIn(67, [t[2][2] for t in scene.did("SetPuppet")], "vanilla's flight")
+        self.assertEqual(st.get("ScenarioFlag2", 109), 1)
+        self.assertEqual(st.get(E.WC_FLAGS, E.CHECK_FLAGS["mt_zozo"]), 0, "the reward not yet taken")
+        self.assertEqual(door().end, ("ChangeMap", 475, 1, ""), "back again: no scene")
+        self.assertEqual(self.sets("sc_map_30690", st), ["ev_e_0736"], "the sparkle stays until taken")
+        chest = lambda: Run(self.script("sc_e_0737"), st)
+        self.assertEqual([t[3][0] for t in chest().did("Msg")], ["E0737_00_474_a_01"], "It's locked.")
+        r = Run(self.script("sc_e_0736"), st)
+        self.assertEqual(len(r.did("SysCall", "WC:reward mt_zozo 0")), 1)
+        self.assertEqual([t[3][0] for t in r.did("Msg")], ["WC_REWARD", "E0736_00_475_a_01"], "the reward, then the key")
+        self.assertEqual((st.get(E.WC_FLAGS, E.CHECK_FLAGS["mt_zozo"]), st.get("ScenarioFlag2", 110)), (1, 1))
+        self.assertEqual(self.sets("sc_map_30690", st), [], "taken")
+        r = chest()
+        self.assertEqual(([t[2][:2] for t in r.did("GetItem")], st.get("ScenarioFlag2", 111)), ([[48, 1]], 1), "vanilla's Books")
+        # a save that took the reward at the door (before 2026-12-17): the sparkle is the key
+        st, _ = self.new_game()
+        st.set("ScenarioFlag2", 109, 1)
+        st.set(E.WC_FLAGS, E.CHECK_FLAGS["mt_zozo"], 1)
+        r = Run(self.script("sc_e_0736"), st)
+        self.assertEqual(([t[3][0] for t in r.did("Msg")], r.did("SysCall"), st.get("ScenarioFlag2", 110)),
+                         (["E0736_00_475_a_01"], [], 1))
 
     def test_doma_family_not_lying_in_their_room(self):
         # WC event/doma_wob.py clears VARIOUS_DOMA_POISONING: SNES map 124's wife and son hidden
@@ -1143,6 +1211,20 @@ class WcScripts(unittest.TestCase):
     def bgm(self, name, st, syscalls=None):
         return [t[2][0] for t in Run(self.script(name), st, syscalls=syscalls or {}).did("PlayBGM")]
 
+    def test_wob_world_map_plays_terras_theme(self):
+        # a streamer's report (2026-12-17): the WoB overworld played Narshe's theme all game. The
+        # PR's world map plays it (3) until ScenarioFlag3 68, set only by the Figaro Castle arrival
+        # scene WC skips; SNES WC's world map plays Terra's theme (27)
+        st, _ = self.new_game()
+        self.assertEqual(st.get("ScenarioFlag3", 68), 1, "WC's start sets the flag")
+        self.assertEqual(self.bgm("sc_map_10010", st), [27], "Terra's theme on the WoB world map")
+        self.assertEqual(self.bgm("sc_map_30030", st), [27], "and on sc_map_30030")
+        old = State()                                    # a WC game started before the fix
+        old.set(E.WC_FLAGS, E.WC_GAME, 1)
+        self.assertEqual(self.bgm("sc_map_10010", old), [27], "old saves too, on their next world map")
+        self.assertEqual(old.get("ScenarioFlag3", 68), 1)
+        self.assertEqual(self.bgm("sc_map_10010", State()), [3], "vanilla keeps Narshe's theme before Figaro")
+
     def test_map_music_follows_wcs_story_state(self):
         st, _ = self.new_game()
         for name in ("sc_map_20160", "sc_Map_20161_1", "sc_map_20161_2", "sc_map_20161_3", "sc_map_20161_4",
@@ -1205,7 +1287,7 @@ class WcScripts(unittest.TestCase):
         # WC (music/song_utils.py, the events' character_music_mod): the vanilla character's theme
         # unless the reward is a character, then that character's
         sites = [("sc_map_20090", "gau_father_house", 12), ("sc_e_0218_2", "baren_falls", 19),
-                 ("sc_e_0438", "lone_wolf", 48), ("sc_e_0735", "mt_zozo", 14), ("sc_e_0775", "owzer_mansion", 50),
+                 ("sc_e_0438", "lone_wolf", 48), ("sc_e_0736", "mt_zozo", 14), ("sc_e_0775", "owzer_mansion", 50),
                  ("sc_e_0776", "fanatics_tower", 50), ("sc_e_0344_2", "opera_house_wob", 42)]
         for name, module, vanilla in sites:
             sc = self.script(name)
@@ -1226,6 +1308,41 @@ class WcScripts(unittest.TestCase):
         st, _ = self.new_game()
         r = Run(self.script("sc_e_0709_2"), st, syscalls={"WC:gate mobliz_wor": gate(True)})
         self.assertEqual([t[2][0] for t in r.did("PlayBGM")], [15], "The Unforgiven before Phunbaba (WC: 0x32)")
+
+    def test_mobliz_second_phunbaba_without_terra(self):
+        """WC (event/mobliz_wor.py) cuts Terra's part between the Phunbabas: no "TERRA!!", no esper
+        flash, no Terra join / Optimize / Morph (CC/4C88, CC/4C97-4CC7, CC/4CCA-4CEC); a character
+        reward joins before Phunbaba 4 if there's room, the party pick follows the fight (for an
+        esper or item too, unless -srp3)."""
+        st, _ = self.new_game()
+        r = Run(self.script("sc_e_0709_2"), st, syscalls={"WC:gate mobliz_wor": gate(True)})
+        calls = [t[3][0] for t in r.did("SysCall")]
+        self.assertIn("WC:join_before mobliz_wor 0", calls)
+        self.assertNotIn("メンバー加入：ティナ", calls)
+        self.assertNotIn("最強装備：ティナ", calls)
+        self.assertFalse(r.did("AddCondition"), "no Morph on Terra")
+        self.assertFalse(r.did("Call") and [t for t in r.did("Call") if t[2][0] in (38, 50, 60, 71)],
+                         "no Terra walk-up or esper scene")
+        self.assertEqual([t[2][0] for t in r.did("EncountBoss")], [424])
+        # vanilla keeps Terra's scene
+        v = Run(self.script("sc_e_0709_2"), State())
+        self.assertIn("メンバー加入：ティナ", [t[3][0] for t in v.did("SysCall")])
+        self.assertTrue(v.did("AddCondition"))
+        # after the fight: the reward, then the party pick for any reward unless -srp3
+        for srp3, picks in ((False, 1), (True, 0)):
+            st, _ = self.new_game()
+            r = Run(self.script("sc_e_0709_3"), st, syscalls={
+                "WC:has -srp3": lambda s, on=srp3: s.set(E.WC_FLAGS, E.SCRATCH, 1 if on else 0),
+                "WC:reward mobliz_wor 0": lambda s: None})          # an esper or item reward
+            order = [t[3][0] for t in r.did("SysCall")]
+            self.assertIn("WC:reward mobliz_wor 0", order)
+            self.assertEqual(len(r.did("SysCall", E.PARTY_MENU)), picks, f"-srp3 {srp3}")
+            self.assertEqual(st.get("ScenarioFlag2", 100), 1, "the done flag")
+        st, _ = self.new_game()
+        r = Run(self.script("sc_e_0709_3"), st, syscalls={
+            "WC:has -srp3": lambda s: s.set(E.WC_FLAGS, E.SCRATCH, 1),
+            "WC:reward mobliz_wor 0": lambda s: s.set(E.WC_FLAGS, E.PICK_PARTY, 1)})   # a character
+        self.assertEqual(len(r.did("SysCall", E.PARTY_MENU)), 1, "a character's RecruitAndSelectParty, once")
 
     def test_figaro_castle_shops_use_the_randomized_wob_copies(self):
         for name in ("sc_npc_20051_11_1", "sc_npc_20051_12_1"):
@@ -1277,6 +1394,9 @@ class WcScripts(unittest.TestCase):
         for k, v in E.MESSAGES.items():
             text[k], speaker[k] = v, ""
         keep = re.compile(r"^<CT>(Obtained|Received|Learned|Found|Got|HP and MP)|dragons? remaining|magicite!|joined the party", re.I)
+        # lines a check shows on purpose: Mt. Zozo's sparkle gives the reward and the key to Cyan's
+        # chest (wc_events.mt_zozo; the chest is in the room's tiles and opens as vanilla)
+        meant = {"E0736_00_475_a_01"}
 
         def calls(sc):
             return [(m["operands"].get("sValues") or [""])[0] for m in sc["Mnemonics"] if m["mnemonic"] == "SysCall"]
@@ -1329,7 +1449,7 @@ class WcScripts(unittest.TestCase):
                         st.set(E.WC_FLAGS, E.CHECK_FLAGS[mod], 0)
                     run = Run(sc, st, syscalls=Calls(), max_steps=5000)
                     for pc, mn, iv, sv in run.trace:
-                        if mn in ("Msg", "MsgFunfare") and sv and shown(sc, name, pc, sv[0]):
+                        if mn in ("Msg", "MsgFunfare") and sv and sv[0] not in meant and shown(sc, name, pc, sv[0]):
                             found.append(f"{mod}: {name} {sv[0]} '{text.get(sv[0], '')[:60]}'")
                     if run.end and run.end[0] == "ChangeMap" and run.end[3]:
                         todo.append(run.end[3])
@@ -1463,6 +1583,10 @@ class WcScripts(unittest.TestCase):
         yes = Run(self.script("sc_e_0017_5"), st, answers=[0])
         self.assertEqual(yes.end, ("ChangeMap", 318, 1, "sc_e_0017_6"))
         self.assertEqual(st.get(E.WC_FLAGS, E.MOOGLE_OFFERED), 1)
+        # The defense plays Locke's theme (vanilla starts it in this scene, which the ask skips);
+        # (Not now.) leaves the house's music alone.
+        self.assertEqual([t[2][0] for t in yes.did("PlayBGM")], [5], "Locke's theme for the defense")
+        self.assertEqual(no.did("PlayBGM"), [])
         opening = Run(self.script("sc_e_0017_6"), st)
         self.assertEqual(opening.end, ("ChangeMap", 584, 1, "sc_e_0017_7"))
         self.assertEqual(st.get(E.WC_FLAGS, E.MOOGLE_OFFERED), 0)
@@ -1508,6 +1632,62 @@ class WcScripts(unittest.TestCase):
         self.assertGreater(restored, dismissed, "party 1 and Mog are restored after the moogles leave")
         self.assertLess(restored, order.index("Msg"), "restored before the reward's line")
         self.assertLess(restored, picker, "restored before the one-party picker opens")
+
+    def test_moogle_defense_leaves_no_terra_standing(self):
+        # The user, 2026-12-17: "terra just standing there after moogle defense". The opening's
+        # collapsed figure is Terra's own actor (-1); stood up for a leading Terra, it otherwise
+        # stood beside the defense's collapsed Terra and stayed after the reward. Both the opening's
+        # end and the reward hide it, park the resident actors and show the party's leader again.
+        def gone(script):
+            ms = script["Mnemonics"]
+            at = next(i for i, m in enumerate(ms) if m.get("label") == "wc_terra_gone")
+            routine = ms[at:at + 12]
+            puppets = {m["operands"]["iValues"][1]: m["operands"]["iValues"][2] for m in routine if m["mnemonic"] == "SetPuppet"}
+            return {e: ms[to + 1]["mnemonic"] for e, to in puppets.items()}
+
+        for name, end in (("sc_e_0017_6", "ChangeMap"), ("sc_e_0018_2", "Msg")):
+            script = self.script(name)
+            self.assertEqual(gone(script), {-1: "Hide", -1001: "Show"}, f"{name}: Terra's actor hidden, the leader shown")
+            st, _ = self.new_game()
+            if name == "sc_e_0017_6":
+                st.set(E.WC_FLAGS, E.MOOGLE_OFFERED, 1)
+            run = Run(script, st)
+            order = [t[3][0] if t[1] == "SysCall" else t[1] for t in run.trace if t[1] in ("SysCall", end)]
+            self.assertIn("WC:park_actors", order, f"{name}: the resident actors parked")
+            self.assertLess(order.index("WC:park_actors"), order.index(end), f"{name}: before the {end}")
+
+    def test_doma_dream_leaves_no_cyan_standing(self):
+        # The user, 2026-12-17: "same bug with cyan after doma dream". Cyan's waking stands his own
+        # actor (-3) at (11, 11); with Cyan out of the party the game showed it again after the
+        # gathering's Hide. It is hidden and parked before the leader is shown and the reward given.
+        script = self.script("sc_e_0939_2")
+        ms = script["Mnemonics"]
+        at = next(i for i, m in enumerate(ms) if m.get("label") == "wc_cyan_hide")
+        puppet = next(m for m in ms[at:at + 4] if m["mnemonic"] == "SetPuppet")
+        self.assertEqual((puppet["operands"]["iValues"][1], ms[puppet["operands"]["iValues"][2] + 1]["mnemonic"]), (-3, "Hide"))
+        st, _ = self.new_game()
+        run = Run(script, st)
+        order = [t[3][0] if t[1] == "SysCall" else t[1] for t in run.trace if t[1] in ("SysCall", "Msg")]
+        self.assertIn("WC:park_actors", order, "Cyan's actor parked")
+        self.assertLess(order.index("WC:park_actors"), order.index("Msg"), "before the reward's line")
+
+    def test_burning_house_leaves_no_one_standing(self):
+        # The user, 2026-12-17: Terra, Strago and Locke standing after the Burning House check. The
+        # fire's character actors are hidden and parked before the reward, the leader shown again;
+        # also when the check is already done (straight to the inn).
+        script = self.script("sc_e_0539_1")
+        ms = script["Mnemonics"]
+        at = next(i for i, m in enumerate(ms) if m.get("label") == "wc_fire_actors_gone")
+        puppets = {m["operands"]["iValues"][1]: ms[m["operands"]["iValues"][2] + 1]["mnemonic"]
+                   for m in ms[at:at + 10] if m["mnemonic"] == "SetPuppet"}
+        self.assertEqual(puppets, {-1: "Hide", -2: "Hide", -4: "Hide", -8: "Hide", -9: "Hide", -1001: "Show"})
+        for done in (0, 1):
+            st, _ = self.new_game()
+            st.set(E.WC_FLAGS, E.CHECK_FLAGS["burning_house"], done)
+            run = Run(script, st)
+            order = [t[3][0] if t[1] == "SysCall" else t[1] for t in run.trace if t[1] in ("SysCall", "ChangeMap")]
+            self.assertIn("WC:park_actors", order, f"done {done}: the fire's actors parked")
+            self.assertLess(order.index("WC:park_actors"), order.index("ChangeMap"), f"done {done}: before the inn")
 
     def test_tritoch_beaten_leaves_the_lone_wolf_chase_in_the_wob(self):
         # The user's Deck, 2026-11-14: "killing tritech blocks me from doing the moogle lone wolf
@@ -1706,6 +1886,47 @@ class WcScripts(unittest.TestCase):
         self.assertTrue(r.did("RecoveryHP"), "the vanilla cleanup/recovery tail remains")
         self.assertEqual(r.end, ("Exit",))
 
+    def test_fanatics_tower_follower_waits_for_the_magimaster_not_relm(self):
+        """WC's relm_event_mod: the follower triggers need the MagiMaster beaten, not Relm in the
+        party (the user's playtest, 2026-12-17: the cultist line gave nothing without Relm)."""
+        def triggers(magimaster, done=0, party=(1, 2, 3, 5), wc=True):
+            st, _ = self.new_game() if wc else (State(), None)
+            st.party = list(party)
+            st.set("ScenarioFlag2", 168, magimaster)
+            st.set("ScenarioFlag2", 136, done)
+            return bool(Run(self.script("sc_map_30700"), st).did("SetEntities", "ev_e_0776"))
+        self.assertFalse(triggers(0), "closed before the MagiMaster")
+        self.assertTrue(triggers(1), "open after the MagiMaster, no Relm needed")
+        self.assertFalse(triggers(1, done=1), "closed once the follower check is done")
+        self.assertTrue(triggers(0, party=(9, 1), wc=False), "vanilla: Relm still opens it")
+        self.assertFalse(triggers(1, wc=False), "vanilla: no Relm, no scene")
+
+    def test_fanatics_tower_scene_runs_once(self):
+        for wc in (True, False):
+            st, _ = self.new_game() if wc else (State(), None)
+            st.set("ScenarioFlag2", 136, 1)
+            r = Run(self.script("sc_e_0776"), st, syscalls={"WC:gate fanatics_tower": gate(True)})
+            self.assertEqual(r.end, ("Exit",))
+            self.assertEqual(r.did("Msg"), [], "the extra exit-row tiles do nothing after the scene")
+            self.assertFalse(r.did("SysCall", "WC:reward fanatics_tower 0"))
+
+    def test_fanatics_tower_exit_row_triggers(self):
+        out = tempfile.mkdtemp()
+        try:
+            rel, = E.fanatics_tower_trigger_files(out)
+            doc = json.load(open(os.path.join(out, *rel.split("/")), encoding="utf-8"))
+        finally:
+            shutil.rmtree(out)
+        objs = doc["layers"][0]["objects"]
+        props = [{p["name"]: p["value"] for p in o["properties"]} for o in objs]
+        bottom = max(o["y"] for o in objs)
+        self.assertEqual(sorted(o["x"] // 16 for o in objs if o["y"] == bottom), list(range(9, 20)),
+                         "the whole floor row above the exits")
+        self.assertEqual({p["script_id"] for p in props}, {804})
+        self.assertEqual(len({p["entity_id"] for p in props}), len(objs))
+        self.assertEqual(len({o["id"] for o in objs}), len(objs))
+        self.assertTrue(all(p["entity_id"] > 34 for p in props[8:]), "new entity ids past the map's own")
+
     def test_fanatics_tower_full_party_can_see_the_recruit_reward(self):
         st, _ = self.new_game()
         st.party = [8, 9, 3, 5]  # Strago, Relm, Cyan, Edgar
@@ -1794,6 +2015,41 @@ class WcScripts(unittest.TestCase):
         self.assertEqual((released["mnemonic"], released["operands"]["sValues"][0], released["operands"]["iValues"][0]),
                          ("SetFlag", "TreasureFlag4", 135), "the visible Blackjack still has its boarding prompt")
 
+    def test_south_figaro_cave_brings_the_blackjack_to_either_exit(self):
+        # WC south_figaro_cave_wob.py entrance_exit_mod: leaving the cave by either end moves the
+        # airship to that side of the mountains, check done or not.
+        ship = lambda r: [t[2][:6] for t in r.did("SetVehicle")]
+        castle = [E.BLACKJACK, E.WOB_MAP, *E.FIGARO_CAVE_CASTLE_SIDE, 1, 3]
+        town = [E.BLACKJACK, E.WOB_MAP, *E.FIGARO_CAVE_TOWN_SIDE, 1, 3]
+        no_gate = {"WC:gate south_figaro_cave_wob": gate(False)}
+
+        # the town end: its world exit (WoB point 4)
+        st, _ = self.new_game()
+        st.set(E.WC_FLAGS, E.FIGARO_CAVE_INSIDE, 1)
+        out = Run(self.script("sc_e_0036_0"), st)
+        self.assertEqual(ship(out), [town])
+        self.assertEqual(st.flag(BLACKJACK_RELEASED), 1, "the Blackjack is boardable")
+        self.assertEqual(st.get(E.WC_FLAGS, E.FIGARO_CAVE_INSIDE), 0, "left the cave")
+        self.assertEqual(out.end, ("ChangeMap", E.WOB_MAP, 4, ""))
+        self.assertEqual(Run(self.script("sc_e_0036_0"), State()).did("SetVehicle"), [], "vanilla leaves the airship")
+
+        # the castle end: a GotoMap to the ledge (map 328), which moves the airship only when the
+        # party comes out of the cave's castle-side room, not when it walks in from the world map
+        st, _ = self.new_game()
+        ledge = self.script("sc_map_30030")
+        self.assertEqual(ship(Run(ledge, st)), [], "from the world map: the airship stays")
+        Run(self.script("sc_map_30031_1"), st, syscalls=no_gate)
+        self.assertEqual(st.get(E.WC_FLAGS, E.FIGARO_CAVE_INSIDE), 1)
+        self.assertEqual(ship(Run(ledge, st)), [castle])
+        self.assertEqual(st.flag(BLACKJACK_RELEASED), 1)
+        self.assertEqual(st.get(E.WC_FLAGS, E.FIGARO_CAVE_INSIDE), 0)
+        self.assertEqual(ship(Run(ledge, st)), [], "once per exit")
+
+        vanilla = State()
+        Run(self.script("sc_map_30031_1"), vanilla)
+        self.assertEqual(vanilla.get(E.WC_FLAGS, E.FIGARO_CAVE_INSIDE), 0, "no WC flag outside a WC game")
+        self.assertEqual(Run(ledge, vanilla).did("SetVehicle"), [])
+
     def test_baren_falls_brings_the_blackjack_to_the_landing(self):
         # GitHub issue 3: WC's baren_falls.py moves the airship to the riverside's world exit on
         # every jump; PR's riverside (map 376) leaves by WoB point 37 at (192, 105).
@@ -1844,6 +2100,36 @@ class WcScripts(unittest.TestCase):
         r = Run(self.script("sc_Map_20010"), st)
         self.assertTrue(r.did("SetEntities", "ev_e_0703"), "Narshe's WoR state")
         self.assertEqual(r.did("SetEntities", "ev_e_0777"), [], "no thief walking up at the gate")
+
+    def test_narshe_wor_doors_follow_lockes_gate_not_the_party(self):
+        # WC event/narshe_wor.py: the doors open once Locke is recruited (-cg) or always (no -cg),
+        # Locke in the party or not, and the party's leader picks the lock
+        LOCKE, LOCKED = 2, "S9999_999_a_13"
+        for n, name in enumerate(E.NARSHE_WOR_DOORS):
+            door = ("ScenarioFlag2", 155 + n)
+
+            def run(wc, party, gate_open=None):
+                st, _ = self.new_game()
+                st.set(E.WC_FLAGS, E.WC_GAME, 1 if wc else 0)
+                st.party = party
+                calls = {} if gate_open is None else {"WC:gate narshe_wor": gate(gate_open)}
+                return st, Run(self.script(name), st, syscalls=calls)
+
+            st, r = run(True, [1, 3], gate_open=True)
+            self.assertEqual(r.did("Msg", LOCKED), [], f"{name}: gate met, no Locke in the party")
+            self.assertEqual(st.flag(door), 1, f"{name}: the door opens")
+            actors = [t[2][1] for t in r.did("SetPuppet")]
+            self.assertIn(-1001, actors, f"{name}: the leader picks the lock")
+            self.assertNotIn(-LOCKE, actors, f"{name}: no Locke actor cued")
+            st, r = run(True, [LOCKE, 1], gate_open=False)
+            self.assertEqual(len(r.did("Msg", LOCKED)), 1, f"{name}: gate closed, even with Locke in the party")
+            self.assertEqual(st.flag(door), 0)
+            # vanilla: Locke in the party, Locke opens it
+            st, r = run(False, [1, 3])
+            self.assertEqual(len(r.did("Msg", LOCKED)), 1, f"vanilla {name}: no Locke, locked")
+            st, r = run(False, [1, LOCKE])
+            self.assertEqual(st.flag(door), 1, f"vanilla {name}: Locke opens it")
+            self.assertIn(-LOCKE, [t[2][1] for t in r.did("SetPuppet")])
 
     def test_blackjack_engine_room_stairs_have_no_scene(self):
         st, _ = self.new_game()
@@ -1906,8 +2192,9 @@ class WcScripts(unittest.TestCase):
         self.assertEqual((r.did("EncountBoss"), r.did("Encount"), r.end), ([], [], ("Exit",)), "not twice")
         fresh, _ = self.new_game()
         wolf = Run(self.script("sc_e_0439"), fresh, syscalls={"WC:gate lone_wolf": gate(True)})
-        self.assertEqual(len(wolf.did("SysCall", "WC:lone_wolf_taunt E0439_00_020_a_01")), 1,
-                         "Lone Wolf names the randomized second reward")
+        self.assertEqual(wolf.did("SysCall", "WC:lone_wolf_taunt E0439_00_020_a_01"), [],
+                         "Snatched the treasure stays itself")
+        self.assertEqual(wolf.did("Msg", "E0439_00_020_a_02"), [], "no Mog's Kupo...")
         st.set(E.WC_FLAGS, E.CHECK_FLAGS["lone_wolf"], 1)
         st.set("ScenarioFlag1", 215, 1)
         r = Run(self.script("sc_e_0439"), st, syscalls={"WC:gate lone_wolf": gate(True)})
@@ -1924,6 +2211,40 @@ class WcScripts(unittest.TestCase):
         cave = Run(self.script("sc_e_0778"), st2)
         self.assertEqual(len(cave.did("SysCall", "WC:reward lone_wolf 0")), 1,
                          "the unchosen first reward moves to the WoR Moogle Cave")
+
+    def test_lone_wolf_taunt_names_the_seeds_reward(self):
+        # the "Gold Hairpin" line is the cliff scene's (sc_e_0437), not the loot scene's; no "Kupo!"
+        st, _ = self.new_game()
+        r = Run(self.script("sc_e_0437"), st)
+        taunt = [t[0] for t in r.did("SysCall", "WC:lone_wolf_taunt E0437_00_020_a_04")]
+        line = [t[0] for t in r.did("Msg", "E0437_00_020_a_04")]
+        self.assertTrue(taunt and line and taunt[0] < line[0], (taunt, line))
+        self.assertEqual(r.did("Msg", "E0437_00_020_a_02"), [], "no Mog's Kupo!")
+        self.assertEqual(st.get("ScenarioFlag1", 214), 1)
+
+    def test_lone_wolf_mog_first_clears_the_cliff(self):
+        # talking to Mog first: the reward, then the vanilla end: the Lone Wolf falls and
+        # delete_trigger hides both, their talk triggers and the step trigger (entity 34) that
+        # pushes the party back (the user's playtest, 2026-12-17: a softlock on the cliff)
+        st, _ = self.new_game()
+        r = Run(self.script("sc_e_0438"), st, syscalls={"WC:gate lone_wolf": gate(True)})
+        self.assertEqual(len(r.did("SysCall", "WC:reward lone_wolf 0")), 1)
+        puppets = {t[2][1] for t in r.did("SetPuppet")}
+        self.assertTrue({32, 33, 27, 28, 34} <= puppets, puppets)
+        fall = [t for t in r.did("SetPuppet") if t[2][1:3] == [33, 193]]   # puppet 5_00: his fall
+        self.assertEqual(len(fall), 1, "the Lone Wolf falls")
+        self.assertEqual(r.end, ("Exit",))
+        self.assertEqual(st.get("ScenarioFlag1", 215), 1)
+        self.assertEqual(r.did("Msg", "E0438_01_999_a_01") + r.did("Msg", "E0438_02_020_a_01"), [],
+                         "no Mog's introduction")
+        self.assertEqual(r.did("SysCall", "名前入力：モグ"), [])
+
+    def test_narshe_battle_has_no_tutorial(self):
+        st, _ = self.new_game()
+        r = Run(self.script("sc_e_0256_1"), st)
+        self.assertEqual(r.offered, [], "no 'Would you like an explanation?'")
+        self.assertEqual(r.did("Msg"), [])
+        self.assertEqual(len(r.did("SysCall", E.TWO_PARTIES)), 1)
 
     def test_ifrit_shiva_battle_gives_reward_and_clears_both(self):
         """WC rewards this check after the battle, before PR's talk-to-both/magicite state."""
@@ -2177,12 +2498,35 @@ class WcScripts(unittest.TestCase):
         self.assertEqual(([t[2][0] for t in r.did("Call") if t[2][0] >= 80], r.did("SysCall", "メンバー加入：ガウ")),
                          ([], []), "only the landing's routines, none of Gau's")
 
+    def test_coral_chest_asks_for_the_gate_not_strago(self):
+        # the user, 2026-12-17: "chest in hidon cave: feeding it coral does not work" with 32 coral
+        # and no Strago in the party (vanilla's first pass needs him there; WC asks for its gate)
+        sc = self.script("sc_e_0943")
+
+        def feed(wc, open_):
+            st = self.new_game()[0] if wc else State()
+            st.set("ScenarioVariable", 7, 32)               # coral found
+            r = Run(sc, st, answers=["E0943_00_540_c_01"],
+                    syscalls={"WC:gate ebots_rock": gate(open_)})
+            return st, [t[3][0] for t in r.did("Msg")], r
+
+        self.assertNotIn(8, State().party, "the party has no Strago")
+        st, msgs, r = feed(True, True)
+        self.assertIn("E0943_00_540_a_07", msgs, "gate met: the chest is stuffed")
+        self.assertEqual((st.get("ScenarioVariable", 7), st.get("MapLocalVariable", 1)), (0, 1))
+        st, msgs, r = feed(True, False)
+        self.assertEqual((msgs[-1], r.did("RemoveItem"), st.get("ScenarioVariable", 7)),
+                         ("E0943_00_540_a_11", [], 32), "gate closed: pushed back, coral kept")
+        self.assertEqual([t[2][0] for t in r.did("Call")][-1], 138, "blown away")
+        st, msgs, r = feed(False, True)
+        self.assertIn("E0943_00_540_a_06", msgs, "a vanilla game still wants Strago")
+
     def test_recruit_stand_ins_give_once(self):
         # the user's playtest, 2026-11-12: the Zone Eater's Gogo stand-in could be talked to again
         # after its Minerva Bustier; the second talk ran the vanilla scene (Gogo's naming and join).
         # The stand-in (or the scene's trigger) stays in the room until it reloads.
         joins = {"zone_eater": ("sc_e_0865", "ゴゴ", 1), "umaro_cave": ("sc_e_0790", "ウーマロ", 1),
-                 "owzer_mansion": ("sc_e_0775", "リルム", None), "lone_wolf": ("sc_e_0438", "モグ", None)}
+                 "owzer_mansion": ("sc_e_0775", "リルム", None), "lone_wolf": ("sc_e_0438", "モグ", [32, 33, 28, 34, 27])}   # the cliff cleared (delete_trigger)
         for module, (name, who, npc) in joins.items():
             with self.subTest(module):
                 st, _ = self.new_game()
@@ -2194,16 +2538,16 @@ class WcScripts(unittest.TestCase):
                 self.assertEqual(st.get(E.WC_FLAGS, E.CHECK_FLAGS[module]), 1)
                 hidden = [t[2][1] for t in r.did("SetPuppet")
                           if sc["Mnemonics"][t[2][2] + 1]["mnemonic"] == "Hide"]
-                self.assertEqual(hidden, [npc] if npc else [], "the stand-in leaves (WC deletes it)")
+                self.assertEqual(hidden, npc if isinstance(npc, list) else [npc] if npc else [], "the stand-in leaves (WC deletes it)")
                 again = talk()
                 self.assertEqual((again.did("SysCall"), again.did("Msg"), again.end), ([], [], ("Exit",)),
                                  f"done: nothing (not {who}'s vanilla join)")
                 self.assertEqual(again.did("SysCall", "メンバー加入：" + who), [])
         st, _ = self.new_game()
-        Run(self.script("sc_e_0735"), st, syscalls={"WC:gate mt_zozo": gate(True)})
+        Run(self.script("sc_e_0736"), st)
         again = Run(self.script("sc_e_0735"), st, syscalls={"WC:gate mt_zozo": gate(True)})
         self.assertEqual((again.did("SysCall"), again.end), ([], ("ChangeMap", 475, 1, "")),
-                         "Mt. Zozo done: the vanilla door into Cyan's room, no scene")
+                         "Mt. Zozo done: the vanilla door out to the cliff, no scene")
 
     def test_owzer_mansion_switch_exists_in_wor_and_is_gated_by_relm(self):
         """WC never runs vanilla's captured-Relm/diary story, so its flags cannot be required
@@ -2391,10 +2735,21 @@ class WcScripts(unittest.TestCase):
     def test_wor_scenes_on_the_way_to_checks(self):
         st, _ = self.new_game()
         st.set(*COLLAPSED, 1)
-        r = Run(load(self.built_path("sc_e_0667", "Map_30641_2")), st)
-        self.assertEqual((r.end, st.get("ScenarioFlag2", 76)), (("ChangeMap", 448, 1, ""), 1), "the turtle already shuttles")
+        # Figaro's cave: WC keeps both scenes, without their lines (the user: "no cutscene in
+        # figaro cave wor like there is in the snes")
+        pond = [p for p in S.all_paths("sc_e_0667") if "Map_30641_2" in p]   # vanilla: WC leaves it
+        r = Run(load(pond[0]), st)
+        self.assertEqual(r.end, ("ChangeMap", 448, 1, "sc_e_0667_1"), "the thieves' turtle scene")
+        r = Run(self.script("sc_e_0667_1"), st)
+        self.assertEqual((r.did("Msg"), st.get("ScenarioFlag2", 76)), ([], 1), "the scene without its lines")
+        self.assertEqual(len(r.did("AssignMoveRoute")), 1, "the turtle shuttles after it")
         r = Run(self.script("sc_map_30641_7"), st)
-        self.assertEqual(r.did("SetEntities", "ev_e_0670"), [], "Siegfried doesn't run off")
+        self.assertEqual(len(r.did("SetEntities", "ev_e_0670")), 1, "Siegfried at the far end")
+        r = Run(self.script("sc_e_0670"), st)
+        self.assertEqual((r.did("Msg"), r.did("SysCall"), st.get("ScenarioFlag2", 77)), ([], [], 1), "he runs off, silent")
+        vanilla = State()
+        self.assertEqual(len(Run(self.script("sc_e_0667_1"), vanilla).did("Msg")), 5)
+        self.assertEqual(len(Run(self.script("sc_e_0670"), vanilla).did("Msg")), 1)
         r = Run(self.script("sc_e_0707"), st)
         self.assertEqual((r.did("Msg"), st.get("ScenarioFlag2", 99), len(r.did("SetEntities", "ev_e_0709"))), ([], 1, 1))
         st.party = [6, 12, 1]                    # Sabin and Gau
@@ -2579,13 +2934,13 @@ class WcScripts(unittest.TestCase):
         st, _ = self.new_game()
         changed = Run(sc, st, answers=[E.AIRSHIP_PARTY_CHOICE])
         self.assertEqual(changed.offered[0], [E.AIRSHIP_PARTY_CHOICE,
-                         "E0345_00_120_c_01", "E0345_00_120_c_02", "E0345_00_120_c_03"])
+                         E.AIRSHIP_UNEQUIP_RESERVE_CHOICE, E.AIRSHIP_UNEQUIP_ALL_CHOICE, "E0345_00_120_c_03"])
         self.assertEqual(len(changed.did("SysCall", E.PARTY_MENU)), 1)
         self.assertEqual(len(changed.did("SysCall", "WC:party_refresh")), 1)
         self.assertEqual(changed.end, ("Exit",))
 
-        reserve = Run(sc, st, answers=["E0345_00_120_c_01"])
-        everyone = Run(sc, st, answers=["E0345_00_120_c_02"])
+        reserve = Run(sc, st, answers=[E.AIRSHIP_UNEQUIP_RESERVE_CHOICE])
+        everyone = Run(sc, st, answers=[E.AIRSHIP_UNEQUIP_ALL_CHOICE])
         self.assertEqual(len(reserve.did("SysCall", "\u63a7\u3048\u30e1\u30f3\u30d0\u30fc\u306e\u88c5\u5099\u3092\u5916\u3059")), 1)
         self.assertEqual(len(everyone.did("SysCall", "\u5168\u54e1\u306e\u88c5\u5099\u3092\u5916\u3059")), 1)
 
@@ -2601,7 +2956,7 @@ class WcScripts(unittest.TestCase):
             st, _ = self.new_game()
             changed = Run(sc, st, answers=[E.AIRSHIP_PARTY_CHOICE])
             self.assertEqual(changed.offered[0], [E.AIRSHIP_PARTY_CHOICE,
-                             "E0345_00_120_c_01", "E0345_00_120_c_02", "E0345_00_120_c_03"], name)
+                             E.AIRSHIP_UNEQUIP_RESERVE_CHOICE, E.AIRSHIP_UNEQUIP_ALL_CHOICE, "E0345_00_120_c_03"], name)
             self.assertEqual(len(changed.did("SysCall", E.PARTY_MENU)), 1, name)
             self.assertEqual(len(changed.did("SysCall", "WC:party_refresh")), 1, name)
 
@@ -2616,10 +2971,11 @@ class WcScripts(unittest.TestCase):
         Umaro's equipment when the seed has -eu; outside a WC game, the PR's call alone."""
         for name in ("sc_e_0345", "sc_e_0678", "sc_e_0704"):
             sc = self.script(name)
-            for answer, call, which in (("E0345_00_120_c_01", E.UNEQUIP_RESERVE, "reserve"),
-                                        ("E0345_00_120_c_02", E.UNEQUIP_ALL, "all")):
+            for answer, wc_answer, call, which in (
+                    ("E0345_00_120_c_01", E.AIRSHIP_UNEQUIP_RESERVE_CHOICE, E.UNEQUIP_RESERVE, "reserve"),
+                    ("E0345_00_120_c_02", E.AIRSHIP_UNEQUIP_ALL_CHOICE, E.UNEQUIP_ALL, "all")):
                 st, _ = self.new_game()
-                r = Run(sc, st, answers=[answer])
+                r = Run(sc, st, answers=[wc_answer])
                 calls = [t[3][0] for t in r.did("SysCall")]
                 self.assertEqual(calls, [call, f"WC:eu_unequip {which}"], f"{name} {which}")
                 self.assertEqual(r.end, ("Exit",), f"{name} {which}")
@@ -2857,6 +3213,16 @@ class WcPort(unittest.TestCase):
             signals = [m for m in ms if m["mnemonic"] == "VariableAssign"
                        and m["operands"]["iValues"][:2] == [9, 1]]
             self.assertTrue(signals, f"Chadarnook form {enemy} never signals sc_b_2016")
+            # The signal comes after the turn's act (IsEnemyAttackJump, as the PR's sc_ai_11E), never
+            # before a table opens: set first, the painting swapped back on arrival, the demon's timer
+            # reset never ran, and the overlapping swaps left the demon invisible but targetable
+            # (a streamer's run, seed uww3davn1ct5, 0.6.75).
+            names = [m["mnemonic"] for m in ms]
+            self.assertIn("IsEnemyAttackJump", names, f"Chadarnook form {enemy}: no after-act signal")
+            for i, m in enumerate(ms):
+                if m in signals:
+                    nxt = next((n for n in names[i + 1:] if n in ("StartTable", "EndTable")), None)
+                    self.assertEqual(nxt, "EndTable", f"Chadarnook form {enemy}: signal at {i} before its act")
 
     def test_reported_coliseum_wager(self):
         """Moogle Cup seed r8spo3v65wxh: X-Potion fights Wyvern for Ragnarok."""

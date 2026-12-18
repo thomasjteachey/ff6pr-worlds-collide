@@ -12,7 +12,7 @@ party's (port.port_wc_graphics).
 The pairs were found from the SNES NPC's vanilla sprite and position, the PR map group of the
 check, and the PR entity showing that character there (2026-11-06; positions agree within a
 row where the PR kept the SNES layout). SNES NPCs without a pair keep the PR's art: Doma WoR's
-Cyans, Figaro WoR's engine-room Edgar, Baren Falls' Gau, Mt. Zozo's cliff Cyan, the Serpent Trench Edgar,
+Cyans, Figaro WoR's engine-room Gerad, Baren Falls' Gau, Mt. Zozo's cliff Cyan, the Serpent Trench Edgar,
 the Magitek Factory's and the Opera House's, Zozo's esper, Mt. Kolts (a palette only), Ebot's
 Rock (Gungho's table), Imperial Camp's Cyan, Mobliz's other Terras, Deathgaze's magicite.
 """
@@ -47,6 +47,7 @@ PAIRS = {
     (362, 0x13): [(f"map_30700/{_M}/Map_30700/Map_30700/ev_e_0001.json", 72)],    # fanatics_tower, Strago
     (391, 0x16): [(f"map_40034/{_M}/Map_40034/Map_40034/ev_e_0558.json", 43)],    # sealed_gate, Kefka
     (408, 0x11): [(f"map_30811/{_M}/Map_30811/Map_30811_7/entity_default.json", 15)],  # ancient_castle, the queen
+    (90, 0x15): [(f"map_30641/{_M}/Map_30641/Map_30641_1/ev_e_0667.json", 6)],    # figaro_castle_wor, Gerad at the pond
 }
 PAIRS[(22, 0x25)] = PAIRS[(22, 0x18)]                       # narshe_battle's second Banon
 for _m, _n in ((371, 0x11), (372, 0x11), (373, 0x10), (375, 0x1C)):   # esper_mountain, Relm in each room

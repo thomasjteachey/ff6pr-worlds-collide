@@ -69,6 +69,8 @@ DECK_MAP = 119             # Map_20170, the Blackjack's deck (Falcon's: 268, Map
 NARSHE_PARK = (84, 34)     # WC parks the airship here (SNES and PR world tiles agree)
 LETE_WASHUP = (161, 37)    # PR WoB point 35 (SNES WC's corresponding tile is 93, 41)
 BAREN_LANDING = (192, 105)  # player tile on arrival at PR WoB point 37
+FIGARO_CAVE_CASTLE_SIDE = (73, 95)  # PR WoB point 3, out of South Figaro's cave by the castle (SNES WC: 73, 94)
+FIGARO_CAVE_TOWN_SIDE = (75, 104)   # PR WoB point 4, out by the town (SNES WC: 75, 103)
 WC_VAR = 6                 # map-local variable the plugin sets to 1 when it ran WC's start
 
 # WC's own flags live in ScenarioFlag4 0-131, which no vanilla script sets or tests (saved with
@@ -174,11 +176,16 @@ SCRATCH = 131              # the plugin's answer to WC:gate (1 = the check may b
 LETE_AIRSHIP_REPAIRED = 132  # one-time repair for saves made after the old airship-less river exit
 COLLAPSING_HOUSE_REPAIRED = 133  # one-time field-control reset for saves made by the old short ending
 MT_KOLTS_REPAIRED = 134  # one-time map reload for saves with vanilla Vargas-scene puppets left behind
+FIGARO_CAVE_INSIDE = 86    # in South Figaro cave's castle-side room: its ledge brings the Blackjack (south_figaro_cave_ledge)
 ARRIVE = 127               # a check's end changes map: the map's own script puts the party on SNES WC's cell (arrive_on_entry)
 PICK_PARTY = 99            # the plugin's answer to WC:reward: 1 = a character joined (the party pick follows)
 REWARD_LINE = 129          # the plugin's: a reward given in a battle; the battle script shows its line
 PARTY_MENU = "\u30d1\u30fc\u30c6\u30a3\u7de8\u6210\uff1a\uff11\u30d1\u30fc\u30c6\u30a3"   # the PR's party select, one party
 AIRSHIP_PARTY_CHOICE = "WC_AIRSHIP_PARTY"
+# the unequip services in WC's words: under WC's "What do you need?" the PR's answers to its own
+# "Need to unequip some party members?" (E0345_00_120_c_01/02) don't say they unequip
+AIRSHIP_UNEQUIP_RESERVE_CHOICE = "WC_AIRSHIP_UNEQUIP_RESERVE"
+AIRSHIP_UNEQUIP_ALL_CHOICE = "WC_AIRSHIP_UNEQUIP_ALL"
 SKIES_PENDING = 128        # ScenarioFlag4: (Search the skies.)'s deck fight is on; the wheel's script, its follow-up, ends it
 # Off for 0.6.10 (2026-11-21, lean coordinator): wc-11's search_skies run lost the game both times as the fight started
 # (log ends at "[wc] battle: party 464 -> 20063"; build/test_logs/20261121-122657_wc10-search_skies.log). Not the sky
@@ -213,6 +220,8 @@ START_FLAGS = [
     ("ScenarioFlag1", 212),   # the Lone Wolf chase on Narshe's cliffs
     ("ScenarioFlag3", 34),    # no free Genji Glove
     ("ScenarioFlag3", 36),    # no chocobo tutorial
+    ("ScenarioFlag3", 68),    # Terra and Locke reached Figaro Castle (sc_e_0024): the WoB world map
+                              # (and sc_map_30030) play Terra's theme, not Narshe's (wob_world_map)
     ("ScenarioFlag2", 1), ("ScenarioFlag2", 9),     # Gestahl's dinner over: Albrook's port, Tzen, Maranda freed; no Leo at Albrook
     ("ScenarioFlag2", 23),    # Esper Mountain's statue scene seen
     ("ScenarioFlag2", 209), ("ScenarioFlag2", 210), ("ScenarioFlag2", 211), ("ScenarioFlag2", 212),   # Shadow's dreams
@@ -232,6 +241,8 @@ START_FLAGS = [
 MESSAGES = {
     "WC_AIRSHIP_SERVICE": "What do you need?",
     AIRSHIP_PARTY_CHOICE: "Change party members.",
+    AIRSHIP_UNEQUIP_RESERVE_CHOICE: "Unequip those not in party.",   # WC event/airship.py
+    AIRSHIP_UNEQUIP_ALL_CHOICE: "Unequip all members.",
     "WC_HELM_WOR": "(Fly to the World of Ruin.)",
     "WC_HELM_WOB": "(Fly to the World of Balance.)",
     "WC_HELM_SKIES": "(Search the skies.)",
@@ -248,12 +259,8 @@ MESSAGES = {
     "WC_THAMASA_INN": "You're outsiders... It's gonna cost you 100,000,000 gil if you wanna stay here.",
     # WC event/figaro_castle_wor.py with -cg (dialog 2379)
     "WC_SIEGFRIED_WAIT": "Pretty dangerous from here on. Wait here.",
-    # WC event/narshe_battle.py (dialog 878, over the Mog tutorial) and the PR's explanation
-    # (E0256_01_999_a_03) for WC's two parties
+    # WC event/narshe_battle.py (dialog 878, over the Mog tutorial)
     "WC_NARSHE_ALLY": "Hurry! Find another ally!",
-    "WC_NARSHE_TWO": "You'll fight using two different parties. Use the L button to switch between them.<P>\\n"
-                     "Defeat Kefka before his men reach Banon, or the battle is lost!<P>\\n"
-                     "After you've made two parties on the party formation screen, select Done to start the battle.",
 }
 NOT_ENOUGH_GIL = "S9999_999_a_12"
 
@@ -453,8 +460,8 @@ def airship_party_npc(script, msg_at, reserve_at, everyone_at, nothing_at):
     S.hook(sc, msg_at, "wc_party_npc", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
         S.op("Msg", s=["WC_AIRSHIP_SERVICE"]),
-        S.op("Select", s=[AIRSHIP_PARTY_CHOICE, "E0345_00_120_c_01",
-                          "E0345_00_120_c_02", "E0345_00_120_c_03"]),
+        S.op("Select", s=[AIRSHIP_PARTY_CHOICE, AIRSHIP_UNEQUIP_RESERVE_CHOICE,
+                          AIRSHIP_UNEQUIP_ALL_CHOICE, "E0345_00_120_c_03"]),
         selection(0, "@party"),
         selection(1, reserve_at),       # unequip members outside the current party
         selection(2, everyone_at),      # unequip everybody
@@ -551,20 +558,26 @@ def reward_theme(module, vanilla, n=0):
     return ops + [S.label(done)]
 
 
-def give(module, flags=(), n=0, check=None, se=True, theme=None):
+def give(module, flags=(), n=0, check=None, se=True, theme=None, pick=None):
     """The check's reward line: WC:reward (the seed's n-th reward of that WC event), the
     "Obtained ..." text, the check's done flag (CHECK_FLAGS[check or module]) and `flags`; a
     character then gets WC's party pick (pick_party). se=False: no fanfare (PlaySE keeps its
     handle in a script-local: not in scripts that count with one, sc_e_0975). theme: the
     vanilla scene's character theme (PlayBGM id), which WC swaps for the reward character's
-    (reward_theme), played before the line."""
+    (reward_theme), played before the line. pick="unless_scratch": the party pick after any
+    reward unless SCRATCH was 1 before the call (a WC:has test; WC:reward leaves SCRATCH alone)."""
+    always = [] if pick is None else [
+        if_flag(WC_FLAGS, SCRATCH, 1, f"@wc_nopick_{module}_{n}"),
+        flag(WC_FLAGS, PICK_PARTY),
+        S.label(f"wc_nopick_{module}_{n}"),
+    ]
     return (reward_theme(module, theme, n) if theme else []) + [
         reset(WC_FLAGS, PICK_PARTY),
         S.op("SysCall", s=[f"WC:reward {module} {n}"]),
     ] + ([S.op("PlaySE", i=[105, 1])] if se else []) + [
         S.op("Msg", s=["WC_REWARD"]),
         flag(WC_FLAGS, CHECK_FLAGS[check or module]),
-    ] + [flag(*f) for f in flags] + pick_party()
+    ] + [flag(*f) for f in flags] + always + pick_party()
 
 
 TZEN_BOUGHT = [("ScenarioFlag1", 206), ("ScenarioFlag2", 57)]   # vanilla: bought in the WoB / WoR
@@ -871,7 +884,8 @@ def zozo():
     return sc
 
 
-def talk_reward(name, at, module, done_flags, expect=None, hide=(), after_state=False, theme=None, blocked=()):
+def talk_reward(name, at, module, done_flags, expect=None, hide=(), after_state=False, theme=None, blocked=(),
+                then=()):
     """A recruit scene as a WC check: in a WC game, talking gives the seed's reward right away
     (WC strips these cutscenes) if the check's gate is met, and sets the scene's vanilla done
     flags so the room's map script leaves its NPC out from the next load on; gate closed:
@@ -882,7 +896,8 @@ def talk_reward(name, at, module, done_flags, expect=None, hide=(), after_state=
     2026-11-12). after_state: the vanilla code branches on its own done flag (Mt. Zozo's door
     into Cyan's room) and runs once the check is done.
     hide: the stand-in's entity ids, hidden after the reward (and its party pick) as WC
-    deletes the NPC (Gogo, Umaro)."""
+    deletes the NPC (Gogo, Umaro). then: ops run after the reward, before the Exit (the vanilla
+    scene's own ending that clears the room: the Lone Wolf's fall)."""
     sc = S.load(name)
     ms = sc["Mnemonics"]
     if expect:
@@ -892,7 +907,7 @@ def talk_reward(name, at, module, done_flags, expect=None, hide=(), after_state=
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
     ] + [if_flag(*f, 1, "@closed") for f in blocked] + [
         if_flag(WC_FLAGS, CHECK_FLAGS[module], 1, "@vanilla" if after_state else "@closed"),
-    ] + gate(module, "@closed") + give(module, done_flags, theme=theme) + gone + [
+    ] + gate(module, "@closed") + give(module, done_flags, theme=theme) + gone + list(then) + [
         S.op("Exit"),
         S.label("closed"),
         S.op("Exit"),
@@ -1180,6 +1195,48 @@ def narshe_wor():
     return sc
 
 
+NARSHE_WOR_DOORS = ["sc_e_0867", "sc_e_0868", "sc_e_0869", "sc_e_0870", "sc_e_0871", "sc_e_0872"]
+
+
+def narshe_wor_doors():
+    """WoR Narshe's six locked doors (sc_e_0867-0872, map 3: the inn, the weapon shop, the relic
+    shop, the store room, the elder's house, the item shop). Vanilla opens them only with Locke
+    in the party (BranchByCharacter 2, else "It's locked."), Locke walking up to pick the lock.
+    WC (event/narshe_wor.py locke_unlock_doors_mod, unlock_doors_condition_mod,
+    add_gating_condition): with -cg, once Locke is recruited, in the party or not; without it,
+    always; the party's leader picks the lock (field_entity.PARTY0). In a WC game the door asks
+    WC:gate narshe_wor (Locke's gate: open without -cg) and the three routines that cue Locke
+    (-2: open the door, walk in) cue the leader (-1001) instead."""
+    out = []
+    for name in NARSHE_WOR_DOORS:
+        sc = S.load(name)
+        ms = sc["Mnemonics"]
+        assert ms[1]["mnemonic"] == "BranchByCharacter" and ms[1]["operands"]["iValues"][:4] == [2, 1, 0, 9] \
+            and ms[10]["operands"]["sValues"][0] == "S9999_999_a_13" \
+            and [ms[i]["operands"]["iValues"][0] for i in (2, 3, 4, 5, 7)] == [15, 40, 58, 89, 96] \
+            and ms[6]["mnemonic"] == "SetFlag", f"Narshe WoR door {name} changed"
+        leader = []
+        for seg in (15, 40, 58):                # Puppet_0000-0002: SetPuppet per actor, ExecPuppet, Return
+            end = next(n for n in range(seg, len(ms)) if ms[n]["mnemonic"] == "Return")
+            head = S.copy_ops(sc, seg, end + 1)
+            locke = [o for o in head if o["mnemonic"] == "SetPuppet" and o["operands"]["iValues"][1] == -2]
+            assert len(locke) == 1, f"{name}: Locke's puppet at {seg} changed"
+            locke[0]["operands"]["iValues"][1] = -1001
+            leader.append([S.label(f"leader_{seg}", kind=2)] + head)
+        S.hook(sc, 1, "wc_narshe_door", [
+            if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        ] + gate("narshe_wor", "@locked") + [
+            S.op("Call", i=["@leader_15"]),
+            S.op("Call", i=["@leader_40"]),
+            S.op("Call", i=["@leader_58"]),
+        ] + S.copy_ops(sc, 5, 9) + [                # player_on, the door's flag, the last turn, Exit
+            S.label("locked"),
+            S.op("Jump", i=[9]),                    # "It's locked."
+        ] + leader[0] + leader[1] + leader[2])
+        out.append((sc, S.path(name)))
+    return out
+
+
 def doma_wor():
     """Doma Castle in the WoR (WC event/doma_wor.py, gate Cyan; map 300): when Cyan wakes from the
     dream (sc_e_0939_2) the seed's first reward instead of his join. (The dream starts as WC's
@@ -1194,6 +1251,20 @@ def doma_wor():
     S.hook(sc, 1, "wc_no_scene", [if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla")] + S.copy_ops(sc, 1, 5) + [
         S.op("Jump", i=[18]),
     ])
+    # The gathering (18) hides the party and Cyan's own actor (-3, stood at (11, 11) by 1), then
+    # Cyan joins (20). WC gives the reward instead, and Cyan needn't be in the party: then -3 is a
+    # resident actor of its own, which the game showed again, standing at (11, 11), and kept there
+    # after leaving and coming back (the user, 2026-12-17: "same bug with cyan after doma dream").
+    # As after Esper Mountain's statue scene: hidden, parked (WC:park_actors), then vanilla's 19
+    # shows the party's leader (-3 too when Cyan leads).
+    assert ms[18]["operands"]["iValues"][0] == 77 and ms[19]["operands"]["iValues"][0] == 100 and \
+        ms[81]["operands"]["iValues"][1] == -3, "Cyan's gathering changed"
+    S.hook(sc, 19, "wc_cyan_gone", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("Call", i=["@wc_cyan_hide"]),
+        S.op("SysCall", s=["WC:park_actors"]),
+        S.op("Jump", i=["@vanilla"]),
+    ] + puppets("wc_cyan_hide", (-3,), lambda k: [S.op("Hide", kind=2)]))
     # also skip 21, Cyan learning every Bushido: the game looks Cyan up and throws if he never joined
     reward_at(sc, 20, "doma_wor", then=22)
     return sc
@@ -1242,10 +1313,14 @@ def tower_scenes():
 def wor_scenes():
     """World of Ruin story scenes on the way to checks. In a WC game:
       * Figaro's cave (WC event/figaro_castle_wor.py figaro_cave_mod; WC's start sets
-        THIEVES_FIGARO_CAVE_TURTLE): at the pond (sc_e_0667 in map 449) Gerad's thieves no longer
-        call the turtle and ride off (sc_e_0667_1): the turtle already shuttles (ScenarioFlag2
-        76, its route set by the pond's map script); Siegfried no longer runs off at the cave's
-        far end (sc_map_30641_7, ev_e_0670: WC hides him);
+        THIEVES_FIGARO_CAVE_TURTLE and SIEGFRIED_FIGARO_CAVE_CHEST, which show both scenes): WC
+        keeps the cave's two scenes and only removes their lines (SNES CA/7703 "now, where are
+        we", CA/770F "here, boy", CA/7722 "presto", CA/77A3 Siegfried's "on the hum"). At the
+        pond (sc_e_0667 in map 449, entered with ScenarioFlag2 75 set by WC's start) Gerad's
+        thieves call the turtle and ride off (sc_e_0667_1, its five lines skipped; Gerad looks
+        like the reward: tools/wc_npcs.py); at the cave's far end (sc_map_30641_7, ScenarioFlag2
+        74) Siegfried runs off (sc_e_0670, his line skipped). Until 0.6.75 the port cut both
+        scenes (the user: "no cutscene in figaro cave wor like there is in the snes");
       * Mobliz (sc_e_0707, map 213): no Katarin's-baby scene before Phunbaba (WC: "katarin
         pregnant scene", "jump straight to attacking phunbaba"): his trigger at once;
       * Gau's father's house in the WoR (sc_e_0959, map 314): with Sabin and Gau, no repairman
@@ -1256,19 +1331,31 @@ def wor_scenes():
     sc = S.load_path(f[0])
     ms = sc["Mnemonics"]
     assert ms[1]["operands"]["iValues"][:3] == [75, 0, 5] and ms[3]["operands"]["sValues"][0] == "sc_e_0667_1" and \
+        ms[2]["operands"]["iValues"][:3] == [76, 1, 5] and \
         ms[6]["operands"]["iValues"][:2] == [448, 1] and not ms[6]["operands"]["sValues"][0], "Figaro cave's pond changed"
-    S.hook(sc, 1, "wc_no_scene", [
-        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
-        flag("ScenarioFlag2", 76),
-        S.op("Jump", i=[5]),                  # on at 6: into the pond's room
-    ])
+    f = S.all_paths("sc_e_0667_1")
+    assert len(f) == 1, "Figaro cave's pond scene not found"
+    sc = S.load_path(f[0])
+    ms = sc["Mnemonics"]
+    lines = (6, 9, 11, 12, 13)
+    assert [ms[i]["operands"]["sValues"][0] for i in lines] == [f"E0667_00_451_a_0{n}" for n in range(1, 6)] and \
+        all(ms[i]["mnemonic"] == "Msg" for i in lines) and ms[17]["operands"]["iValues"][0] == 76, \
+        "Figaro cave's pond scene changed"
+    for at in lines:
+        skip_at(sc, at, f"wc_no_line_{at}")
     out.append((sc, f[0]))
 
     sc = S.load("sc_map_30641_7")
     ms = sc["Mnemonics"]
-    assert ms[3]["operands"]["sValues"][0] == "ev_e_0670" and ms[5]["label"], "Figaro cave's far end changed"
-    wc_jump(sc, 2, 5, "wc_no_scene")
-    out.append((sc, S.path("sc_map_30641_7")))
+    assert ms[1]["operands"]["iValues"][:3] == [74, 0, 5] and ms[2]["operands"]["iValues"][:3] == [77, 1, 5] and \
+        ms[3]["operands"]["sValues"][0] == "ev_e_0670" and ms[5]["label"], "Figaro cave's far end changed"
+    sc = S.load("sc_e_0670")
+    ms = sc["Mnemonics"]
+    assert ms[4]["mnemonic"] == "Msg" and ms[4]["operands"]["sValues"][0] == "E0670_00_454_a_01" and \
+        ms[6]["operands"]["iValues"][0] == 77 and ms[7]["mnemonic"] == "SysCall", "Siegfried's run changed"
+    skip_at(sc, 4, "wc_no_line")
+    skip_at(sc, 7, "wc_no_line_close")        # the timed close of that line's window
+    out.append((sc, S.path("sc_e_0670")))
 
     sc = S.load("sc_e_0707")
     ms = sc["Mnemonics"]
@@ -1407,6 +1494,23 @@ def mobliz_wor_start():
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
         S.op("PlayBGM", i=[15, 1]),
     ])
+    # Between the fights WC cuts Terra's part (NOPs at CC/4C88 "TERRA!!", CC/4C97 "turn terra into
+    # esper", and CC/4CCA-4CEC: Terra's join, Optimize, Morph): a character reward joins the
+    # party before the second fight if Phunbaba 3's breath left room (character_mod's
+    # add_character), an esper or item reward nobody. The PR's scene walks Terra up (7), says her
+    # name (8), turns her into an esper (9-18), joins, optimizes, heals and morphs her (19-24);
+    # all of it goes, so the second fight is the party Phunbaba 3 left (WC re-skins the walking
+    # figure as the reward; the PR's is Terra's own actor, so none walks up here)
+    assert ms[7]["mnemonic"] == "Call" and ms[7]["operands"]["iValues"][0] == 38 and \
+        ms[19]["operands"]["sValues"][0] == "メンバー加入：ティナ" and \
+        ms[20]["operands"]["sValues"][0] == "最強装備：ティナ" and \
+        ms[24]["mnemonic"] == "AddCondition" and ms[24]["operands"]["iValues"][0] == 684 and \
+        ms[25]["mnemonic"] == "EncountBoss" and ms[25]["operands"]["iValues"][0] == 424, "Mobliz's Terra scene changed"
+    S.hook(sc, 7, "wc_no_terra", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("SysCall", s=["WC:join_before mobliz_wor 0"]),
+        S.op("Jump", i=[24]),                  # on at 25: Phunbaba 4
+    ])
     return sc
 
 
@@ -1425,7 +1529,15 @@ def mobliz_wor():
         S.op("Call", i=[636]),
         S.op("Jump", i=[83]),                  # on at 84: fade in, the reward (85)
     ])
-    reward_at(sc, 85, "mobliz_wor", then="keep")
+    # the reward, then WC's party pick: RecruitAndSelectParty for a character, and for an esper or
+    # item REFRESH_CHARACTERS_AND_SELECT_PARTY unless -srp3 (Phunbaba 3's breath sent up to two
+    # to the airship; with -srp3 another boss fought there instead)
+    S.hook(sc, 85, "wc_reward", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("SysCall", s=["WC:has -srp3"]),
+    ] + give("mobliz_wor", pick="unless_scratch") + [
+        S.op("Jump", i=["@vanilla"]),
+    ])
     return sc
 
 
@@ -1622,10 +1734,42 @@ def skip_at(sc, at, label="wc_skip"):
 
 def lone_wolf():
     """The Lone Wolf chase's end on Narshe's cliffs (WC event/lone_wolf.py, gate Mog; map 20):
-    Mog's scene (sc_e_0438) gives the seed's first reward instead of Mog (ScenarioFlag1 215)."""
+    Mog's scene (sc_e_0438) gives the seed's first reward instead of Mog (ScenarioFlag1 215).
+
+    Then the vanilla scene's own end, as SNES WC keeps it (lone_wolf.py copies the fall after its
+    reward): the Lone Wolf falls (call 189) and delete_trigger (call 244) hides Mog, the Lone
+    Wolf, both talk triggers and entity 34, the step trigger that pushes the party back while
+    the two hang there (sc_e_0437_0). Exiting right after the reward left all of them up: the
+    Lone Wolf never fell and the party couldn't leave the cliff (the user's playtest,
+    2026-12-17: "if i talk to mog first, lone wolf doesn't fall down and i can't leave")."""
+    vanilla = S.load("sc_e_0438")
+    ms = vanilla["Mnemonics"]
+    assert ms[41]["operands"]["iValues"][0] == 189 and ms[43]["mnemonic"] == "Wait" \
+        and ms[49]["mnemonic"] == "Calc" and ms[50]["operands"]["iValues"][0] == 244 \
+        and ms[244]["label"] == "delete_trigger" and ms[248]["operands"]["iValues"][:2] == [3, 34], \
+        "Mog's scene end changed"
+    end = S.copy_ops(vanilla, 41, 42) + S.copy_ops(vanilla, 43, 44) + S.copy_ops(vanilla, 49, 51)
     # WC ("Play Song Mog"): Mog's theme, or the reward character's
     return talk_reward("sc_e_0438", 1, "lone_wolf", [("ScenarioFlag1", 215)], expect="SysCall", theme=48,
-                       blocked=[("ScenarioFlag1", 216)])
+                       blocked=[("ScenarioFlag1", 216)], then=end)
+
+
+def lone_wolf_confront():
+    """The Lone Wolf holding Mog at the cliff's edge (sc_e_0437): his "You'll never get this Gold
+    Hairpin!" names the seed's second reward (WC randomizes it; the user, 2026-12-17: "he says
+    gold hairpin and i'm not convinced that's the case"), and Mog's "Kupo!" goes, as SNES WC
+    drops it (lone_wolf.py dialog_mod)."""
+    sc = S.load("sc_e_0437")
+    ms = sc["Mnemonics"]
+    assert ms[3]["operands"]["sValues"][0] == "E0437_00_020_a_02" \
+        and ms[10]["operands"]["sValues"][0] == "E0437_00_020_a_04", "Lone Wolf at the cliff changed"
+    skip_at(sc, 3)
+    S.hook(sc, 10, "wc_lone_wolf_taunt", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("SysCall", s=["WC:lone_wolf_taunt E0437_00_020_a_04"]),
+        S.op("Jump", i=["@vanilla"]),
+    ])
+    return sc
 
 
 def lone_wolf_chase():
@@ -1646,15 +1790,13 @@ def lone_wolf_hairpin():
     """The Lone Wolf's loot (sc_e_0439): the seed's second reward instead of the Gold Hairpin."""
     sc = S.load("sc_e_0439")
     ms = sc["Mnemonics"]
-    assert ms[3]["operands"]["sValues"][0] == "E0439_00_020_a_03" and ms[10]["mnemonic"] == "GetItem", "hairpin changed"
+    assert ms[3]["operands"]["sValues"][0] == "E0439_00_020_a_03" and ms[10]["mnemonic"] == "GetItem" \
+        and ms[5]["operands"]["sValues"][0] == "E0439_00_020_a_02", "hairpin changed"
     gate_at(sc, 1, "lone_wolf", check="lone_wolf_2", blocked=[("ScenarioFlag1", 215)])
-    # The vanilla line says Gold Hairpin. WC randomizes this reward, so name the seed's item.
-    S.hook(sc, 2, "wc_lone_wolf_taunt", [
-        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
-        S.op("SysCall", s=["WC:lone_wolf_taunt E0439_00_020_a_01"]),
-        S.op("Jump", i=["@vanilla"]),
-    ])
+    # "Snatched the treasure from Lone Wolf!" stays as it is: the taunt that names the Gold
+    # Hairpin is sc_e_0437's (lone_wolf_confront). This line once got the taunt's text instead.
     reward_at(sc, 3, "lone_wolf", n=1, check="lone_wolf_2")
+    skip_at(sc, 5)   # Mog's "Kupo..." as he falls (SNES WC: "lone wolf kupo before mog falls")
     skip_at(sc, 10)
     return sc
 
@@ -2313,13 +2455,83 @@ def boss_battle_events():
     return out
 
 
+MAGIMASTER_DEFEATED = ("ScenarioFlag2", 168)   # sc_e_0881_1 (WC: DEFEATED_MAGIMASTER)
+STRAGO_TOWER_DONE = ("ScenarioFlag2", 136)     # sc_e_0776's tail: the tower's foot scene is over
+FANATICS_TOWER_FOOT = "map_30700/Assets/GameAssets/Serial/Res/Map/Map_30700/Map_30700"
+FANATICS_TOWER_EXIT_CELLS = range(9, 20)       # the floor row above the exits (the ring has 13-15)
+
+
+def fanatics_tower_map():
+    """The Cultists' Tower's foot (sc_map_30700): vanilla places the Relm/Strago triggers
+    (ev_e_0776) while Relm is in the party and Strago isn't recruited. WC (event/fanatics_tower.py
+    relm_event_mod) has no Relm condition: the follower check opens once the MagiMaster is beaten."""
+    sc = S.load("sc_map_30700")
+    ms = sc["Mnemonics"]
+    assert ms[5]["mnemonic"] == "BranchByCharacter" and ms[5]["operands"]["iValues"][:4] == [9, 1, 0, 8] \
+        and ms[6]["operands"]["iValues"][:3] == [136, 1, 8] and ms[7]["operands"]["sValues"][0] == "ev_e_0776" \
+        and ms[8]["mnemonic"] == "Nop", "Cultists' Tower foot changed"
+    S.hook(sc, 5, "wc_follower_triggers", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        if_flag(*MAGIMASTER_DEFEATED, 0, 8),
+        if_flag(*STRAGO_TOWER_DONE, 1, 8),
+        S.op("Jump", i=[6]),                 # on at 7: SetEntities ev_e_0776
+    ])
+    return sc
+
+
+def fanatics_tower_trigger_files(out_root):
+    """WC moves the tower foot's triggers to where the party comes down so it can't walk around
+    them after the MagiMaster. The PR's ring surrounds the world-map entrance and the floor is wider
+    than it, so copy the ring's bottom row across the whole row above the exits: nobody leaves
+    without crossing it. (Vanilla: the party arrives inside the ring, so it fires first as before.)"""
+    rel = f"{FANATICS_TOWER_FOOT}/ev_e_0776.json"
+    doc = S.load_path(os.path.join(P.VANILLA, *rel.split("/")))
+    ground = [g for g in doc["layers"] if g.get("name") == "GroundObject"]
+    assert len(ground) == 1, "the tower foot's trigger layer changed"
+    ring = ground[0]["objects"]
+    bottom = sorted((o for o in ring if o["y"] == max(r["y"] for r in ring)), key=lambda o: o["x"])
+    assert len(ring) == 8 and [o["x"] // 16 for o in bottom] == [13, 14, 15], "the tower foot's ring changed"
+    here = os.path.join(P.VANILLA, *FANATICS_TOWER_FOOT.split("/"))
+    ids, entities = set(), set()
+    for f in os.listdir(here):
+        if f.endswith(".json") and (f.startswith("ev_") or f == "entity_default.json"):
+            for g in json.load(open(os.path.join(here, f), encoding="utf-8")).get("layers", []):
+                for o in g.get("objects") or []:
+                    ids.add(o["id"])
+                    entities.add({p["name"]: p["value"] for p in o.get("properties", [])}.get("entity_id"))
+    next_id, next_entity = max(ids) + 1, max(e for e in entities if e is not None) + 1
+    for x in FANATICS_TOWER_EXIT_CELLS:
+        if x in (13, 14, 15):
+            continue
+        tile = copy.deepcopy(bottom[0])
+        tile.update(id=next_id, x=16 * x)
+        for p in tile["properties"]:
+            if p["name"] == "entity_id":
+                p["value"] = next_entity
+        ring.append(tile)
+        next_id, next_entity = next_id + 1, next_entity + 1
+    dest = os.path.join(out_root, *rel.split("/"))
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    with open(dest, "w", encoding="utf-8") as f:
+        json.dump(doc, f, ensure_ascii=False, separators=(",", ":"))
+    return [rel]
+
+
 def fanatics_tower():
     """The Cultists' Tower's foot (gate Strago; map 476): give the seed's follower reward
     with the field visible, then hide the follower and run the common recovery tail."""
     sc = S.load("sc_e_0776")
     ms = sc["Mnemonics"]
     assert ms[1]["mnemonic"] == "Call" and ms[1]["operands"]["iValues"][0] == 80 and \
-        ms[2]["mnemonic"] == "BranchByPlayerDirection" and ms[73]["mnemonic"] == "PlayBGM", "Cultists' Tower changed"
+        ms[2]["mnemonic"] == "BranchByPlayerDirection" and ms[73]["mnemonic"] == "PlayBGM" and \
+        ms[78]["mnemonic"] == "SetFlag" and ms[78]["operands"]["iValues"][0] == STRAGO_TOWER_DONE[1], \
+        "Cultists' Tower changed"
+    # The opening Call hides only the ring's 8 tiles: once the scene is over, the added exit-row
+    # tiles (fanatics_tower_trigger_files) do nothing, in either game.
+    S.hook(sc, 1, "wc_once", [
+        if_flag(*STRAGO_TOWER_DONE, 0, "@vanilla"),
+        S.op("Exit"),
+    ])
     gate_at(sc, 1, "fanatics_tower")
     # The initial call disables the triggers. From there, keep the party on the field so the
     # reward and picker can run before the post-scene recovery, even if the player swaps leaders.
@@ -2508,8 +2720,11 @@ def veldt_cave(name):
         # carries over the map change (a map script's PlayAnim waits, and the map never fades in)
         S.op("Call", i=["@wc_stand"]),
         S.op("FadeOut", i=[0, 0, 0, 255], r=[0.7]),
-        # as vanilla's flight leaves it (sc_e_0744_3 [45]), on SNES WC's tile
-        S.op("SetVehicle", i=[FALCON, WOR_MAP, VELDT_FALCON[0], VELDT_FALCON[1], 0, 3]),
+        # on SNES WC's tile, parked to be walked up to as vanilla's own Thamasa landing does
+        # (sc_e_0950_6: layer 1, facing 3). Vanilla's flight (sc_e_0744_3 [45]) uses layer 0, but
+        # its scene carries on to another map: a layer-0 Falcon left for the party could be seen
+        # and not boarded (the user's seed uww3davn1ct5, 2026-12-17), as the Blackjack at Nikeah
+        S.op("SetVehicle", i=[FALCON, WOR_MAP, VELDT_FALCON[0], VELDT_FALCON[1], 1, 3]),
         flag(WC_FLAGS, ARRIVE),
         S.op("ChangeMap", i=[311, 1, 0, 0, 0, 0]),
         S.op("Exit"),
@@ -2573,7 +2788,12 @@ def lete_river():
 
 
 def wob_world_map():
-    """Repair the old Lethe River exit once, after the WoB map has loaded.  Builds before
+    """Music: the PR's WoB world map plays Narshe's theme until ScenarioFlag3 68, which only the
+    scene of Terra and Locke reaching Figaro Castle sets (sc_e_0024), a scene WC's start skips;
+    SNES WC's world map plays Terra's theme. START_FLAGS sets 68 for new games; this hook sets it
+    on every WC world-map load too, for games started before (a streamer's report, 2026-12-17).
+
+    Repair the old Lethe River exit once, after the WoB map has loaded.  Builds before
     2026-11-16 completed the check without moving the Blackjack; the first attempted fix used
     the SNES coordinate on PR's differently indexed world map.  A completed old save therefore
     gets the Blackjack at PR point 35's real tile.  The private repair flag prevents later world
@@ -2582,8 +2802,12 @@ def wob_world_map():
     ms = sc["Mnemonics"]
     assert ms[1]["mnemonic"] == "ResetFlag" and ms[1]["operands"]["iValues"][0] == 171 \
         and ms[3]["mnemonic"] == "Branch", "WoB world-map start changed"
+    assert ms[18]["mnemonic"] == "Branch" and ms[18]["operands"]["iValues"][:3] == [68, 1, 29] \
+        and ms[18]["operands"]["sValues"][0] == "ScenarioFlag3" and ms[19]["operands"]["iValues"][0] == 3, \
+        "WoB world map's Narshe-theme gate changed"
     S.hook(sc, 1, "wc_lete_airship_repair", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        flag("ScenarioFlag3", 68),                # Terra's theme, not Narshe's (the music below)
         if_flag(WC_FLAGS, CHECK_FLAGS["lete_river"], 0, "@vanilla"),
         if_flag(WC_FLAGS, LETE_AIRSHIP_REPAIRED, 1, "@vanilla"),
         S.op("SetVehicle", i=[BLACKJACK, WOB_MAP, LETE_WASHUP[0], LETE_WASHUP[1], 1, 3]),
@@ -2928,6 +3152,13 @@ def south_figaro_cave_map():
     sc = S.load("sc_map_30031_1")
     ms = sc["Mnemonics"]
     assert ms[19]["operands"]["sValues"][0] == "ev_e_0086" and ms[20]["label"], "South Figaro cave changed"
+    assert ms[1]["mnemonic"] == "Call" and not ms[1]["label"], "South Figaro cave's start changed"
+    # WC's entrance_exit_mod: leaving this room (SNES map 0x46) for the ledge moves the airship
+    # to the castle side; the ledge (sc_map_30030) does it when this flag says we came from here
+    S.hook(sc, 1, "wc_cave_inside", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        flag(WC_FLAGS, FIGARO_CAVE_INSIDE),
+    ])
     S.hook(sc, 9, "wc_armor", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
         if_flag(WC_FLAGS, CHECK_FLAGS["south_figaro_cave_wob"], 1, "@vanilla"),
@@ -2952,6 +3183,45 @@ def south_figaro_cave():
     ms = sc["Mnemonics"]
     assert ms[4]["operands"]["iValues"][0] == 64 and ms[10]["mnemonic"] == "Exit", "Tunnel Armor changed"
     reward_at(sc, 4, "south_figaro_cave_wob", then=10)
+    return sc
+
+
+def south_figaro_cave_ledge():
+    """The ledge outside South Figaro cave's castle end (sc_map_30030, map 328 = SNES map 0x47).
+    SNES WC (south_figaro_cave_wob.py entrance_exit_mod) moves the airship to the castle side
+    whenever the party leaves the cave this way, check done or not: the cave is the only walk
+    between the two sides of the mountains. The PR's exit is a plain GotoMap, so the ledge does
+    it on arrival when the cave's castle-side room set FIGARO_CAVE_INSIDE (coming from the world
+    map leaves the airship where it is). The Blackjack goes on the tile the ledge's exit leaves
+    the party on (WoB point 3)."""
+    sc = S.load("sc_map_30030")
+    ms = sc["Mnemonics"]
+    assert ms[1]["mnemonic"] == "Branch" and not ms[1]["label"] and ms[27]["operands"]["sValues"][0] == "ev_e_0066", \
+        "South Figaro cave's ledge changed"
+    S.hook(sc, 1, "wc_cave_airship", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        if_flag(WC_FLAGS, FIGARO_CAVE_INSIDE, 0, "@vanilla"),
+        reset(WC_FLAGS, FIGARO_CAVE_INSIDE),
+        S.op("SetVehicle", i=[BLACKJACK, WOB_MAP, *FIGARO_CAVE_CASTLE_SIDE, 1, 3]),
+        flag("TreasureFlag4", 135),               # released / boardable
+    ])
+    return sc
+
+
+def south_figaro_cave_town_exit():
+    """South Figaro cave's town-side exit (sc_e_0036_0, map 333 = SNES map 0x45's world exit):
+    SNES WC moves the airship to the town side on the way out, check done or not. The Blackjack
+    goes on WoB point 4, where this exit leaves the party."""
+    sc = S.load("sc_e_0036_0")
+    ms = sc["Mnemonics"]
+    assert ms[2]["mnemonic"] == "ChangeMap" and ms[2]["operands"]["iValues"][:2] == [WOB_MAP, 4], \
+        "South Figaro cave's town exit changed"
+    S.hook(sc, 1, "wc_cave_airship", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        reset(WC_FLAGS, FIGARO_CAVE_INSIDE),
+        S.op("SetVehicle", i=[BLACKJACK, WOB_MAP, *FIGARO_CAVE_TOWN_SIDE, 1, 3]),
+        flag("TreasureFlag4", 135),
+    ])
     return sc
 
 
@@ -3171,7 +3441,7 @@ def narshe_battle_start():
     "Hurry! Find another ally!"; the formation (sc_e_0256_1) makes TWO parties, as WC's
     REFRESH_CHARACTERS_AND_SELECT_TWO_PARTIES does, not the PR's three (a player's MC seed,
     2026-12-02: "k@n is THREE parties? which meant only solo characters if you only have the
-    starting 3"), and its explanation says two. Returns [(script, vanilla file)]."""
+    starting 3"), with no battle tutorial. Returns [(script, vanilla file)]."""
     out = []
     sc = S.load("sc_e_0256")
     ms = sc["Mnemonics"]
@@ -3186,13 +3456,13 @@ def narshe_battle_start():
     out.append((sc, S.path("sc_e_0256")))
     sc = S.load("sc_e_0256_1")
     ms = sc["Mnemonics"]
-    assert ms[11]["operands"]["sValues"][0] == "E0256_01_999_a_03" and ms[22]["mnemonic"] == "SysCall" \
+    assert ms[5]["operands"]["sValues"][0] == "E0256_01_999_a_01" and ms[12]["label"] == "合流" \
+        and ms[11]["operands"]["sValues"][0] == "E0256_01_999_a_03" and ms[22]["mnemonic"] == "SysCall" \
         and ms[22]["operands"]["sValues"][0] == THREE_PARTIES, "Narshe battle formation changed"
-    S.hook(sc, 11, "wc_two_explained", [
-        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
-        S.op("Msg", s=["WC_NARSHE_TWO"]),
-        S.op("Jump", i=[11]),
-    ])
+    # No "Protect the esper from Kefka! Would you like an explanation?" and no explanation: SNES WC
+    # NOPs the battle's tutorial (narshe_battle.py: "narshe wob battle tutorial"; the user,
+    # 2026-12-17: "remove the mog explanations from narshe battle"). On at 12 (合流).
+    wc_jump(sc, 5, 11, "wc_no_tutorial")
     S.hook(sc, 22, "wc_two_parties", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
         S.op("SysCall", s=[TWO_PARTIES]),
@@ -3446,6 +3716,10 @@ def moogle_defense_ask():
         S.op("Exit"),
         S.label("yes"),
         flag(WC_FLAGS, MOOGLE_OFFERED),
+        # The defense plays Locke's theme: vanilla starts it in this scene (ms[13], as Locke
+        # arrives), which the ask skips, so the house's music ran on into the mines. The mines'
+        # map script plays it again on re-entry while ScenarioFlag1 13 is set and 14 is not.
+        S.op("PlayBGM", i=[CHARACTER_THEMES[2], 1]),
         S.op("FadeOut", i=[0, 0, 0, 255], r=[0.7]),
         S.op("ChangeMap", i=[318, 1, 0, 0, 1], s=["sc_e_0017_6"]),
         S.op("Exit"),
@@ -3470,14 +3744,35 @@ def moogle_defense_ask():
     # separate NPC. Release the PR entity's pose before the next map constructs WC's parties.
     assert ms[19]["mnemonic"] == "ChangeMap" and ms[19]["operands"]["sValues"][0] == "sc_e_0017_7", \
         "moogle party transition changed"
+    # Standing her up is not enough when Terra isn't leading: her actor is then a resident actor of
+    # its own, which outlives the map, and it stood at (14, 12) on top of the defense's collapsed
+    # Terra (ev_e_0018's entity 32) and stayed there after the reward, even after leaving the
+    # mines (the user, 2026-12-17: "terra just standing there after moogle defense"). Vanilla never
+    # shows it: Terra joins right after the defense. So, as after Esper Mountain's statue scene:
+    # hidden, parked (WC:park_actors) and the party's leader shown again (-1 when Terra leads).
     S.hook(sc, 19, "wc_release_terra", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
         S.op("Call", i=["@wc_terra_default"]),
+    ] + terra_actor_gone("wc_terra_gone") + [
         S.op("Jump", i=["@vanilla"]),
     ] + puppets("wc_terra_default", (-1,),
-                lambda k: [S.op("CueAnim", s=["Default"], i=[0, 1], kind=2)]))
+                lambda k: [S.op("CueAnim", s=["Default"], i=[0, 1], kind=2)])
+      + terra_actor_gone_puppets("wc_terra_gone"))
     out.append((sc, S.path("sc_e_0017_6")))
     return out
+
+
+TERRA_ACTOR_GONE = (-1, -1001)   # Terra's actor hidden, then the party's leader shown
+
+
+def terra_actor_gone(name):
+    """The ops hiding Terra's resident actor left by the defense's opening (moogle_defense_ask)."""
+    return [S.op("Call", i=[f"@{name}"]), S.op("SysCall", s=["WC:park_actors"])]
+
+
+def terra_actor_gone_puppets(name):
+    return puppets(name, TERRA_ACTOR_GONE,
+                   lambda k: [S.op("Show" if TERRA_ACTOR_GONE[k] == -1001 else "Hide", kind=2)])
 
 
 def moogle_defense_party():
@@ -3540,6 +3835,9 @@ def moogle_defense():
     S.hook(sc, 14, "wc_reward", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
         S.op("SysCall", s=["WC:moogle_party_restore"]),  # party 1 back, Mog selectable, guests gone
+        # Terra's actor off the field (moogle_defense_ask): again here for saves made during the
+        # defense on 0.6.75 or older, where it stood through the defense
+    ] + terra_actor_gone("wc_terra_gone") + [
         fade_in(),                                    # faded out at ms[10]: the reward's line shows
     ] + give("narshe_moogle_defense", [("ScenarioFlag1", 14)]) + [
         reset("ScenarioFlag3", 41),
@@ -3554,7 +3852,7 @@ def moogle_defense():
         flag(WC_FLAGS, ARRIVE),
         S.op("ChangeMap", i=[318, 1, 0, 0, 1, 0]),
         S.op("Exit"),
-    ])
+    ] + terra_actor_gone_puppets("wc_terra_gone"))
     return sc
 
 
@@ -3588,6 +3886,9 @@ def fc_airship_trip():
       * 3 of the 6 fights (WC: CA/5978 branches to CA/59BB): after the first, on to the fifth,
         with what vanilla does after the fourth (the counter, the thing coming closer) but its
         "There's something strange up ahead!" (WC: a pause instead, CA/59BB);
+      * the party is healed as it jumps off the airship, before the Air Force (sc_e_0565_1;
+        SNES CA/5A37); on landing (sc_e_0565_2, sc_e_0565_3) and before the escape's fight
+        (sc_e_0606) only with -bnw, as BNW does (EE/B156, EE/B14A);
       * the landing (sc_e_0565_3) has no "Just ahead are Kefka, Gestahl..." (CA/5A68);
       * boarding from outside (sc_e_BJinboard_1) with the trip begun and not landed: a trip given
         up (the wheel was open on the trip's deck before the deck fix, and saves could keep its
@@ -3620,12 +3921,49 @@ def fc_airship_trip():
     ])
     out.append((sc, S.path("sc_e_1056_1")))
 
+    # The party's heals (CA/CFBD: statuses cleared, HP/MP full). The SNES heals as the party
+    # jumps off the airship, between Ultros/Chupon and the Air Force (CA/5A37), and the landing
+    # heals nothing; BNW keeps that heal and adds two (ca_cb_cc.asm, ee.asm): on landing
+    # (CA/5A5D -> EE/B156) and before the escape's fight (CA/DA48 -> EE/B14A). The PR heals only
+    # after the Air Force. In a WC game: the jump's heal always; the landing's and the escape's
+    # with -bnw (BNW is the base game), else none.
+    falls = S.load("sc_e_0565_1")
+    landed = S.load("sc_e_0565_2")
     sc = S.load("sc_e_0565_3")
-    ms = sc["Mnemonics"]
-    assert ms[9]["operands"]["sValues"][0] == "E0559_00_119_a_01" and ms[3]["operands"]["iValues"][0] == 30, \
+    fms, lms, ms = falls["Mnemonics"], landed["Mnemonics"], sc["Mnemonics"]
+    assert fms[10]["mnemonic"] == "EncountBoss" and fms[10]["operands"]["iValues"][0] == 460, "Air Force fight changed"
+    assert [m["mnemonic"] for m in lms[2:5]] == ["RemoveCondition", "RecoveryMP", "ChangeMap"], "Air Force's end changed"
+    assert ms[9]["operands"]["sValues"][0] == "E0559_00_119_a_01" and ms[3]["operands"]["iValues"][0] == 30 \
+        and [m["mnemonic"] for m in ms[11:14]] == ["RemoveCondition", "RecoveryHP", "AutoSave"], \
         "Floating Continent landing changed"
+    heal = S.copy_ops(landed, 2, 3) + S.copy_ops(sc, 12, 13) + S.copy_ops(landed, 3, 4)
+    S.hook(falls, 10, "wc_jump_heal", [if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla")] + heal)
+    out.append((falls, S.path("sc_e_0565_1")))
+
+    def bnw_heal_only(past):
+        """The PR's heal here runs in a WC game only with -bnw (else on after `past`)."""
+        return [
+            if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+            S.op("SysCall", s=["WC:has -bnw"]),
+            if_flag(WC_FLAGS, SCRATCH, 1, "@vanilla"),
+            S.op("Jump", i=[past]),
+        ]
+    S.hook(landed, 2, "wc_landing_heal", bnw_heal_only(3))      # on at the ChangeMap
+    out.append((landed, S.path("sc_e_0565_2")))
+
     skip_at(sc, 9, "wc_no_line")
+    S.hook(sc, 11, "wc_landing_heal", bnw_heal_only(12))       # on at the AutoSave
     out.append((sc, S.path("sc_e_0565_3")))
+
+    escape = S.load("sc_e_0606")
+    ems = escape["Mnemonics"]
+    assert ems[1]["mnemonic"] == "Encount" and ems[1]["operands"]["iValues"][0] == 452, "escape's fight changed"
+    S.hook(escape, 1, "wc_escape_heal", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("SysCall", s=["WC:has -bnw"]),
+        if_flag(WC_FLAGS, SCRATCH, 0, "@vanilla"),
+    ] + copy.deepcopy(heal))
+    out.append((escape, S.path("sc_e_0606")))
 
     sc = S.load("sc_e_BJinboard_1")
     ms = sc["Mnemonics"]
@@ -4598,6 +4936,31 @@ def ebots_rock_evening():
     return sc
 
 
+def ebots_rock_chest():
+    """The coral chest (sc_e_0943, map 540). With 22 coral found (ScenarioVariable 7), vanilla
+    lets the party through only with Strago in the party, the first time (ScenarioFlag2 206 not
+    set); without him it eats every coral, resets the count and says it wasn't enough. WC
+    (event/ebots_rock.py chest_mod) asks for its gate instead: Strago recruited with -cg, else
+    nobody. The PR's chest kept the party check, so a WC party without Strago in it could not
+    get past with plenty of coral (the user, 2026-12-17: 32 coral). In a WC game: the gate met,
+    the chest is stuffed (on at 15); not met, it pushes the party back and keeps the coral (on
+    at 44) instead of eating it."""
+    sc = S.load("sc_e_0943")
+    ms = sc["Mnemonics"]
+    assert ms[11]["operands"]["iValues"][:3] == [7, 22, 36] and ms[12]["operands"]["iValues"][:3] == [206, 1, 15] and \
+        ms[14]["mnemonic"] == "BranchByCharacter" and ms[14]["operands"]["iValues"][:4] == [8, 1, 0, 36] and \
+        ms[17]["operands"]["sValues"][0] == "E0943_00_540_a_07" and ms[44]["label"] and \
+        ms[45]["mnemonic"] == "Call" and ms[45]["operands"]["iValues"][0] == 138, "coral chest changed"
+    S.hook(sc, 14, "wc_coral_gate", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+    ] + gate("ebots_rock", "@closed") + [
+        S.op("Jump", i=[14]),                                 # stuffed (on at 15)
+        S.label("closed"),
+        S.op("Jump", i=[43]),                                 # pushed back, coral kept (on at 44)
+    ])
+    return sc
+
+
 def burning_house():
     """After the Flame Eater (sc_e_0539_1, map 420): the seed's reward before the scene moves on to
     the Thamasa inn."""
@@ -4606,8 +4969,19 @@ def burning_house():
     assert ms[50]["mnemonic"] == "ChangeMap" and ms[50]["operands"]["iValues"][0] == 186, "Flame Eater changed"
     assert ms[47]["mnemonic"] == "FadeOut", "Flame Eater fade moved"
     assert ms[2]["mnemonic"] == "HidePlayer" and ms[3]["mnemonic"] == "FadeIn", "after the Flame Eater changed"
+    # The fire's scenes (sc_e_0539 going in, this one's first Call) stand the characters' own actors
+    # in the house: Terra, Locke, Shadow, Strago, Relm (-1, -2, -4, -8, -9). Vanilla's rescue scene and
+    # the inn put them away; WC goes from here to the reward and the inn, so they stayed: resident
+    # actors, which outlive the map (the user, 2026-12-17: "terra shown after the burning house check
+    # just standing", "with strago and locke"). As after Esper Mountain's statue scene: hidden, parked
+    # (WC:park_actors) and the party's leader shown (one of them, when it leads).
+    puppeted = {m["operands"]["iValues"][1] for m in ms if m["mnemonic"] == "SetPuppet"}
+    assert {-1, -2, -4, -9} <= puppeted and not (puppeted - set(FIRE_ACTORS)) & set(range(-16, 0)), \
+        "the fire's actors changed"
     S.hook(sc, 2, "wc_finish", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("Call", i=["@wc_fire_actors_gone"]),
+        S.op("SysCall", s=["WC:park_actors"]),
         if_flag(WC_FLAGS, CHECK_FLAGS["burning_house"], 1, "@return"),
         fade_in(),
     ] + give("burning_house") + [
@@ -4622,8 +4996,12 @@ def burning_house():
         S.label("wor"),
         S.op("ChangeMap", i=[THAMASA_INN_MAPS[1], BURNING_HOUSE_WAKE_POINT, 0, 0, 1], s=[BURNING_HOUSE_WAKE_SCRIPT]),
         S.op("Exit"),
-    ])
+    ] + puppets("wc_fire_actors_gone", FIRE_ACTORS,
+                lambda k: [S.op("Show" if FIRE_ACTORS[k] == -1001 else "Hide", kind=2)]))
     return sc
+
+
+FIRE_ACTORS = (-1, -2, -4, -8, -9, -1001)   # the Burning House's character actors hidden, then the leader shown
 
 
 def mines_1f_map():
@@ -4936,36 +5314,93 @@ def zone_eater():
 
 
 def mt_zozo():
-    """Mt. Zozo (WC event/mt_zozo.py; map 474): Cyan's room (sc_e_0735, the start of the letters
-    scene): the seed's reward instead of the scene and Cyan (ScenarioFlag2 109); once done, the
-    vanilla door into the room without the scene."""
-    # WC ("Play Song Cyan"): Cyan's theme, or the reward character's
-    return talk_reward("sc_e_0735", 1, "mt_zozo", [("ScenarioFlag2", 109)], expect="Branch", after_state=True,
-                       theme=14)
-
-
-def mt_zozo_books():
-    """Mt. Zozo's Book of Secrets (WC event/mt_zozo.py: BOOK_OF_SECRETS_CHEST_MT_ZOZO cleared at
-    the start, chest_mod NOPs the chest, its opening and "find key to cyan's chest"): in SNES WC
-    Cyan's chest (map 180's NPC on that bit) isn't there and there's no key. The PR places the
-    sparkling key (ev_e_0736 on Map_30690 = SNES 181: sc_e_0736, ScenarioFlag2 110) once
-    ScenarioFlag2 109 is set, which the mt_zozo check sets; Cyan's chest (sc_e_0737, Map_30681_1,
-    drawn in the room's tiles) then gives the "Books" key item and plays Cyan's gag. In a WC game:
-    no key, and the chest stays locked ("It's locked.", also for a save that took the key before).
+    """Mt. Zozo (WC event/mt_zozo.py esper_item_mod; maps 474 = Cyan's room, 475 = the cliff).
+    WC plays the cliff scene without Cyan: the bird by his spot flies off, the camera follows it,
+    and the reward waits on the cliff until the party takes it. Here (the user, 2026-12-17: "the
+    check should have a cutscene play where a bird flies off and drops a magicite"):
+    * The room's door to the cliff (sc_e_0735): vanilla, which takes the party to the cliff and
+      plays the scene there while ScenarioFlag2 109 is clear. Gate closed (or the check done):
+      to the cliff with no scene. (Before: the reward at the door, no scene, no way out to the cliff.)
+    * The cliff scene (map 475's sc_e_0735_1; map_30680 has an unused copy): the bird flies off
+      (vanilla's bird and camera puppets, no Cyan, no lines), and the sparkle on the cliff
+      (ev_e_0736, vanilla's key to Cyan's chest) appears where it fell; 109 set, so the room and
+      the cliff are in their after-scene state from then on and the sparkle stays until taken.
+    * The sparkle (sc_e_0736): the seed's reward (Cyan's theme, or the reward character's),
+      then vanilla's key line: ScenarioFlag2 110, so Cyan's chest (sc_e_0737, drawn in the room's
+      tiles) opens as vanilla (the Books, Cyan's gag with him in the party). SNES WC deletes the
+      chest and its key; the PR can't take the chest out of the tiles, and it stayed "It's locked."
+      forever (the user, 2026-12-17: "why can't they open the chest"). Check done (a save that
+      took the reward at the door): the sparkle is vanilla's key.
     Returns [(script, vanilla file)]."""
     out = []
-    sc = S.load("sc_map_30690")
+    door = S.path("sc_e_0735")
+    sc = S.load("sc_e_0735")
     ms = sc["Mnemonics"]
-    assert ms[1]["operands"]["iValues"][:3] == [109, 0, 4] and ms[3]["operands"]["sValues"][0] == "ev_e_0736" and \
-        ms[4]["label"], "Mt. Zozo's key changed"
-    wc_jump(sc, 1, 4, "wc_no_key")
-    out.append((sc, S.path("sc_map_30690")))
-    sc = S.load("sc_e_0737")
+    assert "Map_30681_1" in door.replace("\\", "/").split("/") and ms[1]["operands"]["iValues"][:3] == [109, 1, 4] \
+        and ms[2]["operands"]["sValues"][0] == "sc_e_0735_1" and ms[5]["operands"]["iValues"][:2] == [475, 1], \
+        "Cyan's door changed"
+    S.hook(sc, 1, "wc_mt_zozo", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        if_flag(WC_FLAGS, CHECK_FLAGS["mt_zozo"], 1, "@closed"),
+        if_flag("ScenarioFlag2", 109, 1, "@vanilla"),
+    ] + gate("mt_zozo", "@closed") + [
+        S.op("Jump", i=["@vanilla"]),
+        S.label("closed"),                          # or done
+        S.op("Jump", i=[4]),                        # to the cliff, no scene
+    ])
+    out.append((sc, door))
+
+    f = [x for x in S.all_paths("sc_e_0735_1") if "Map_30690" in x.replace("\\", "/").split("/")]
+    assert len(f) == 1, f"the cliff scene: {f}"
+    f = f[0]
+    sc = S.load_path(f)
     ms = sc["Mnemonics"]
-    assert ms[1]["operands"]["iValues"][:3] == [110, 0, 21] and ms[21]["label"] and \
-        ms[22]["operands"]["sValues"][0] == "E0737_00_474_a_01" and ms[8]["operands"]["iValues"][0] == 48, "Cyan's chest changed"
-    wc_jump(sc, 1, 21, "wc_locked")
-    out.append((sc, S.path("sc_e_0737")))
+    assert ms[1]["mnemonic"] == "StopBGM" and ms[2]["operands"]["sValues"][0] == "ev_e_0735" and \
+        ms[4]["mnemonic"] == "FadeIn" and [ms[k]["operands"]["iValues"][:3] for k in (33, 34, 35)] == \
+        [[0, -3, 38], [1, 0, 41], [2, 15, 44]] and ms[47]["label"] and \
+        [ms[k]["operands"]["iValues"][:3] for k in (56, 57)] == [[1, 15, 67], [2, 0, 78]] and \
+        ms[76]["mnemonic"] == "Hide" and ms[86]["mnemonic"] == "Lerp", "the cliff scene changed"
+    S.hook(sc, 1, "wc_mt_zozo", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("SetEntities", s=["ev_e_0735"]),       # the bird
+        S.op("Call", i=["@start"]),
+    ] + S.copy_ops(sc, 4, 5) + [                    # FadeIn
+        S.op("Call", i=[47]),                       # the camera up to the ledge
+        S.op("Wait", r=[0.7]),
+        S.op("Call", i=["@fly"]),                   # the bird flies off, the camera after it
+        S.op("Wait", r=[0.7]),
+        S.op("Call", i=["@ledge"]),                 # back down to where it stood
+        S.op("SetEntities", s=["ev_e_0736"]),       # what it dropped
+        S.op("Wait", r=[1.4]),
+        S.op("Call", i=["@party"]),                 # the camera back to the party
+        flag("ScenarioFlag2", 109),
+        S.op("Exit"),
+        S.label("start", kind=2),
+        S.op("SetPuppet", i=[0, 0, 41], kind=2),    # vanilla's camera and bird spots, no Cyan
+        S.op("SetPuppet", i=[1, 15, 44], kind=2),
+        S.op("ExecPuppet", kind=2),
+        S.op("Return", kind=2),
+        S.label("fly", kind=2),
+        S.op("SetPuppet", i=[0, 15, 67], kind=2),
+        S.op("SetPuppet", i=[1, 0, 78], kind=2),
+        S.op("ExecPuppet", kind=2),
+        S.op("Return", kind=2),
+    ] + puppets("ledge", (0,), lambda k: [S.op("Lerp", i=[14, 17], r=[2], kind=2)])
+      + puppets("party", (0,), lambda k: [S.op("MoveTo", i=[1, 1, -1001], kind=2)]))
+    out.append((sc, f))
+
+    sc = S.load("sc_e_0736")
+    ms = sc["Mnemonics"]
+    assert ms[1]["mnemonic"] == "PlaySE" and ms[2]["operands"]["sValues"][0] == "E0736_00_475_a_01" and \
+        ms[3]["operands"]["iValues"][0] == 9 and ms[4]["operands"]["iValues"][0] == 110, "Cyan's key changed"
+    S.hook(sc, 1, "wc_mt_zozo", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        if_flag(WC_FLAGS, CHECK_FLAGS["mt_zozo"], 1, "@vanilla"),
+        S.op("Call", i=[9]),                        # the sparkle gone
+    ] + give("mt_zozo", [("ScenarioFlag2", 110)], theme=14) + S.copy_ops(sc, 1, 3) + [
+        S.op("Exit"),
+    ])
+    out.append((sc, S.path("sc_e_0736")))
     return out
 
 
@@ -5201,25 +5636,26 @@ SCRIPTS = [opening, blackjack_helm, falcon_helm, blackjack_party_npc, falcon_par
            gau_father_house_map, gau_father_house, kohlingen_map, kohlingen_wor_map, kohlingen, kohlingen_wor, tritoch, tritoch_map, zozo_map, zozo,
            owzer_mansion_start, owzer_mansion, zone_eater, mt_zozo, umaro_cliff, umaro_cave, umaro_carving_line, umaro_carving_item,
            esper_mountain_start, esper_mountain, figaro_castle_wor_start, figaro_castle_wor,
-           collapsing_house_map, collapsing_house, narshe_wor, magitek_ifrit_shiva,
+           collapsing_house_map, collapsing_house, narshe_wor, narshe_wor_doors, magitek_ifrit_shiva,
            doma_wor, doma_wor_throne, mobliz_wor_start, mobliz_wor, mobliz_fenrir, doom_gaze_start, doom_gaze,
-           magitek_tubes, magitek_escape, lone_wolf_chase, lone_wolf, lone_wolf_hairpin, lone_wolf_cave, daryl_tomb_entrance, daryl_tomb, baren_falls_jump, baren_falls, south_figaro,
+           magitek_tubes, magitek_escape, lone_wolf_chase, lone_wolf_confront, lone_wolf, lone_wolf_hairpin, lone_wolf_cave, daryl_tomb_entrance, daryl_tomb, baren_falls_jump, baren_falls, south_figaro,
            figaro_castle_wob, mt_kolts_start, mt_kolts_map, mt_kolts, magitek_024_start, magitek_024, doma_stooges, doma_stooges_lines, veldt, veldt_world, veldt_battle, ultima_intros, nelapa_battle, wrexsoul_battle, ultros_battles, boss_battle_events,
-           fanatics_tower, fanatics_tower_dragon, magimaster, dragons, auction_golem, auction_zona_seeker, kefka_tower_atma, final_kefka,
+           fanatics_tower_map, fanatics_tower, fanatics_tower_dragon, magimaster, dragons, auction_golem, auction_zona_seeker, kefka_tower_atma, final_kefka,
            fc_airship_trip, fc_arrive, fc_airship_return, fc_beast, fc_statues, fc_escape, veldt_cave_start, veldt_cave_shadow,
            veldt_cave_relm, thamasa_wor_map, narshe_mines_map, lete_river_start, lete_river, imperial_observation_post_map,
            sealed_gate_start, sealed_gate, sealed_gate_after,
            sealed_gate_map, serpent_trench_start, serpent_trench_cave, serpent_trench_cliff, serpent_trench, nikeah_ferry,
            phantom_train_start, phantom_train, south_figaro_cave_map, south_figaro_cave_start, south_figaro_cave,
+           south_figaro_cave_ledge, south_figaro_cave_town_exit,
            doma_siege_start, doma_siege, phoenix_cave_entry, phoenix_cave_map, phoenix_cave, narshe_battle_map, narshe_lineups,
            narshe_battle_start, narshe_battle, opera_scripts, camp_scripts, moogle_defense_ask, moogle_defense_party,
            moogle_defense, event_timers, blackjack_deck, narshe_town, figaro_castle_map, figaro_throne_map, figaro_throne_wor_map, figaro_shops, thamasa_burning_map,
            esper_mountain_map, wor_figaro_stuck_map, kt_skip, kt_demon_drop, ebots_rock_fight_a, ebots_rock_fight_b, ebots_rock_a, ebots_rock_b, ebots_rock_evening,
-           burning_house, mines_1f_map, whelk_start, whelk,
+           ebots_rock_chest, burning_house, mines_1f_map, whelk_start, whelk,
            quest_checkpoint_start, quest_checkpoint_south, quest_checkpoint_north, quest_zozo_clock, bum_rush_last,
            opera_performance, narshe_rooms, thamasa_shops, thamasa_strago_house, south_figaro_basement,
            story_music, story_scenes, phantom_train_scenes, doma_dream, tower_scenes, wor_scenes,
-           thamasa_inn, mt_zozo_books, phantom_forest_map, figaro_cave_siegfried]
+           thamasa_inn, phantom_forest_map, figaro_cave_siegfried]
 
 
 # Lines WC removes that the PR gives no speaker (the user's Deck, 2026-11-12: "i'm gettting
@@ -5368,6 +5804,7 @@ def build(out_root):
     written += [r for r in ghost_shop_files(out_root) if r not in written]
     written += [r for r in burning_house_wake_files(out_root) if r not in written]
     written += [r for r in wor_throne_files(out_root) if r not in written]
+    written += [r for r in fanatics_tower_trigger_files(out_root) if r not in written]
     S.require_continuations(out_root, S.field_scripts(out_root, written))
     return written
 
