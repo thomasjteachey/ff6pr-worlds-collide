@@ -39,8 +39,13 @@ HELP = {
 }
 # The port's own flags (no flag of WC's: wc_seed.py takes them out before WC runs and acts on them itself),
 # in a section of their own after WC's. -bnw: a BNW randomizer, WC's flags on BNW's data (the user, 2026-12-10).
+# -prc: the PR's own battle engine instead of the SNES rules WC puts back (the user, 2026-12-11; WcPrCombat.cs).
+# They exclude each other, so they're one choice row on one page (the user, 2026-12-17: "bnw and pixel remaster
+# combat are mutually exclusive and should be on the same page"); its Off is WC's SNES rules (WcScreen.ChoiceOff).
+COMBAT_RULES = "Combat Rules"
 PORT_SECTIONS = [
-    {"title": "Brave New World", "port": "yes", "flags": [
+    {"title": COMBAT_RULES, "port": "yes", "choice": COMBAT_RULES,
+     "labels": {"-bnw": "Brave New World", "-prc": "Pixel Remaster"}, "flags": [
         {"flag": "-bnw", "label": "Use BNW Rules", "type": "bool",
          "help": "Make the seed a Brave New World randomizer. BNW is the base game: Esper Levels and Spell Points, "
                  "BNW's monsters, their AI and spells, its items, statuses, formulas, commands and ATB. WC's flags "
@@ -49,26 +54,30 @@ PORT_SECTIONS = [
                  "shields kept), prices, steals and drops, escapes, undead bosses, Rages and the Runic/Bushido "
                  "weapons; a flag that's off leaves BNW's. The seed's characters, commands, checks, "
                  "rewards, shops, bosses and scaling are WC's."},
-    ]},
-    # -prc: the PR's own battle engine instead of the SNES rules WC puts back (the user, 2026-12-11; WcPrCombat.cs)
-    {"title": "Pixel Remaster", "port": "yes", "flags": [
         {"flag": "-prc", "label": "Use PR Combat Rules", "type": "bool",
          "help": "Fight by the Pixel Remaster's own battle rules instead of the SNES rules Worlds Collide puts back: "
                  "the PR's ATB and command waits, status timers, auto-battle and Bushido charge, Umaro's attack odds, Charm in the hit-rate statuses, the Offering and Genji Glove "
                  "penalties on Attack only, and Suplex never missing. The seed's monsters, their scripts, steals and "
-                 "rewards stay WC's. No effect with Use BNW Rules."},
+                 "rewards stay WC's."},
     ]},
 ]
 PORT_FLAGS = {f["flag"] for s in PORT_SECTIONS for f in s["flags"]}
+# sections earlier exports had (one per port flag until 2026-12-17), dropped from a flag set they're added to
+OLD_PORT_SECTIONS = {"Brave New World", "Pixel Remaster"}
 
 
 def add_port_flags(data):
     """The port's own flags into an exported flag set (idempotent)."""
+    titles = OLD_PORT_SECTIONS | {s["title"] for s in PORT_SECTIONS}
+    data["sections"] = [x for x in data["sections"] if x["title"] not in titles]
     for s in PORT_SECTIONS:
         for f in s["flags"]:
             data["flags"][f["flag"]] = dict(f)
-        rows = [{"kind": "flag", "flag": f["flag"]} for f in s["flags"]]
-        data["sections"] = [x for x in data["sections"] if x["title"] != s["title"]]
+        if s.get("choice"):
+            rows = [{"kind": "choice", "label": s["choice"],
+                     "options": [{"flag": f["flag"], "label": s["labels"][f["flag"]]} for f in s["flags"]]}]
+        else:
+            rows = [{"kind": "flag", "flag": f["flag"]} for f in s["flags"]]
         data["sections"].append({"title": s["title"], "rows": rows, "port": s["port"]})
     return data
 
