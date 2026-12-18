@@ -1103,6 +1103,41 @@ class WcScripts(unittest.TestCase):
         self.assertEqual([t[2][0] for t in Run(self.script("sc_map_20050"), vanilla).did("PlayBGM")], [9],
                          "vanilla is unchanged")
 
+    def test_figaro_throne_check_is_in_the_wor_throne_room_too(self):
+        # WC's SNES game has one throne room (map 58) for both worlds: an open throne check waits
+        # there in the WoR (dialog 81: "The Figaro Throne reward exists in both worlds!"), behind
+        # inside doors that open with the Tentacles. The PR's WoR copy (map 260) gets the layer.
+        st, _ = self.new_game()
+        wor = "sc_map_20371_13"
+        self.assertEqual(self.sets(wor, st), [], "the castle's doors: not before the Tentacles")
+        st.set(E.WC_FLAGS, E.CHECK_FLAGS["figaro_castle_wor"], 1)
+        r = Run(self.script(wor), st)
+        self.assertEqual([t[3][0] for t in r.did("SetEntities")], ["ev_e_0029"], "the open check after the Tentacles")
+        self.assertEqual([t[2][0] for t in r.did("PlayBGM")], [8], "the room's music as vanilla")
+        st.set(E.WC_FLAGS, E.CHECK_FLAGS["figaro_castle_wob"], 1)
+        self.assertEqual(self.sets(wor, st), [], "a done check stays gone")
+        vanilla = State()
+        vanilla.set(E.WC_FLAGS, E.CHECK_FLAGS["figaro_castle_wor"], 1)
+        self.assertEqual(self.sets(wor, vanilla), [], "vanilla is unchanged")
+
+        room = os.path.join(self.tmp, *E.wor_throne_rel("").split("/"))
+        layer = load(os.path.join(room, "ev_e_0029.json"))
+        objs = [(g["name"], o) for g in layer["layers"] for o in g["objects"]]
+        self.assertEqual(len(objs), 1, "Edgar only")
+        group, edgar = objs[0]
+        props = {p["name"]: p["value"] for p in edgar["properties"]}
+        self.assertEqual(group, "UpperObject", "the WoR room's walkable floor")
+        self.assertEqual((props["entity_id"], props["script_id"]), (18, 58), "sc_e_0029's actor")
+        wob = load(self.built["sc_e_0029"]) if "20051_13" in self.built["sc_e_0029"] else None
+        here = load(os.path.join(room, "sc_e_0029.json"))
+        self.assertIn("wc_reward", [seg["Label"] for seg in here["Segments"]], "the room's copy is WC's script")
+        if wob is not None:
+            self.assertEqual(here, wob)
+        pkg = load(os.path.join(self.tmp, "map_20371", "Assets", "GameAssets", "Serial", "Res", "Map", "Map_20371", "package.json"))
+        entry = next(m for m in pkg["map"] if m["name"] == "Map_20371_13")
+        self.assertIn("ev_e_0029", [e["name"] for e in entry["entity"]])
+        self.assertIn("sc_e_0029", [e["name"] for e in entry["script"]])
+
     # --- music: WC's SNES game read in the SNES harness (seed gaadl68ix7j4), the user's
     # "what about the story changing other music" (2026-11-12) ---------------------------------
     def bgm(self, name, st, syscalls=None):

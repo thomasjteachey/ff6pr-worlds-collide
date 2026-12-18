@@ -405,7 +405,7 @@ class WcXref(unittest.TestCase):
             if want is None:
                 continue                                   # a sprite with no PR art (kept)
             for rel, obj in pairs:
-                path = os.path.join(self.seed, "files", *rel.split("/")) if rel in seed_files else os.path.join(P.VANILLA, *rel.split("/"))
+                path = os.path.join(self.seed, "files", *rel.split("/")) if rel in seed_files else os.path.join(P.VANILLA, *wc_npcs.BASES.get(rel, rel).split("/"))
                 doc = json.load(open(path, encoding="utf-8"))
                 got = next((p["value"] for layer in doc.get("layers", []) for o in layer.get("objects", []) or []
                             if o["id"] == obj for p in o.get("properties", []) if p["name"] == "asset_id"), None)

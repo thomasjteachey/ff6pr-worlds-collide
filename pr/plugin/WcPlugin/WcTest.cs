@@ -3078,6 +3078,20 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                         return true;
                     }));
                 }
+                else if (name == "figaro_castle_wob" && req.GetValueOrDefault("wor", "0") == "1")
+                {
+                    // wor=1: the SNES's one throne room is two PR rooms. The WoR copy (map 260)
+                    // shows the open check once the Tentacles are beaten (WC flag 12, the
+                    // Figaro Castle Engine check), with its own copy of sc_e_0029.
+                    plan.Add((0, () => { DataStorage.Instance.Set(DataStorage.Category.kScenarioFlag4, 12, 1); return true; }));
+                    plan.Add((0, Warp(260, 1)));
+                    plan.Add((3, () =>
+                    {
+                        Check(ThroneActor(), "figaro_castle_wob: the WoR throne room shows the open check's NPC (sc_e_0029)");
+                        return true;
+                    }));
+                    plan.Add((0, closedThenRecruit));
+                }
                 else
                 {
                     plan.Add((0, Warp(map, 1)));
@@ -3195,6 +3209,12 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                         return true;
                     }));
                 }
+                if (name == "figaro_castle_wob" && req.GetValueOrDefault("wor", "0") == "1")
+                    plan.Add((1f, () =>
+                    {
+                        Check(!ThroneActor(), "figaro_castle_wob: the WoR throne NPC is gone after the reward");
+                        return true;
+                    }));
                 return plan;
             }
             switch (name)
@@ -3514,6 +3534,24 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
         static bool OnTitle() =>
             Object.FindObjectOfType<Last.UI.KeyInput.TitleWindowController>() != null ||
             Object.FindObjectOfType<Last.UI.Touch.TitleWindowController>() != null;
+
+        // the throne check's NPC (sc_e_0029, script 58) on the current map, shown
+        static bool ThroneActor()
+        {
+            var fc = global::PrKit.FieldMaps.Controller;
+            for (int id = 0; fc != null && id < 256; id++)
+            {
+                Last.Entity.Field.FieldEntity e = null;
+                try { e = fc.GetFieldEntity(id); } catch { }
+                try
+                {
+                    var pe = e?.Property?.TryCast<Last.Map.PropertyEvent>();
+                    if (pe?.ScriptId == 58 && e.gameObject.activeInHierarchy) return true;
+                }
+                catch { }
+            }
+            return false;
+        }
 
         static void Check(bool ok, string what)
         {

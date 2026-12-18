@@ -12,7 +12,7 @@ party's (port.port_wc_graphics).
 The pairs were found from the SNES NPC's vanilla sprite and position, the PR map group of the
 check, and the PR entity showing that character there (2026-11-06; positions agree within a
 row where the PR kept the SNES layout). SNES NPCs without a pair keep the PR's art: Doma WoR's
-Cyans, Figaro WoR's Edgar, Baren Falls' Gau, Mt. Zozo's cliff Cyan, the Serpent Trench Edgar,
+Cyans, Figaro WoR's engine-room Edgar, Baren Falls' Gau, Mt. Zozo's cliff Cyan, the Serpent Trench Edgar,
 the Magitek Factory's and the Opera House's, Zozo's esper, Mt. Kolts (a palette only), Ebot's
 Rock (Gungho's table), Imperial Camp's Cyan, Mobliz's other Terras, Deathgaze's magicite.
 """
@@ -53,11 +53,31 @@ for _m, _n in ((371, 0x11), (372, 0x11), (373, 0x10), (375, 0x1C)):   # esper_mo
     PAIRS[(_m, _n)] = [(f"map_30561/{_M}/Map_30561/Map_30561_2/ev_e_0547.json", 17),
                        (f"map_30561/{_M}/Map_30561/Map_30561_2/ev_e_0546.json", 28)]
 
+# The SNES's one throne room (map 58) is two PR rooms; the WoR copy (map 260) has no Edgar layer,
+# so WC's baseline gives it one: the WoB layer (wc_events.wor_throne_files) made to fit there.
+WOB_THRONE = f"map_20051/{_M}/Map_20051/Map_20051_13/ev_e_0029.json"
+WOR_THRONE = f"map_20371/{_M}/Map_20371/Map_20371_13/ev_e_0029.json"
+PAIRS[(58, 0x10)].append((WOR_THRONE, 25))
+
+
+def wor_throne_layer(doc):
+    """The WoB throne layer as the WoR room needs it: the same room, but its walkable floor is the
+    Upper layer (its default layer's objects are in UpperObject), and only Edgar (entity 18): the
+    WoB layer's soldier stands below the room's bounds (y 65 of 64) for a story scene."""
+    for group in doc.get("layers", []):
+        if group.get("name") == "GroundObject":
+            group["name"] = "UpperObject"
+        group["objects"] = [o for o in group.get("objects", [])
+                            if any(p["name"] == "entity_id" and p["value"] == 18 for p in o.get("properties", []))]
+    assert [o["id"] for g in doc["layers"] for o in g["objects"]] == [25], "the WoB throne layer changed"
+    return doc
+
+
 # The PR's WoR Kohlingen layer is vanilla Setzer, but WC's baseline replaces it with a copy of
 # the WoB check layer. A seed that re-skins that copy must start from the same source too.
 KOHLINGEN_WOB = f"map_20131/{_M}/Map_20131/Map_20131_1/ev_e_0285.json"
 KOHLINGEN_WOR = f"map_20381/{_M}/Map_20381/Map_20381_1/ev_e_0681.json"
-BASES = {KOHLINGEN_WOR: KOHLINGEN_WOB}
+BASES = {KOHLINGEN_WOR: KOHLINGEN_WOB, WOR_THRONE: WOB_THRONE}
 
 # the PR's map art (mapobject ids): a PR character's NPC sprite, and WC's other sprites
 CHARACTER_NPC = {**{c: 119 + c for c in range(1, 15)}, 15: 136, 16: 140, 17: 139, 31: 141, 33: 138}
@@ -116,6 +136,8 @@ def apply(dump, flags, port_dir, log):
                     elif script == 315:
                         props["action_id"]["value"] = 0
                         props["script_id"]["value"] = 0
+        if rel == WOR_THRONE:
+            doc = wor_throne_layer(doc)
         n = 0
         for layer in doc.get("layers", []) or []:
             for o in layer.get("objects", []) or []:
