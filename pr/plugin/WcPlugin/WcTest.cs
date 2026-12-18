@@ -54,6 +54,8 @@ namespace WorldsCollide.PR
         internal static bool NoAssetChange => req != null && req.GetValueOrDefault("noasset", "0") == "1";
         // nopark=1: WC:park_actors does nothing, to see the leftover scene stand-ins (issue 7)
         internal static bool NoPark => req != null && req.GetValueOrDefault("nopark", "0") == "1";
+        // norepair=1: WcEvents.WorldSync leaves an airship's wrong depth alone (an old seed's Veldt Falcon as players had it)
+        internal static bool NoDepthRepair => req != null && req.GetValueOrDefault("norepair", "0") == "1";
         internal static bool AllowsSave(int slot) => req != null && (req.GetValueOrDefault("checkpoint", "") == "opera" &&
             int.TryParse(req.GetValueOrDefault("slot", "20"), out int wanted) && slot == wanted || SeedSavesRun && slot == 20);
         static float since = -1, stepAt;
@@ -1975,7 +1977,7 @@ namespace WorldsCollide.PR
         }
 
         // ---- WC's start state (the start-bits audit, 2026-11-21; tools/wc_events.py thamasa_burning_map,
-        // thamasa_inn, mt_zozo_books, story_scenes' Doma room, phantom_forest_map, figaro_cave_siegfried;
+        // thamasa_inn, mt_zozo (the bird, 2026-12-17), story_scenes' Doma room, phantom_forest_map, figaro_cave_siegfried;
         // WcEvents.GiveMorph): warp + flags, then the entities placed and the talk scripts' lines
 
         // a field entity of the map: "+" there and shown, "h" there but hidden, "-" not placed
@@ -1991,6 +1993,68 @@ namespace WorldsCollide.PR
         }
 
         static string ShownAll(params int[] ids) => string.Join("", ids.Select(i => Shown(i)));
+
+        // the mines after the Moogle Defense (the user, 2026-12-17: "terra just standing there after moogle
+        // defense"): the collapsed-Terra NPC (ev_e_0018's entity 32), Terra's own actor (-1), the party, and every
+        // shown entity with its cell. -> e32's and -1's "+"/"h"/"-"
+        static (string e32, string terra) MinesLook(string tag)
+        {
+            string terra;
+            try
+            {
+                var ch = Last.Interpreter.Integrator.Instance?.entityAccessor?.GetFieldEntity(-1);
+                terra = ch == null ? "-" : ch.gameObject.activeInHierarchy ? "+" : "h";
+            }
+            catch (Exception e) { terra = "? " + e.Message; }
+            string where;
+            try { where = PrKit.Events.SnesEventRunner.Positions(); } catch (Exception e) { where = "? " + e.Message; }
+            var shown = new List<string>();
+            try
+            {
+                var list = Field()?.entityList;
+                if (list != null)
+                    foreach (var e in list)
+                        if (e?.Property != null && e.gameObject.activeInHierarchy) shown.Add(e.Property.EntityId.ToString());
+            }
+            catch (Exception e) { shown.Add("? " + e.Message); }
+            var party = UserDataManager.Instance()?.GetPartyMemberData()?.ToArray().Select(p => p.characterStatusId) ?? new int[0];
+            Plugin.L.LogInfo($"[wc test] {tag}: map {UserDataManager.Instance()?.CurrentMapId}, script '{Last.Interpreter.Integrator.Instance?.scriptName}', " +
+                             $"party [{string.Join(" ", party)}], e32 {Shown(32)}, terra(-1) {terra}, shown [{string.Join(" ", shown)}], at {where}");
+            return (Shown(32), terra);
+        }
+
+        // the characters' own actors (-1 .. -16) and the party slots' (-1002 .. -1004) shown on the field
+        // besides the player: a scene's stand-in left behind (Terra after the Moogle Defense, Cyan after his
+        // dream: the user, 2026-12-17). "-3@11,11" each
+        static List<string> StrayActors()
+        {
+            var out_ = new List<string>();
+            try
+            {
+                var fc = Field();
+                var acc = Last.Interpreter.Integrator.Instance?.entityAccessor;
+                if (fc == null || acc == null) return out_;
+                var (ox, oy) = PrKit.Events.SnesEventRunner.Origin(fc);
+                foreach (int id in Enumerable.Range(1, 16).Select(c => -c).Concat(new[] { -1002, -1003, -1004 }))
+                {
+                    var e = acc.GetFieldEntity(id);
+                    if (e == null || !e.gameObject.activeInHierarchy || e.Pointer == fc.player?.Pointer) continue;
+                    var c = fc.ConvertWorldPositionToCellPosition(e.transform.position);
+                    int x = Mathf.FloorToInt(c.x + 0.5f) + ox, y = Mathf.FloorToInt(c.y + 0.5f) + oy;
+                    if (x < 0 || y < 0 || x > 1000 || y > 1000) continue;   // parked off the map (WC:park_actors: 1885,-52)
+                    out_.Add($"{id}@{x},{y}");
+                }
+            }
+            catch (Exception e) { out_.Add("? " + e.Message); }
+            return out_;
+        }
+
+        // Terra leads party 1: her actor (-1) is then the player's
+        static bool TerraLeads()
+        {
+            var lead = UserDataManager.Instance()?.GetPartyMemberData();
+            return lead != null && lead.Count > 0 && lead[0].characterStatusId == 1;
+        }
         static int Fl(DataStorage.Category c, int i) => WcEvents.Flag(c, i);
         static void SetFl(DataStorage.Category c, int i, int v) => DataStorage.Instance.Set(c, i, v);
         static bool Said(string key) => WcEvents.TestMessages.Any(m => m.StartsWith(key + ":"));
@@ -2145,42 +2209,51 @@ namespace WorldsCollide.PR
             return steps;
         }
 
-        // 3. Mt. Zozo after its check (ScenarioFlag2 109): no key on the cliff (map 475, ev_e_0736: entities
-        // 1, 2); Cyan's chest (map 474, sc_e_0737) locked, also with the key taken (110): "It's locked."
-        // only, no "Books" (ScenarioFlag2 111 stays clear)
-        static List<(float, Func<bool>)> MtZozoBooksPlan()
+        // 3. Mt. Zozo (wc_events.mt_zozo, 2026-12-17): Cyan's door (map 474, sc_e_0735) plays the cliff
+        // scene (map 475): the bird (15) flies off and the sparkle (ev_e_0736: entities 1, 2) is left; the
+        // sparkle gives the reward and the key (ScenarioFlag2 110); Cyan's chest (sc_e_0737) then opens (111)
+        static List<(float, Func<bool>)> MtZozoBirdPlan()
         {
-            const int Cliff = 475, Room = 474;
-            int k109 = 0, k110 = 0, k111 = 0;
+            const int Cliff = 475, Room = 474, Cyan = 3, Bird = 15;
+            var f2 = DataStorage.Category.kScenarioFlag2;
+            var f4 = DataStorage.Category.kScenarioFlag4;
+            int check = CheckFlags["mt_zozo"];
+            int k109 = 0, k110 = 0, k111 = 0, kCheck = 0, kCyan = 0;
             return new List<(float, Func<bool>)>
             {
                 (0f, () =>
                 {
-                    k109 = Fl(DataStorage.Category.kScenarioFlag2, 109);
-                    k110 = Fl(DataStorage.Category.kScenarioFlag2, 110);
-                    k111 = Fl(DataStorage.Category.kScenarioFlag2, 111);
-                    SetFl(DataStorage.Category.kScenarioFlag2, 109, 1);
-                    SetFl(DataStorage.Category.kScenarioFlag2, 110, 0);
-                    SetFl(DataStorage.Category.kScenarioFlag2, 111, 0);
-                    Check(WcEvents.GotoMap(Cliff, 1), "mt_zozo_books: warp to Mt. Zozo's cliff (map 475), the check done");
+                    k109 = Fl(f2, 109); k110 = Fl(f2, 110); k111 = Fl(f2, 111);
+                    kCheck = Fl(f4, check); kCyan = Fl(f4, WcEvents.Recruited + Cyan);
+                    SetFl(f2, 109, 0); SetFl(f2, 110, 0); SetFl(f2, 111, 0);
+                    SetFl(f4, check, 0); SetFl(f4, WcEvents.Recruited + Cyan, 1);
+                    Check(WcEvents.GotoMap(Room, 1), "mt_zozo_bird: warp to Cyan's room (map 474), the check open, Cyan recruited (its gate)");
                     return true;
                 }),
-                (8f, () =>
+                (8f, RunWith("sc_e_0735", "mt_zozo_bird")),
+                (25f, () =>
                 {
-                    Check(ShownAll(1, 2) == "--", $"mt_zozo_books: no sparkling key (ev_e_0736: 1, 2): {ShownAll(1, 2)} ({OnMap()})");
-                    SetFl(DataStorage.Category.kScenarioFlag2, 110, 1);
-                    Check(WcEvents.GotoMap(Room, 1), "mt_zozo_books: warp to Cyan's room (map 474), as a save that took the key");
+                    Check(UserDataManager.Instance()?.CurrentMapId == Cliff && Fl(f2, 109) == 1 && Fl(f4, check) == 0,
+                          $"mt_zozo_bird: the door took the party to the cliff and played the scene ({OnMap()}, ScenarioFlag2 109 = {Fl(f2, 109)}, check {Fl(f4, check)}); lines {Lines()}");
+                    Check(ShownAll(1, 2) == "++" && Shown(Bird) != "+",
+                          $"mt_zozo_bird: the bird (15) flew off ({Shown(Bird)}), the sparkle (ev_e_0736: 1, 2) on the cliff: {ShownAll(1, 2)}");
                     return true;
                 }),
-                (8f, RunWith("sc_e_0737", "mt_zozo_books")),
-                (4f, () =>
+                (0f, RunWith("sc_e_0736", "mt_zozo_bird")),
+                (6f, () =>
                 {
-                    int f111 = Fl(DataStorage.Category.kScenarioFlag2, 111);
-                    Check(Said("E0737_00_474_a_01") && !Said("E0737_00_474_a_02") && f111 == 0,
-                          $"mt_zozo_books: Cyan's chest stays locked (ScenarioFlag2 111 = {f111}); lines {Lines()}");
-                    SetFl(DataStorage.Category.kScenarioFlag2, 109, k109);
-                    SetFl(DataStorage.Category.kScenarioFlag2, 110, k110);
-                    SetFl(DataStorage.Category.kScenarioFlag2, 111, k111);
+                    Check(Said("WC_REWARD") && Said("E0736_00_475_a_01") && Fl(f4, check) == 1 && Fl(f2, 110) == 1,
+                          $"mt_zozo_bird: the sparkle gave the reward and Cyan's key (check {Fl(f4, check)}, ScenarioFlag2 110 = {Fl(f2, 110)}); lines {Lines()}");
+                    Check(WcEvents.GotoMap(Room, 1), "mt_zozo_bird: back to Cyan's room");
+                    return true;
+                }),
+                (8f, RunWith("sc_e_0737", "mt_zozo_bird")),
+                (5f, () =>
+                {
+                    int f111 = Fl(f2, 111);
+                    Check(Said("E0737_00_474_a_02") && f111 == 1, $"mt_zozo_bird: Cyan's chest opens (ScenarioFlag2 111 = {f111}); lines {Lines()}");
+                    SetFl(f2, 109, k109); SetFl(f2, 110, k110); SetFl(f2, 111, k111);
+                    SetFl(f4, check, kCheck); SetFl(f4, WcEvents.Recruited + Cyan, kCyan);
                     return true;
                 }),
             };
@@ -2313,6 +2386,52 @@ namespace WorldsCollide.PR
             return steps;
         }
 
+        // 6b. The WoR Figaro cave's two scenes, as SNES WC keeps them without their lines (the user: "no
+        // cutscene in figaro cave wor like there is in the snes"): at the pond (map 449, sc_e_0667) the
+        // thieves call the turtle and ride off in map 448 (sc_e_0667_1, ScenarioFlag2 76); at the far end
+        // (map 454) Siegfried (ev_e_0670: entity 2) is there and runs off (sc_e_0670, ScenarioFlag2 77)
+        static List<(float, Func<bool>)> FigaroCaveScenesPlan()
+        {
+            const int Pond = 449, FarEnd = 454, Siegfried = 2;
+            int keep76 = 0, keep77 = 0;
+            return new List<(float, Func<bool>)>
+            {
+                (0f, () =>
+                {
+                    keep76 = Fl(DataStorage.Category.kScenarioFlag2, 76);
+                    keep77 = Fl(DataStorage.Category.kScenarioFlag2, 77);
+                    SetFl(DataStorage.Category.kScenarioFlag2, 76, 0);
+                    SetFl(DataStorage.Category.kScenarioFlag2, 77, 0);
+                    Check(Fl(DataStorage.Category.kScenarioFlag2, 75) == 1, "figaro_cave_scenes: WC's start set ScenarioFlag2 75");
+                    Check(WcEvents.GotoMap(Pond, 1), "figaro_cave_scenes: warp to the pond's room (map 449)");
+                    return true;
+                }),
+                (6f, RunWith("sc_e_0667", "figaro_cave_scenes")),
+                (30f, () =>
+                {
+                    int f76 = Fl(DataStorage.Category.kScenarioFlag2, 76);
+                    Check(UserDataManager.Instance()?.CurrentMapId == 448 && f76 == 1 && !Said("E0667_00_451"),
+                          $"figaro_cave_scenes: the thieves' turtle scene played without lines ({OnMap()}, ScenarioFlag2 76 = {f76}; lines {Lines()})");
+                    Check(WcEvents.GotoMap(FarEnd, 1), "figaro_cave_scenes: warp to the cave's far end (map 454)");
+                    return true;
+                }),
+                (8f, () =>
+                {
+                    Check(Shown(Siegfried) == "+", $"figaro_cave_scenes: Siegfried at the far end: {Shown(Siegfried)} ({OnMap()})");
+                    return true;
+                }),
+                (0f, RunWith("sc_e_0670", "figaro_cave_scenes")),
+                (12f, () =>
+                {
+                    int f77 = Fl(DataStorage.Category.kScenarioFlag2, 77);
+                    Check(f77 == 1 && !Said("E0670_00_454"), $"figaro_cave_scenes: Siegfried ran off silent (ScenarioFlag2 77 = {f77}; lines {Lines()})");
+                    SetFl(DataStorage.Category.kScenarioFlag2, 76, keep76);
+                    SetFl(DataStorage.Category.kScenarioFlag2, 77, keep77);
+                    return true;
+                }),
+            };
+        }
+
         // 7. Morph from the start (WcEvents.GiveMorph): whoever the seed dealt Morph (the PR's command 9 in
         // the character's row; else Terra, given it for the test) has the Trance command (8), listed, and
         // usable as the game's own rule has it: morph points over 7 (CommandAvailableData.IsAvailable)
@@ -2407,10 +2526,11 @@ namespace WorldsCollide.PR
             if (name == "made_parties") return Plan_made_parties(name);
             if (name == "thamasa_town") return ThamasaTownPlan();
             if (name == "thamasa_inn") return ThamasaInnPlan();
-            if (name == "mt_zozo_books") return MtZozoBooksPlan();
+            if (name == "mt_zozo_bird" || name == "mt_zozo_books") return MtZozoBirdPlan();
             if (name == "doma_family") return DomaFamilyPlan();
             if (name == "ghost_shop") return GhostShopPlan();
             if (name == "siegfried_gate") return SiegfriedGatePlan();
+            if (name == "figaro_cave_scenes") return FigaroCaveScenesPlan();
             if (name == "morph_start") return MorphStartPlan();
             if (name == "forest_spring") return ForestSpringPlan();
             if (name == "empty_chest") return Plan_empty_chest(name);
@@ -2424,6 +2544,7 @@ namespace WorldsCollide.PR
             if (name == "fc_trip") return Plan_fc_trip(name);
             if (name == "banon_path") return Plan_banon_path(name);
             if (name == "lone_wolf_chase") return Plan_lone_wolf_chase(name);
+            if (name == "lone_wolf_mog_first") return Plan_lone_wolf_mog_first(name);
             if (name == "esper_mountain_entry") return Plan_esper_mountain_entry();
             if (name == "esper_ultros") return Plan_esper_ultros(name);
             if (name == "fanatics_tower_mog") return Plan_fanatics_tower_mog();
@@ -2867,9 +2988,31 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                     (0, Warp(17, 18)),
                     (3, () => WcEvents.RunScript("sc_e_0017_5")),
                     (3, inDefense),
-                    (0, () => WcEvents.RunScript("sc_e_0018_2")),
+                    (0, () =>
+                    {
+                        // Terra's actor (-1), the opening's collapsed figure, is not left standing beside the
+                        // defense's own collapsed Terra (entity 32) when she doesn't lead (the user, 2026-12-17)
+                        var (e32, terra) = MinesLook("mogparty: in the defense");
+                        Check(e32 == "+", $"mogparty: the defense's collapsed Terra (entity 32) is there ({e32})");
+                        Check(TerraLeads() || terra != "+", $"mogparty: Terra's own actor is not shown in the defense (-1 {terra})");
+                        return WcEvents.RunScript("sc_e_0018_2");
+                    }),
                     (3, afterEnd),
                     (0, () => { Check(ended, "mogparty: reached the end"); return true; }),
+                    (3, () =>
+                    {
+                        var (e32, terra) = MinesLook("mogparty: after the end");
+                        Check(e32 != "+" && (TerraLeads() || terra != "+"), $"mogparty: no Terra left in the mines after the reward (32 {e32}, -1 {terra})");
+                        return true;
+                    }),
+                    (0, Warp(17, 18)),
+                    (4, Warp(318, 1)),
+                    (4, () =>
+                    {
+                        var (e32, terra) = MinesLook("mogparty: back in the mines");
+                        Check(e32 != "+" && (TerraLeads() || terra != "+"), $"mogparty: no Terra in the mines after leaving and coming back (32 {e32}, -1 {terra})");
+                        return true;
+                    }),
                 };
             }
             if (name == "narshe_moogle_defense" && req.ContainsKey("play"))
@@ -3122,22 +3265,45 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                     }));
                 if (name == "serpent_trench")
                     plan.Add((0f, () => { IdleInterpreter(); return Warp(WcEvents.WobMap, 17)(); }));
-                if (name == "baren_falls" || name == "serpent_trench")
+                // the Veldt cave leaves the party in Strago's house and the Falcon outside Thamasa
+                // (WoR point 16): out to the world map, then onto the Falcon's tile
+                if (name == "veldt_cave_wor")
                 {
-                    var landing = name == "baren_falls" ? new Vector2(192, 105) : new Vector2(116, 61);
+                    plan.Add((0f, () => { IdleInterpreter(); return Warp(WcEvents.WorMap, 16)(); }));
                     plan.Add((7f, () =>
                     {
+                        var fc = Field();
+                        var at = WcEvents.PlayerCell();
+                        var falcon = WcEvents.Vehicle(WcEvents.FalconId);
+                        Plugin.L.LogInfo($"[wc test] veldt_cave_wor: world map player {at}, Falcon map {falcon?.MapId} at {falcon?.Position} enable {falcon?.Enable}");
+                        if (fc?.player != null && at.HasValue && ((Vector2)at.Value - new Vector2(251, 231)).sqrMagnitude > 0.01f)
+                        {
+                            var dest = fc.ConvertCellPositionToWorldPosition(new Vector3(251, 231, at.Value.z));
+                            fc.player.transform.position = dest;
+                            Plugin.L.LogInfo($"[wc test] veldt_cave_wor: player put on the Falcon's tile 251,231 (from {at})");
+                        }
+                        return true;
+                    }));
+                }
+                if (name == "baren_falls" || name == "serpent_trench" || name == "veldt_cave_wor")
+                {
+                    bool wor = name == "veldt_cave_wor";
+                    int shipId = wor ? WcEvents.FalconId : WcEvents.BlackjackId, world = wor ? WcEvents.WorMap : WcEvents.WobMap;
+                    string shipName = wor ? "Falcon" : "Blackjack";
+                    var landing = name == "baren_falls" ? new Vector2(192, 105) : wor ? new Vector2(251, 231) : new Vector2(116, 61);
+                    plan.Add((wor ? 2f : 7f, () =>
+                    {
                         var player = WcEvents.PlayerCell();
-                        var ship = WcEvents.Vehicle(WcEvents.BlackjackId);
+                        var ship = WcEvents.Vehicle(shipId);
                         bool onShip = player.HasValue && ship != null &&
-                            UserDataManager.Instance()?.CurrentMapId == WcEvents.WobMap && ship.MapId == WcEvents.WobMap &&
+                            UserDataManager.Instance()?.CurrentMapId == world && ship.MapId == world &&
                             (Vector2)player.Value == landing && (Vector2)ship.Position == landing;
                         var field = Field();
-                        var liveShip = field?.Last_Map_IEntityAccessor_GetTransportation(WcEvents.BlackjackId)?.MapObject;
+                        var liveShip = field?.Last_Map_IEntityAccessor_GetTransportation(shipId)?.MapObject;
                         field?.interactiveTargetObserver?.SearchInteractiveArea();
                         var target = field?.Last_Map_IEntityAccessor_GetNearestInteractiveTargetEntity();
                         Check(onShip && liveShip != null && target?.Pointer == liveShip.Pointer,
-                              $"{name}: Blackjack is the Action target on the landing tile (player {player}, " +
+                              $"{name}: {shipName} is the Action target on the landing tile (player {player}, " +
                               $"player local {field?.player?.transform.localPosition}, ship local {liveShip?.transform.localPosition}, " +
                               $"target {target?.Pointer}, ship {liveShip?.Pointer}; {WcEvents.Report()})");
                         var controllers = field?.FieldPlayerControllerList;
@@ -3148,7 +3314,7 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                     }));
                     plan.Add((7f, () =>
                     {
-                        Check(Riding()?.Id == WcEvents.BlackjackId, $"{name}: party boarded the Blackjack");
+                        Check(Riding()?.Id == shipId, $"{name}: party boarded the {shipName}");
                         return true;
                     }));
                 }
@@ -3173,6 +3339,43 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                         Check(mog, "moogles-end: recruited Mog remains available after temporary moogles leave");
                         return true;
                     }));
+                if (name == "burning_house")
+                {
+                    // the fire's character actors (Terra, Locke, Strago, ...) not left standing in the house,
+                    // nor anywhere the party goes next (the user, 2026-12-17)
+                    Func<string, Func<bool>> look = when => () =>
+                    {
+                        var stray = StrayActors();
+                        var party = UserDataManager.Instance()?.GetPartyMemberData()?.ToArray().Select(p => p.characterStatusId) ?? new int[0];
+                        Plugin.L.LogInfo($"[wc test] burning_house {when}: map {UserDataManager.Instance()?.CurrentMapId}, party [{string.Join(" ", party)}], stray [{string.Join(" ", stray)}]");
+                        Check(stray.Count == 0, $"burning_house: no character left standing {when} ([{string.Join(" ", stray)}])");
+                        return true;
+                    };
+                    plan.Add((3, look("after the check")));
+                    plan.Add((0, Warp(420, 1)));
+                    plan.Add((4, look("back in the house")));
+                }
+                if (name == "doma_wor")
+                {
+                    // Cyan's waking (sc_e_0939_2) gathers the party and Cyan's own actor (-3) and hides them,
+                    // where vanilla then has Cyan join; nobody may stay standing in the bedroom (the user,
+                    // 2026-12-17: "same bug with cyan after doma dream"), nor be shown there again later
+                    Func<string, Func<bool>> look = when => () =>
+                    {
+                        var party = UserDataManager.Instance()?.GetPartyMemberData()?.ToArray().Select(p => p.characterStatusId) ?? new int[0];
+                        var stray = StrayActors();
+                        string where;
+                        try { where = PrKit.Events.SnesEventRunner.Positions(); } catch (Exception e) { where = "? " + e.Message; }
+                        Plugin.L.LogInfo($"[wc test] doma_wor {when}: map {UserDataManager.Instance()?.CurrentMapId}, party [{string.Join(" ", party)}], " +
+                                         $"stray [{string.Join(" ", stray)}], at {where}");
+                        Check(stray.Count == 0, $"doma_wor: no character left standing {when} ([{string.Join(" ", stray)}])");
+                        return true;
+                    };
+                    plan.Add((3, look("after the reward")));
+                    plan.Add((0, Warp(304, 1)));
+                    plan.Add((4, Warp(300, 1)));
+                    plan.Add((4, look("back in the bedroom")));
+                }
                 // test only: where SNES WC leaves the party after the check (issue 10): endsat=<map>:<x>,<y>
                 // (polled up to 15 s: a map change may still run), ship=<vehicle id>:<map>:<x>,<y>
                 if (req.TryGetValue("endsat", out var endsAt))
@@ -3410,7 +3613,7 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                 (5f, () =>
                 {
                     var menu = WcEvents.TestSelects.FirstOrDefault() ?? "";
-                    Check(menu == $"{Party}/E0345_00_120_c_01/E0345_00_120_c_02/E0345_00_120_c_03", $"airship_crew: the crew member offers [{menu}]");
+                    Check(menu == $"{Party}/WC_AIRSHIP_UNEQUIP_RESERVE/WC_AIRSHIP_UNEQUIP_ALL/E0345_00_120_c_03", $"airship_crew: the crew member offers [{menu}]");
                     var option = MessageManager.Instance?.GetMessage(Party, false);
                     Check(WcEvents.TestMessages.Contains("WC_AIRSHIP_SERVICE: What do you need?") && option == "Change party members.",
                           $"airship_crew: WC's text from Magicite: [{string.Join(" | ", WcEvents.TestMessages)}], option '{option}'");
@@ -3480,12 +3683,12 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                     return true;
                 }),
                 (1f, equip),
-                (1f, RunAnswering("sc_e_0345", "E0345_00_120_c_01", "eu_unequip")),
+                (1f, RunAnswering("sc_e_0345", "WC_AIRSHIP_UNEQUIP_RESERVE", "eu_unequip")),
                 (5f, Expect(false)),
                 (0f, Warp(Deck, "the Blackjack's deck")),
                 (5f, Warp(Cabin, "the Blackjack's cabin")),
                 (5f, equip),
-                (1f, RunAnswering("sc_e_0345", "E0345_00_120_c_02", "eu_unequip")),
+                (1f, RunAnswering("sc_e_0345", "WC_AIRSHIP_UNEQUIP_ALL", "eu_unequip")),
                 (5f, Expect(true)),
             };
         }
@@ -4149,6 +4352,20 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                                 }
                                 Check(n > 0 && ours == n, $"coliseum: {ours} of {n} wagers answered from the seed");
                                 Check(n > 0 && same >= n - 2, $"coliseum: the game's own {same} of {n} match the vanilla table (ids line up; the PR has its own special matches)");
+                                // -crm: the wager's description names its prize, "???" exactly where the game's own screen hides it
+                                bool crm = seed.Flags.Split(' ').Contains("-crm");
+                                int shown = 0, agree = 0;
+                                foreach (var kv in seed.Coliseum)
+                                {
+                                    var line = WcColiseum.Preview(kv.Key, "X");
+                                    if (line != null) shown++;
+                                    bool hidden = data.IsRewardNameUnknown(kv.Key);
+                                    string want = !crm ? null : kv.Value[3] <= 0 ? "Prize: None" : hidden ? "Prize: ???" : "Prize: X";
+                                    if (line == want) agree++;
+                                    else Plugin.L.LogWarning($"[wc test] coliseum preview at wager {kv.Key}: \"{line}\", want \"{want}\" (hidden {hidden})");
+                                }
+                                Check(agree == seed.Coliseum.Count, $"coliseum: the description's prize line right for {agree} of {seed.Coliseum.Count} wagers (-crm {(crm ? "on" : "off")}, {shown} shown)");
+                                Check(SnesColiseum.Hooked == 5, $"coliseum: {SnesColiseum.Hooked} of 5 hooks installed (the description's prize line among them)");
                                 if (req.GetValueOrDefault("esper_equip", "0") == "1")
                                     CheckRestrictedEsper(seed, udm.GetPartyMemberData().ToArray().FirstOrDefault());
                                 Finish();
