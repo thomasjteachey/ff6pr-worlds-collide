@@ -712,6 +712,22 @@ namespace WorldsCollide.PR
                         return;
                     }
                 case "is_asset": SetWcFlag(Scratch, IsAsset(int.Parse(args[1]), int.Parse(args[2])) ? 1 : 0); return;
+                // WC:join_before <module> <n>: a character reward joins the party before the check's
+                // last fight when the party has room (WC event/mobliz_wor.py add_character: Phunbaba 3's
+                // breath may have sent two to the airship); its line and party pick come after the
+                // fight (WC:reward: the character is already in the party, Join does nothing)
+                case "join_before":
+                    {
+                        var c = CheckOf(args[1]);
+                        int n = int.Parse(args[2]);
+                        if (c == null || c.Rewards.Count <= n) return;
+                        var (kind, id) = c.Rewards[n];
+                        int size = UserDataManager.Instance()?.GetPartyMemberData()?.Count ?? 4;
+                        bool joins = kind == "character" && size < 4;
+                        Plugin.L.LogInfo($"[wc] {args[1]}: reward {kind} {id}, party of {size}: {(joins ? "joins before the fight" : "no join")}");
+                        if (joins) Join(id);
+                        return;
+                    }
                 // WC:recruits <n>: Scratch = 1 when at least n characters are recruited (WC's
                 // characters_required, e.g. Kefka at Narshe's two parties)
                 case "recruits":

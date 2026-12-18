@@ -551,20 +551,26 @@ def reward_theme(module, vanilla, n=0):
     return ops + [S.label(done)]
 
 
-def give(module, flags=(), n=0, check=None, se=True, theme=None):
+def give(module, flags=(), n=0, check=None, se=True, theme=None, pick=None):
     """The check's reward line: WC:reward (the seed's n-th reward of that WC event), the
     "Obtained ..." text, the check's done flag (CHECK_FLAGS[check or module]) and `flags`; a
     character then gets WC's party pick (pick_party). se=False: no fanfare (PlaySE keeps its
     handle in a script-local: not in scripts that count with one, sc_e_0975). theme: the
     vanilla scene's character theme (PlayBGM id), which WC swaps for the reward character's
-    (reward_theme), played before the line."""
+    (reward_theme), played before the line. pick="unless_scratch": the party pick after any
+    reward unless SCRATCH was 1 before the call (a WC:has test; WC:reward leaves SCRATCH alone)."""
+    always = [] if pick is None else [
+        if_flag(WC_FLAGS, SCRATCH, 1, f"@wc_nopick_{module}_{n}"),
+        flag(WC_FLAGS, PICK_PARTY),
+        S.label(f"wc_nopick_{module}_{n}"),
+    ]
     return (reward_theme(module, theme, n) if theme else []) + [
         reset(WC_FLAGS, PICK_PARTY),
         S.op("SysCall", s=[f"WC:reward {module} {n}"]),
     ] + ([S.op("PlaySE", i=[105, 1])] if se else []) + [
         S.op("Msg", s=["WC_REWARD"]),
         flag(WC_FLAGS, CHECK_FLAGS[check or module]),
-    ] + [flag(*f) for f in flags] + pick_party()
+    ] + [flag(*f) for f in flags] + always + pick_party()
 
 
 TZEN_BOUGHT = [("ScenarioFlag1", 206), ("ScenarioFlag2", 57)]   # vanilla: bought in the WoB / WoR
@@ -1407,6 +1413,23 @@ def mobliz_wor_start():
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
         S.op("PlayBGM", i=[15, 1]),
     ])
+    # Between the fights WC cuts Terra's part (NOPs at CC/4C88 "TERRA!!", CC/4C97 "turn terra into
+    # esper", and CC/4CCA-4CEC: Terra's join, Optimize, Morph): a character reward joins the
+    # party before the second fight if Phunbaba 3's breath left room (character_mod's
+    # add_character), an esper or item reward nobody. The PR's scene walks Terra up (7), says her
+    # name (8), turns her into an esper (9-18), joins, optimizes, heals and morphs her (19-24);
+    # all of it goes, so the second fight is the party Phunbaba 3 left (WC re-skins the walking
+    # figure as the reward; the PR's is Terra's own actor, so none walks up here)
+    assert ms[7]["mnemonic"] == "Call" and ms[7]["operands"]["iValues"][0] == 38 and \
+        ms[19]["operands"]["sValues"][0] == "メンバー加入：ティナ" and \
+        ms[20]["operands"]["sValues"][0] == "最強装備：ティナ" and \
+        ms[24]["mnemonic"] == "AddCondition" and ms[24]["operands"]["iValues"][0] == 684 and \
+        ms[25]["mnemonic"] == "EncountBoss" and ms[25]["operands"]["iValues"][0] == 424, "Mobliz's Terra scene changed"
+    S.hook(sc, 7, "wc_no_terra", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("SysCall", s=["WC:join_before mobliz_wor 0"]),
+        S.op("Jump", i=[24]),                  # on at 25: Phunbaba 4
+    ])
     return sc
 
 
@@ -1425,7 +1448,15 @@ def mobliz_wor():
         S.op("Call", i=[636]),
         S.op("Jump", i=[83]),                  # on at 84: fade in, the reward (85)
     ])
-    reward_at(sc, 85, "mobliz_wor", then="keep")
+    # the reward, then WC's party pick: RecruitAndSelectParty for a character, and for an esper or
+    # item REFRESH_CHARACTERS_AND_SELECT_PARTY unless -srp3 (Phunbaba 3's breath sent up to two
+    # to the airship; with -srp3 another boss fought there instead)
+    S.hook(sc, 85, "wc_reward", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("SysCall", s=["WC:has -srp3"]),
+    ] + give("mobliz_wor", pick="unless_scratch") + [
+        S.op("Jump", i=["@vanilla"]),
+    ])
     return sc
 
 
