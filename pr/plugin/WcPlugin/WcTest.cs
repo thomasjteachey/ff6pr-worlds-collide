@@ -2021,6 +2021,32 @@ namespace WorldsCollide.PR
             return (Shown(32), terra);
         }
 
+        // the characters' own actors (-1 .. -16) and the party slots' (-1002 .. -1004) shown on the field
+        // besides the player: a scene's stand-in left behind (Terra after the Moogle Defense, Cyan after his
+        // dream: the user, 2026-12-17). "-3@11,11" each
+        static List<string> StrayActors()
+        {
+            var out_ = new List<string>();
+            try
+            {
+                var fc = Field();
+                var acc = Last.Interpreter.Integrator.Instance?.entityAccessor;
+                if (fc == null || acc == null) return out_;
+                var (ox, oy) = PrKit.Events.SnesEventRunner.Origin(fc);
+                foreach (int id in Enumerable.Range(1, 16).Select(c => -c).Concat(new[] { -1002, -1003, -1004 }))
+                {
+                    var e = acc.GetFieldEntity(id);
+                    if (e == null || !e.gameObject.activeInHierarchy || e.Pointer == fc.player?.Pointer) continue;
+                    var c = fc.ConvertWorldPositionToCellPosition(e.transform.position);
+                    int x = Mathf.FloorToInt(c.x + 0.5f) + ox, y = Mathf.FloorToInt(c.y + 0.5f) + oy;
+                    if (x < 0 || y < 0 || x > 1000 || y > 1000) continue;   // parked off the map (WC:park_actors: 1885,-52)
+                    out_.Add($"{id}@{x},{y}");
+                }
+            }
+            catch (Exception e) { out_.Add("? " + e.Message); }
+            return out_;
+        }
+
         // Terra leads party 1: her actor (-1) is then the player's
         static bool TerraLeads()
         {
@@ -3217,6 +3243,27 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                         Check(mog, "moogles-end: recruited Mog remains available after temporary moogles leave");
                         return true;
                     }));
+                if (name == "doma_wor")
+                {
+                    // Cyan's waking (sc_e_0939_2) gathers the party and Cyan's own actor (-3) and hides them,
+                    // where vanilla then has Cyan join; nobody may stay standing in the bedroom (the user,
+                    // 2026-12-17: "same bug with cyan after doma dream"), nor be shown there again later
+                    Func<string, Func<bool>> look = when => () =>
+                    {
+                        var party = UserDataManager.Instance()?.GetPartyMemberData()?.ToArray().Select(p => p.characterStatusId) ?? new int[0];
+                        var stray = StrayActors();
+                        string where;
+                        try { where = PrKit.Events.SnesEventRunner.Positions(); } catch (Exception e) { where = "? " + e.Message; }
+                        Plugin.L.LogInfo($"[wc test] doma_wor {when}: map {UserDataManager.Instance()?.CurrentMapId}, party [{string.Join(" ", party)}], " +
+                                         $"stray [{string.Join(" ", stray)}], at {where}");
+                        Check(stray.Count == 0, $"doma_wor: no character left standing {when} ([{string.Join(" ", stray)}])");
+                        return true;
+                    };
+                    plan.Add((3, look("after the reward")));
+                    plan.Add((0, Warp(304, 1)));
+                    plan.Add((4, Warp(300, 1)));
+                    plan.Add((4, look("back in the bedroom")));
+                }
                 // test only: where SNES WC leaves the party after the check (issue 10): endsat=<map>:<x>,<y>
                 // (polled up to 15 s: a map change may still run), ship=<vehicle id>:<map>:<x>,<y>
                 if (req.TryGetValue("endsat", out var endsAt))
