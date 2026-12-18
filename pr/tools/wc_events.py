@@ -217,6 +217,8 @@ START_FLAGS = [
     ("ScenarioFlag1", 212),   # the Lone Wolf chase on Narshe's cliffs
     ("ScenarioFlag3", 34),    # no free Genji Glove
     ("ScenarioFlag3", 36),    # no chocobo tutorial
+    ("ScenarioFlag3", 68),    # Terra and Locke reached Figaro Castle (sc_e_0024): the WoB world map
+                              # (and sc_map_30030) play Terra's theme, not Narshe's (wob_world_map)
     ("ScenarioFlag2", 1), ("ScenarioFlag2", 9),     # Gestahl's dinner over: Albrook's port, Tzen, Maranda freed; no Leo at Albrook
     ("ScenarioFlag2", 23),    # Esper Mountain's statue scene seen
     ("ScenarioFlag2", 209), ("ScenarioFlag2", 210), ("ScenarioFlag2", 211), ("ScenarioFlag2", 212),   # Shadow's dreams
@@ -2675,7 +2677,12 @@ def lete_river():
 
 
 def wob_world_map():
-    """Repair the old Lethe River exit once, after the WoB map has loaded.  Builds before
+    """Music: the PR's WoB world map plays Narshe's theme until ScenarioFlag3 68, which only the
+    scene of Terra and Locke reaching Figaro Castle sets (sc_e_0024), a scene WC's start skips;
+    SNES WC's world map plays Terra's theme. START_FLAGS sets 68 for new games; this hook sets it
+    on every WC world-map load too, for games started before (a streamer's report, 2026-12-17).
+
+    Repair the old Lethe River exit once, after the WoB map has loaded.  Builds before
     2026-11-16 completed the check without moving the Blackjack; the first attempted fix used
     the SNES coordinate on PR's differently indexed world map.  A completed old save therefore
     gets the Blackjack at PR point 35's real tile.  The private repair flag prevents later world
@@ -2684,8 +2691,12 @@ def wob_world_map():
     ms = sc["Mnemonics"]
     assert ms[1]["mnemonic"] == "ResetFlag" and ms[1]["operands"]["iValues"][0] == 171 \
         and ms[3]["mnemonic"] == "Branch", "WoB world-map start changed"
+    assert ms[18]["mnemonic"] == "Branch" and ms[18]["operands"]["iValues"][:3] == [68, 1, 29] \
+        and ms[18]["operands"]["sValues"][0] == "ScenarioFlag3" and ms[19]["operands"]["iValues"][0] == 3, \
+        "WoB world map's Narshe-theme gate changed"
     S.hook(sc, 1, "wc_lete_airship_repair", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        flag("ScenarioFlag3", 68),                # Terra's theme, not Narshe's (the music below)
         if_flag(WC_FLAGS, CHECK_FLAGS["lete_river"], 0, "@vanilla"),
         if_flag(WC_FLAGS, LETE_AIRSHIP_REPAIRED, 1, "@vanilla"),
         S.op("SetVehicle", i=[BLACKJACK, WOB_MAP, LETE_WASHUP[0], LETE_WASHUP[1], 1, 3]),
