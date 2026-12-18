@@ -423,6 +423,8 @@ namespace WorldsCollide.PR
             Lib.Patch(h);
             Harness.Register("wcrows", WcScreen.RowsCommand, "wcrows [n]: build the Worlds Collide screen's first page n times " +
                 "(as each frame and GUI pass does) and log the milliseconds per build and the seeds listed");
+            Harness.Register("wcmorph", WcEvents.MorphCommand, "wcmorph <character> [morph points]: deal a character Morph " +
+                "(command 9, as a seed does), set its morph points, and give the Trance command (8) as the field does");
         }
 
         // a headless self-test never writes the player's saves (the airship deck autosaves)
