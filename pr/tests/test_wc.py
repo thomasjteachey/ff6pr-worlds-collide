@@ -2289,6 +2289,29 @@ class WcScripts(unittest.TestCase):
         self.assertEqual(([t[2][0] for t in r.did("Call") if t[2][0] >= 80], r.did("SysCall", "メンバー加入：ガウ")),
                          ([], []), "only the landing's routines, none of Gau's")
 
+    def test_coral_chest_asks_for_the_gate_not_strago(self):
+        # the user, 2026-12-17: "chest in hidon cave: feeding it coral does not work" with 32 coral
+        # and no Strago in the party (vanilla's first pass needs him there; WC asks for its gate)
+        sc = self.script("sc_e_0943")
+
+        def feed(wc, open_):
+            st = self.new_game()[0] if wc else State()
+            st.set("ScenarioVariable", 7, 32)               # coral found
+            r = Run(sc, st, answers=["E0943_00_540_c_01"],
+                    syscalls={"WC:gate ebots_rock": gate(open_)})
+            return st, [t[3][0] for t in r.did("Msg")], r
+
+        self.assertNotIn(8, State().party, "the party has no Strago")
+        st, msgs, r = feed(True, True)
+        self.assertIn("E0943_00_540_a_07", msgs, "gate met: the chest is stuffed")
+        self.assertEqual((st.get("ScenarioVariable", 7), st.get("MapLocalVariable", 1)), (0, 1))
+        st, msgs, r = feed(True, False)
+        self.assertEqual((msgs[-1], r.did("RemoveItem"), st.get("ScenarioVariable", 7)),
+                         ("E0943_00_540_a_11", [], 32), "gate closed: pushed back, coral kept")
+        self.assertEqual([t[2][0] for t in r.did("Call")][-1], 138, "blown away")
+        st, msgs, r = feed(False, True)
+        self.assertIn("E0943_00_540_a_06", msgs, "a vanilla game still wants Strago")
+
     def test_recruit_stand_ins_give_once(self):
         # the user's playtest, 2026-11-12: the Zone Eater's Gogo stand-in could be talked to again
         # after its Minerva Bustier; the second talk ran the vanilla scene (Gogo's naming and join).

@@ -4747,6 +4747,31 @@ def ebots_rock_evening():
     return sc
 
 
+def ebots_rock_chest():
+    """The coral chest (sc_e_0943, map 540). With 22 coral found (ScenarioVariable 7), vanilla
+    lets the party through only with Strago in the party, the first time (ScenarioFlag2 206 not
+    set); without him it eats every coral, resets the count and says it wasn't enough. WC
+    (event/ebots_rock.py chest_mod) asks for its gate instead: Strago recruited with -cg, else
+    nobody. The PR's chest kept the party check, so a WC party without Strago in it could not
+    get past with plenty of coral (the user, 2026-12-17: 32 coral). In a WC game: the gate met,
+    the chest is stuffed (on at 15); not met, it pushes the party back and keeps the coral (on
+    at 44) instead of eating it."""
+    sc = S.load("sc_e_0943")
+    ms = sc["Mnemonics"]
+    assert ms[11]["operands"]["iValues"][:3] == [7, 22, 36] and ms[12]["operands"]["iValues"][:3] == [206, 1, 15] and \
+        ms[14]["mnemonic"] == "BranchByCharacter" and ms[14]["operands"]["iValues"][:4] == [8, 1, 0, 36] and \
+        ms[17]["operands"]["sValues"][0] == "E0943_00_540_a_07" and ms[44]["label"] and \
+        ms[45]["mnemonic"] == "Call" and ms[45]["operands"]["iValues"][0] == 138, "coral chest changed"
+    S.hook(sc, 14, "wc_coral_gate", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+    ] + gate("ebots_rock", "@closed") + [
+        S.op("Jump", i=[14]),                                 # stuffed (on at 15)
+        S.label("closed"),
+        S.op("Jump", i=[43]),                                 # pushed back, coral kept (on at 44)
+    ])
+    return sc
+
+
 def burning_house():
     """After the Flame Eater (sc_e_0539_1, map 420): the seed's reward before the scene moves on to
     the Thamasa inn."""
@@ -5364,7 +5389,7 @@ SCRIPTS = [opening, blackjack_helm, falcon_helm, blackjack_party_npc, falcon_par
            narshe_battle_start, narshe_battle, opera_scripts, camp_scripts, moogle_defense_ask, moogle_defense_party,
            moogle_defense, event_timers, blackjack_deck, narshe_town, figaro_castle_map, figaro_throne_map, figaro_shops, thamasa_burning_map,
            esper_mountain_map, wor_figaro_stuck_map, kt_skip, kt_demon_drop, ebots_rock_fight_a, ebots_rock_fight_b, ebots_rock_a, ebots_rock_b, ebots_rock_evening,
-           burning_house, mines_1f_map, whelk_start, whelk,
+           ebots_rock_chest, burning_house, mines_1f_map, whelk_start, whelk,
            quest_checkpoint_start, quest_checkpoint_south, quest_checkpoint_north, quest_zozo_clock, bum_rush_last,
            opera_performance, narshe_rooms, thamasa_shops, thamasa_strago_house, south_figaro_basement,
            story_music, story_scenes, phantom_train_scenes, doma_dream, tower_scenes, wor_scenes,
