@@ -34,8 +34,12 @@ def npc_files():
 def write_baseline(out):
     """The WorldsCollide Magicite folder: every file a seed may change, vanilla content, and
     WC's event changes (static scripts; the plugin does each seed's part)."""
+    import prdata as P
     maps = npc_files()
-    listed = set(managed_files())   # already in their groups' key lists (a chest map events also change)
+    # a layer vanilla lacks (the WoR throne's: wc_npcs.WOR_THRONE) has no vanilla copy; build() writes it
+    new = {f for f in maps if not os.path.exists(os.path.join(P.VANILLA, *f.split("/")))}
+    maps = [f for f in maps if f not in new]
+    listed = set(managed_files()) - new   # already in their groups' key lists (a chest map events also change)
 
     def events(out, add):
         import wc_events

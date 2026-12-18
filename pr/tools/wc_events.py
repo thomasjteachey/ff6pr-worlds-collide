@@ -1248,13 +1248,29 @@ def doma_wor():
         ms[19]["mnemonic"] == "Call", "Cyan's waking changed"
     # WC skips Cyan kneeling, the flashes and his walk (doma_wor.py "cyan walks down and soul
     # cleared", "peak swordsmanship"): the room fades in, the party gathers (19), the reward
-    S.hook(sc, 1, "wc_no_scene", [if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla")] + S.copy_ops(sc, 1, 5) + [
-        S.op("Jump", i=[18]),
-    ])
-    # The gathering (18) hides the party and Cyan's own actor (-3, stood at (11, 11) by 1), then
-    # Cyan joins (20). WC gives the reward instead, and Cyan needn't be in the party: then -3 is a
-    # resident actor of its own, which the game showed again, standing at (11, 11), and kept there
-    # after leaving and coming back (the user, 2026-12-17: "same bug with cyan after doma dream").
+    # The room's placing (1: Call 29) and the gathering (18: Call 77) puppet party slots 1-3 and
+    # Cyan's own actor (-3) in one go: vanilla's Cyan is in the reserve by then. WC keeps the party,
+    # and with Cyan in slots 1-3 the same actor got two puppets and the scene hung at its first step
+    # (the user's seed uww3davn1ct5, Cyan in slot 3, 2026-12-17). WC's own placing and gathering:
+    # slots 1-4 (the 4th where vanilla stands Cyan; vanilla never moved it), no -3.
+    assert ms[1]["operands"]["iValues"][0] == 29 and [ms[i]["operands"]["iValues"][1] for i in range(30, 35)] == \
+        [-1001, -1002, -1003, 0, -3] and [ms[i]["operands"]["iValues"][1] for i in range(78, 82)] == \
+        [-1001, -1002, -1003, -3], "Cyan's waking puppets changed"
+    places = [(-1001, 38), (-1002, 41), (-1003, 44), (0, 47), (-1004, 50)]      # Puppet_0000's SetPos each
+    gathers = [(-1001, 85), (-1002, 89), (-1003, 93), (-1004, 97)]              # Puppet_0004's Lerp + Hide
+    S.hook(sc, 1, "wc_no_scene", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("Call", i=["@wc_wake_places"]),
+    ] + S.copy_ops(sc, 2, 5) + [
+        S.op("Call", i=["@wc_wake_gather"]),
+        S.op("Jump", i=[18]),                     # on at 19 (WC's 19 hook first: Cyan's actor away)
+    ] + puppets("wc_wake_places", [e for e, _ in places], lambda k: S.copy_ops(sc, places[k][1], places[k][1] + 1))
+      + puppets("wc_wake_gather", [e for e, _ in gathers], lambda k: S.copy_ops(sc, gathers[k][1], gathers[k][1] + 2)))
+    # Vanilla's gathering (18) hides the party and Cyan's own actor (-3, stood at (11, 11) by 1),
+    # then Cyan joins (20). WC through 0.6.75 went on at 19 (Jump 18), past the gathering, and gives
+    # the reward instead: with Cyan out of the party -3 is a resident actor of its own, left
+    # standing at (11, 11) and kept there after leaving and coming back (the user, 2026-12-17:
+    # "same bug with cyan after doma dream").
     # As after Esper Mountain's statue scene: hidden, parked (WC:park_actors), then vanilla's 19
     # shows the party's leader (-3 too when Cyan leads).
     assert ms[18]["operands"]["iValues"][0] == 77 and ms[19]["operands"]["iValues"][0] == 100 and \
@@ -1973,10 +1989,28 @@ def south_figaro():
     return sc
 
 
+# The WoR throne room (PR map 260). The SNES has one throne room (map 58) for both worlds, so
+# WC's throne check stays open in the WoR; the PR split the room in two, and its WoR copy has no
+# Edgar layer or script of its own. build() adds both (wc_npcs.wor_throne_layer).
+WOR_THRONE_ROOM = ("map_20371", "Map_20371", "Map_20371_13")
+
+
+def wor_throne_rel(name):
+    group, folder, room = WOR_THRONE_ROOM
+    return f"{group}/Assets/GameAssets/Serial/Res/Map/{folder}/{room}/{name}"
+
+
 def figaro_castle_wob():
-    """Figaro Castle in the WoB (WC event/figaro_castle_wob.py, gate Edgar; map 34): the seed's
-    reward on talking to the throne NPC, with no Edgar story scene.  The reward NPC is entity 18;
-    entity 20 is the unrelated soldier below the throne."""
+    """Figaro Castle's throne (WC event/figaro_castle_wob.py, gate Edgar; map 34, and in the WoR
+    map 260): the seed's reward on talking to the throne NPC, with no Edgar story scene.  The
+    reward NPC is entity 18; entity 20 is the unrelated soldier below the throne.  The same script
+    serves the WoR throne room's copy of the layer."""
+    sc = figaro_throne_reward()
+    return [(sc, S.path("sc_e_0029")),
+            (copy.deepcopy(sc), os.path.join(P.VANILLA, *wor_throne_rel("sc_e_0029.json").split("/")))]
+
+
+def figaro_throne_reward():
     sc = S.load("sc_e_0029")
     assert sc["Mnemonics"][12]["operands"]["sValues"][0].endswith("エドガー"), "Figaro WoB changed"
     S.hook(sc, 1, "wc_reward", [
@@ -4477,6 +4511,38 @@ def figaro_throne_map():
     return sc
 
 
+def figaro_throne_wor_map():
+    """Figaro Castle's throne room in the WoR (sc_map_20371_13): the throne check's layer
+    (ev_e_0029, written by build()) while the check is open, once the Tentacles are beaten.
+    In WC's SNES game the castle's inside doors stay blocked in the WoR until then (event/
+    airship.py set_wor_bits, BLOCK_INSIDE_DOORS_FIGARO_CASTLE); the PR's WoR castle is always
+    open, so the Figaro Castle Engine check's done flag stands in for those doors."""
+    sc = S.load("sc_map_20371_13")
+    ms = sc["Mnemonics"]
+    assert [m["mnemonic"] for m in ms] == ["Nop", "PlayBGM", "Exit"], "WoR throne changed"
+    S.hook(sc, 1, "wc_throne", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        if_flag(WC_FLAGS, CHECK_FLAGS["figaro_castle_wob"], 1, "@vanilla"),
+        if_flag(WC_FLAGS, CHECK_FLAGS["figaro_castle_wor"], 0, "@vanilla"),
+        S.op("SetEntities", s=["ev_e_0029"]),
+    ])
+    return sc
+
+
+def wor_throne_files(out_root):
+    """The WoR throne room's copy of the throne check's layer, registered with the room's copy of
+    sc_e_0029 (figaro_castle_wob writes it) in the castle's package."""
+    import wc_npcs
+    layer = wc_npcs.wor_throne_layer(S.load_path(os.path.join(P.VANILLA, *wc_npcs.WOB_THRONE.split("/"))))
+    dest = os.path.join(out_root, *wc_npcs.WOR_THRONE.split("/"))
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    with open(dest, "w", encoding="utf-8") as f:
+        json.dump(layer, f, ensure_ascii=False, separators=(",", ":"))
+    group, folder, room = WOR_THRONE_ROOM
+    S.list_in_map(out_root, group, folder, room, ["sc_e_0029"], entities=["ev_e_0029"])
+    return [wc_npcs.WOR_THRONE, f"{group}/Assets/GameAssets/Serial/Res/Map/{folder}/package.json"]
+
+
 # Leo's grave layer's man and boy (ev_e_0552_2: entities 174, 175), whom the burning house's crowd
 # (ev_e_0523: entities 151, 149, the same NPCs and scripts) duplicates while that check is open
 def thamasa_burning_map():
@@ -4719,6 +4785,51 @@ def final_kefka():
         S.op("Exit"),
     ])
     return [(sc, f[0])]
+
+
+def final_scene():
+    """Kefka's room (WC event/kefka_tower.py kefka_scene_mod: "ultimate power, each party member's
+    joy", "wor attack and pillar scenes", "its over kefka, terra mobliz scene"): SNES WC keeps
+    Kefka's appearance, then goes straight to the final lineup and battle. In a WC game:
+      * sc_e_1002_1 (map 571): the arrival and Kefka's appearance (barrier, Kefka, the camera) as
+        vanilla; then no talk and no attack on the party: on to the who's-here flags
+        (ScenarioFlag3 48-59, which sc_e_1002_5, sc_e_1004 and the ending read; their lines are
+        spoken, so the story rule skips them), then the scene's own fade-out and the parties'
+        hiding, and the map reloads at sc_e_1002_5 (vanilla's return from the second World of
+        Ruin shot). No Light of Judgment on the world map (sc_e_1002_2, sc_e_1002_4) and no
+        second talk (sc_e_1002_3);
+      * sc_e_1002_5: the final lineup whether or not Mobliz's Phunbaba was beaten (ScenarioFlag2
+        100): no children calling Terra in from Mobliz (sc_e_1003*), as SNES WC."""
+    sc = S.load("sc_e_1002_1")
+    ms = sc["Mnemonics"]
+    key = lambda i: ms[i]["operands"]["sValues"][0]
+    assert ms[36]["mnemonic"] == "Call" and ms[36]["operands"]["iValues"][0] == 445 \
+        and ms[37]["mnemonic"] == "Msg" and key(37) == "E1002_00_571_a_03" and key(38) == "E1002_00_571_a_04" \
+        and ms[83]["mnemonic"] == "Call" and ms[84]["mnemonic"] == "ChangePartySlot" \
+        and ms[85]["mnemonic"] == "BranchByCharacter" and ms[91]["operands"]["iValues"][0] == 48 \
+        and ms[201]["operands"]["iValues"][0] == 59 and ms[204]["mnemonic"] == "ChangePartySlot" \
+        and ms[205]["mnemonic"] == "Call" and ms[205]["operands"]["iValues"][0] == 698 \
+        and ms[241]["mnemonic"] == "FadeOut" and ms[243]["operands"]["iValues"][0] == 790 \
+        and ms[250]["mnemonic"] == "ChangeMap" and ms[250]["operands"]["iValues"][0] == 2 \
+        and key(250) == "sc_e_1002_2", "Kefka's room changed"
+    # the flag runs set ScenarioFlag3 48-59 by who's in the three parties (a line each)
+    assert sorted(m["operands"]["iValues"][0] for m in ms[84:204] if m["mnemonic"] == "SetFlag") == list(range(48, 60)), \
+        "Kefka's room's who's-here flags changed"
+    wc_jump(sc, 38, 83, "wc_no_talk")            # on at 84 (a_03 before it is a WC-removed line)
+    wc_jump(sc, 205, 240, "wc_no_attack")         # on at 241: fade out, the parties hidden
+    S.hook(sc, 250, "wc_to_lineup", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("ChangeMap", i=[571, 1, 0, 0, 1], s=["sc_e_1002_5"]),
+        S.op("Exit"),
+    ])
+    lineup = S.load("sc_e_1002_5")
+    lm = lineup["Mnemonics"]
+    assert lm[52]["mnemonic"] == "Msg" and lm[52]["operands"]["sValues"][0] == "E1002_00_571_a_34" \
+        and lm[53]["mnemonic"] == "Branch" and lm[53]["operands"]["iValues"][:3] == [100, 1, 63] \
+        and lm[63]["label"] and lm[64]["mnemonic"] == "SysCall" and lm[65]["operands"]["sValues"][0] == "sc_e_1004" \
+        and lm[62]["operands"]["sValues"][0] == "sc_e_1003", "the final lineup changed"
+    wc_jump(lineup, 53, 63, "wc_no_mobliz")       # on at 64: the lineup, then sc_e_1004
+    return [(sc, S.path("sc_e_1002_1")), (lineup, S.path("sc_e_1002_5"))]
 
 
 def auction(name, announce, se, got, item, n, check):
@@ -5590,7 +5701,7 @@ SCRIPTS = [opening, blackjack_helm, falcon_helm, blackjack_party_npc, falcon_par
            doma_wor, doma_wor_throne, mobliz_wor_start, mobliz_wor, mobliz_fenrir, doom_gaze_start, doom_gaze,
            magitek_tubes, magitek_escape, lone_wolf_chase, lone_wolf_confront, lone_wolf, lone_wolf_hairpin, lone_wolf_cave, daryl_tomb_entrance, daryl_tomb, baren_falls_jump, baren_falls, south_figaro,
            figaro_castle_wob, mt_kolts_start, mt_kolts_map, mt_kolts, magitek_024_start, magitek_024, doma_stooges, doma_stooges_lines, veldt, veldt_world, veldt_battle, ultima_intros, nelapa_battle, wrexsoul_battle, ultros_battles, boss_battle_events,
-           fanatics_tower_map, fanatics_tower, fanatics_tower_dragon, magimaster, dragons, auction_golem, auction_zona_seeker, kefka_tower_atma, final_kefka,
+            fanatics_tower_map, fanatics_tower, fanatics_tower_dragon, magimaster, dragons, auction_golem, auction_zona_seeker, kefka_tower_atma, final_kefka, final_scene,
            fc_airship_trip, fc_arrive, fc_airship_return, fc_beast, fc_statues, fc_escape, veldt_cave_start, veldt_cave_shadow,
            veldt_cave_relm, thamasa_wor_map, narshe_mines_map, lete_river_start, lete_river, imperial_observation_post_map,
            sealed_gate_start, sealed_gate, sealed_gate_after,
@@ -5599,7 +5710,7 @@ SCRIPTS = [opening, blackjack_helm, falcon_helm, blackjack_party_npc, falcon_par
            south_figaro_cave_ledge, south_figaro_cave_town_exit,
            doma_siege_start, doma_siege, phoenix_cave_entry, phoenix_cave_map, phoenix_cave, narshe_battle_map, narshe_lineups,
            narshe_battle_start, narshe_battle, opera_scripts, camp_scripts, moogle_defense_ask, moogle_defense_party,
-           moogle_defense, event_timers, blackjack_deck, narshe_town, figaro_castle_map, figaro_throne_map, figaro_shops, thamasa_burning_map,
+           moogle_defense, event_timers, blackjack_deck, narshe_town, figaro_castle_map, figaro_throne_map, figaro_throne_wor_map, figaro_shops, thamasa_burning_map,
            esper_mountain_map, wor_figaro_stuck_map, kt_skip, kt_demon_drop, ebots_rock_fight_a, ebots_rock_fight_b, ebots_rock_a, ebots_rock_b, ebots_rock_evening,
            ebots_rock_chest, burning_house, mines_1f_map, whelk_start, whelk,
            quest_checkpoint_start, quest_checkpoint_south, quest_checkpoint_north, quest_zozo_clock, bum_rush_last,
@@ -5753,6 +5864,7 @@ def build(out_root):
     # WC's ghost merchant in the Phantom Forest (phantom_forest_map places its layer)
     written += [r for r in ghost_shop_files(out_root) if r not in written]
     written += [r for r in burning_house_wake_files(out_root) if r not in written]
+    written += [r for r in wor_throne_files(out_root) if r not in written]
     written += [r for r in fanatics_tower_trigger_files(out_root) if r not in written]
     S.require_continuations(out_root, S.field_scripts(out_root, written))
     return written
