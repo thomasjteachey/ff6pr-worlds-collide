@@ -1252,6 +1252,41 @@ class WcScripts(unittest.TestCase):
         r = Run(self.script("sc_e_0709_2"), st, syscalls={"WC:gate mobliz_wor": gate(True)})
         self.assertEqual([t[2][0] for t in r.did("PlayBGM")], [15], "The Unforgiven before Phunbaba (WC: 0x32)")
 
+    def test_mobliz_second_phunbaba_without_terra(self):
+        """WC (event/mobliz_wor.py) cuts Terra's part between the Phunbabas: no "TERRA!!", no esper
+        flash, no Terra join / Optimize / Morph (CC/4C88, CC/4C97-4CC7, CC/4CCA-4CEC); a character
+        reward joins before Phunbaba 4 if there's room, the party pick follows the fight (for an
+        esper or item too, unless -srp3)."""
+        st, _ = self.new_game()
+        r = Run(self.script("sc_e_0709_2"), st, syscalls={"WC:gate mobliz_wor": gate(True)})
+        calls = [t[3][0] for t in r.did("SysCall")]
+        self.assertIn("WC:join_before mobliz_wor 0", calls)
+        self.assertNotIn("メンバー加入：ティナ", calls)
+        self.assertNotIn("最強装備：ティナ", calls)
+        self.assertFalse(r.did("AddCondition"), "no Morph on Terra")
+        self.assertFalse(r.did("Call") and [t for t in r.did("Call") if t[2][0] in (38, 50, 60, 71)],
+                         "no Terra walk-up or esper scene")
+        self.assertEqual([t[2][0] for t in r.did("EncountBoss")], [424])
+        # vanilla keeps Terra's scene
+        v = Run(self.script("sc_e_0709_2"), State())
+        self.assertIn("メンバー加入：ティナ", [t[3][0] for t in v.did("SysCall")])
+        self.assertTrue(v.did("AddCondition"))
+        # after the fight: the reward, then the party pick for any reward unless -srp3
+        for srp3, picks in ((False, 1), (True, 0)):
+            st, _ = self.new_game()
+            r = Run(self.script("sc_e_0709_3"), st, syscalls={
+                "WC:has -srp3": lambda s, on=srp3: s.set(E.WC_FLAGS, E.SCRATCH, 1 if on else 0),
+                "WC:reward mobliz_wor 0": lambda s: None})          # an esper or item reward
+            order = [t[3][0] for t in r.did("SysCall")]
+            self.assertIn("WC:reward mobliz_wor 0", order)
+            self.assertEqual(len(r.did("SysCall", E.PARTY_MENU)), picks, f"-srp3 {srp3}")
+            self.assertEqual(st.get("ScenarioFlag2", 100), 1, "the done flag")
+        st, _ = self.new_game()
+        r = Run(self.script("sc_e_0709_3"), st, syscalls={
+            "WC:has -srp3": lambda s: s.set(E.WC_FLAGS, E.SCRATCH, 1),
+            "WC:reward mobliz_wor 0": lambda s: s.set(E.WC_FLAGS, E.PICK_PARTY, 1)})   # a character
+        self.assertEqual(len(r.did("SysCall", E.PARTY_MENU)), 1, "a character's RecruitAndSelectParty, once")
+
     def test_figaro_castle_shops_use_the_randomized_wob_copies(self):
         for name in ("sc_npc_20051_11_1", "sc_npc_20051_12_1"):
             for party in ([1], [5], [6]):       # ordinary, Edgar discount, Sabin discount
