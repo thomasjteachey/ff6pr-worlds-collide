@@ -1810,6 +1810,36 @@ class WcScripts(unittest.TestCase):
         self.assertTrue(r.did("SetEntities", "ev_e_0703"), "Narshe's WoR state")
         self.assertEqual(r.did("SetEntities", "ev_e_0777"), [], "no thief walking up at the gate")
 
+    def test_narshe_wor_doors_follow_lockes_gate_not_the_party(self):
+        # WC event/narshe_wor.py: the doors open once Locke is recruited (-cg) or always (no -cg),
+        # Locke in the party or not, and the party's leader picks the lock
+        LOCKE, LOCKED = 2, "S9999_999_a_13"
+        for n, name in enumerate(E.NARSHE_WOR_DOORS):
+            door = ("ScenarioFlag2", 155 + n)
+
+            def run(wc, party, gate_open=None):
+                st, _ = self.new_game()
+                st.set(E.WC_FLAGS, E.WC_GAME, 1 if wc else 0)
+                st.party = party
+                calls = {} if gate_open is None else {"WC:gate narshe_wor": gate(gate_open)}
+                return st, Run(self.script(name), st, syscalls=calls)
+
+            st, r = run(True, [1, 3], gate_open=True)
+            self.assertEqual(r.did("Msg", LOCKED), [], f"{name}: gate met, no Locke in the party")
+            self.assertEqual(st.flag(door), 1, f"{name}: the door opens")
+            actors = [t[2][1] for t in r.did("SetPuppet")]
+            self.assertIn(-1001, actors, f"{name}: the leader picks the lock")
+            self.assertNotIn(-LOCKE, actors, f"{name}: no Locke actor cued")
+            st, r = run(True, [LOCKE, 1], gate_open=False)
+            self.assertEqual(len(r.did("Msg", LOCKED)), 1, f"{name}: gate closed, even with Locke in the party")
+            self.assertEqual(st.flag(door), 0)
+            # vanilla: Locke in the party, Locke opens it
+            st, r = run(False, [1, 3])
+            self.assertEqual(len(r.did("Msg", LOCKED)), 1, f"vanilla {name}: no Locke, locked")
+            st, r = run(False, [1, LOCKE])
+            self.assertEqual(st.flag(door), 1, f"vanilla {name}: Locke opens it")
+            self.assertIn(-LOCKE, [t[2][1] for t in r.did("SetPuppet")])
+
     def test_blackjack_engine_room_stairs_have_no_scene(self):
         st, _ = self.new_game()
         self.assertEqual(st.get("ScenarioFlag2", 1), 1, "WC's start: Gestahl's dinner over (what starts the scene)")
