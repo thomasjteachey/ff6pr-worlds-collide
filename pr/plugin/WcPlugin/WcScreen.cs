@@ -248,7 +248,7 @@ namespace WorldsCollide.PR
             }
         }
 
-        static int PageCount => Track ? TrackPages.Length : Plugin.WcMode ? Defs.Sections.Count + 1 : 1;
+        static int PageCount => Track ? TrackPages.Length : Plugin.WcMode && MagiciteLoaded() ? Defs.Sections.Count + 1 : 1;
 
         static void Move(List<UiRow> rows, int dir)
         {
@@ -328,11 +328,38 @@ namespace WorldsCollide.PR
             return $"wcrows: {n} builds, {sw.Elapsed.TotalMilliseconds / n:0.00} ms each, {rows} rows, {WcSeeds.All().Count} seeds";
         }
 
+        // Magicite, the PR's mod loader, is what puts a seed's data into the game. Asked once the screen opens
+        // (every plugin has loaded by then; WC can't make Magicite load first: Magicite scans WC's data folder,
+        // which WC's Load makes on a first start). Cached once true; logged once when missing.
+        static bool magiciteSeen, magiciteMissingLogged;
+        internal static bool MagiciteLoaded()
+        {
+            if (magiciteSeen) return true;
+            magiciteSeen = AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name == "Magicite");
+            if (!magiciteSeen && !magiciteMissingLogged)
+            {
+                magiciteMissingLogged = true;
+                Plugin.L.LogError("Magicite isn't loaded (no Magicite.dll in BepInEx/plugins?): seeds can't change the game's data; " +
+                                  "install it from https://github.com/Silvris/Magicite/releases");
+            }
+            return magiciteSeen;
+        }
+
         static List<UiRow> MainRows()
         {
             var rows = new List<UiRow>();
             bool wc = Plugin.WcMode;
             bool title = onTitle;
+            if (!MagiciteLoaded())
+            {
+                // without Magicite the mod still makes its data folder (WcMode is on) and seeds still generate,
+                // but none of it reaches the game: a player saw vanilla data for an hour before finding out
+                rows.Add(new UiRow { Header = true, Label = "Magicite isn't installed, so seeds can't change the game." });
+                rows.Add(new UiRow { Header = true, Label = "Get it from github.com/Silvris/Magicite/releases and extract its zip into the" });
+                rows.Add(new UiRow { Header = true, Label = "game folder (Magicite.dll ends up in BepInEx\\plugins). Then restart the game." });
+                rows.Add(new UiRow { Label = "Close", Activate = () => Show(false) });
+                return rows;
+            }
             if (!wc)
             {
                 rows.Add(new UiRow { Header = true, Label = "Worlds Collide's data isn't installed (its Magicite folder): reinstall the mod." });
