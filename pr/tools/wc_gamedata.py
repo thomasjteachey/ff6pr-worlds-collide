@@ -229,6 +229,12 @@ def make_recipe(gen, plugin, magicite):
                         entry = {"json": grel, "ops": _diff(_canon(game(grel)), _canon(out))}
                     else:
                         entry = {"text": grel, "crlf": int(b"\r\n" in out), "ops": _diff(_lines(game(grel)), _lines(out))}
+                # a layer the game lacks, made from another room's (wc_npcs.BASES: the WoR throne's)
+                if entry is None and rel.endswith(".json"):
+                    import wc_npcs
+                    base = wc_npcs.BASES.get(grel)
+                    if base and not os.path.exists(os.path.join(van, *grel.split("/"))):
+                        entry = {"json": base, "ops": _diff(_canon(game(base)), _canon(out))}
                 if entry is None:
                     raise SystemExit(f"recipe: {key} isn't from a game file and isn't one of ours: no way to make it")
                 first[sha] = key

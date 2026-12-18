@@ -701,6 +701,8 @@ def build(out):
     # ported fewer chests than the project did)
     # (the PR's empty chests: their layers come with chest_files, their scripts are the seed's to fill)
     for rel in wc_live.chest_files() + wc_live.npc_files() + wc_live.empty_chest_files():
+        if not os.path.exists(os.path.join(P.VANILLA, *rel.split("/"))):
+            continue                     # a layer WC adds (the WoR throne's): built from its wc_npcs.BASES source
         dst = os.path.join(gen, "vanilla", *rel.split("/"))
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         shutil.copy2(os.path.join(P.VANILLA, *rel.split("/")), dst)
