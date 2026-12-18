@@ -4,6 +4,11 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
 
 ## Live progress (newest first)
 
+- 2026-12-17: **Coliseum prize in the wager's description** (the user: "can we see rewards in the actual description
+  like bnw"). With `-crm`, moving the cursor over a wager puts "Prize: <item>" above its description, as BNW does
+  (the kit's `SnesColiseumMod.FormatPreview`); a prize `-crvr` hides reads "Prize: ???", a wager with none "Prize:
+  None". Without `-crm` nothing is added. WcTest `coliseum=1` checks every wager's line against the game's own
+  hidden answer and that the 5 Coliseum hooks are in.
 - 2026-12-11: **Use PR Combat Rules (`-prc`)** (the user: "add a flag to revert the snes combat rules and defer to PR").
   A port flag (wc_flags_export.PORT_SECTIONS "Pixel Remaster"; wc_seed.py takes it out before WC runs, nothing to
   generate). WcPrCombat follows the active seed each frame and turns off WcParity's kit rules (SnesAtb,
