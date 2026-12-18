@@ -4594,8 +4594,19 @@ def burning_house():
     assert ms[50]["mnemonic"] == "ChangeMap" and ms[50]["operands"]["iValues"][0] == 186, "Flame Eater changed"
     assert ms[47]["mnemonic"] == "FadeOut", "Flame Eater fade moved"
     assert ms[2]["mnemonic"] == "HidePlayer" and ms[3]["mnemonic"] == "FadeIn", "after the Flame Eater changed"
+    # The fire's scenes (sc_e_0539 going in, this one's first Call) stand the characters' own actors
+    # in the house: Terra, Locke, Shadow, Strago, Relm (-1, -2, -4, -8, -9). Vanilla's rescue scene and
+    # the inn put them away; WC goes from here to the reward and the inn, so they stayed: resident
+    # actors, which outlive the map (the user, 2026-12-17: "terra shown after the burning house check
+    # just standing", "with strago and locke"). As after Esper Mountain's statue scene: hidden, parked
+    # (WC:park_actors) and the party's leader shown (one of them, when it leads).
+    puppeted = {m["operands"]["iValues"][1] for m in ms if m["mnemonic"] == "SetPuppet"}
+    assert {-1, -2, -4, -9} <= puppeted and not (puppeted - set(FIRE_ACTORS)) & set(range(-16, 0)), \
+        "the fire's actors changed"
     S.hook(sc, 2, "wc_finish", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("Call", i=["@wc_fire_actors_gone"]),
+        S.op("SysCall", s=["WC:park_actors"]),
         if_flag(WC_FLAGS, CHECK_FLAGS["burning_house"], 1, "@return"),
         fade_in(),
     ] + give("burning_house") + [
@@ -4610,8 +4621,12 @@ def burning_house():
         S.label("wor"),
         S.op("ChangeMap", i=[THAMASA_INN_MAPS[1], BURNING_HOUSE_WAKE_POINT, 0, 0, 1], s=[BURNING_HOUSE_WAKE_SCRIPT]),
         S.op("Exit"),
-    ])
+    ] + puppets("wc_fire_actors_gone", FIRE_ACTORS,
+                lambda k: [S.op("Show" if FIRE_ACTORS[k] == -1001 else "Hide", kind=2)]))
     return sc
+
+
+FIRE_ACTORS = (-1, -2, -4, -8, -9, -1001)   # the Burning House's character actors hidden, then the leader shown
 
 
 def mines_1f_map():

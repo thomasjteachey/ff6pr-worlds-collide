@@ -1512,6 +1512,24 @@ class WcScripts(unittest.TestCase):
         self.assertIn("WC:park_actors", order, "Cyan's actor parked")
         self.assertLess(order.index("WC:park_actors"), order.index("Msg"), "before the reward's line")
 
+    def test_burning_house_leaves_no_one_standing(self):
+        # The user, 2026-12-17: Terra, Strago and Locke standing after the Burning House check. The
+        # fire's character actors are hidden and parked before the reward, the leader shown again;
+        # also when the check is already done (straight to the inn).
+        script = self.script("sc_e_0539_1")
+        ms = script["Mnemonics"]
+        at = next(i for i, m in enumerate(ms) if m.get("label") == "wc_fire_actors_gone")
+        puppets = {m["operands"]["iValues"][1]: ms[m["operands"]["iValues"][2] + 1]["mnemonic"]
+                   for m in ms[at:at + 10] if m["mnemonic"] == "SetPuppet"}
+        self.assertEqual(puppets, {-1: "Hide", -2: "Hide", -4: "Hide", -8: "Hide", -9: "Hide", -1001: "Show"})
+        for done in (0, 1):
+            st, _ = self.new_game()
+            st.set(E.WC_FLAGS, E.CHECK_FLAGS["burning_house"], done)
+            run = Run(script, st)
+            order = [t[3][0] if t[1] == "SysCall" else t[1] for t in run.trace if t[1] in ("SysCall", "ChangeMap")]
+            self.assertIn("WC:park_actors", order, f"done {done}: the fire's actors parked")
+            self.assertLess(order.index("WC:park_actors"), order.index("ChangeMap"), f"done {done}: before the inn")
+
     def test_tritoch_beaten_leaves_the_lone_wolf_chase_in_the_wob(self):
         # The user's Deck, 2026-11-14: "killing tritech blocks me from doing the moogle lone wolf
         # check". Narshe's cliffs (sc_map_20040) asked "Tritoch done" first, in either world.

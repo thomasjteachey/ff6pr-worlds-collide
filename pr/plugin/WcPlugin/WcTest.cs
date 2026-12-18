@@ -3243,6 +3243,22 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                         Check(mog, "moogles-end: recruited Mog remains available after temporary moogles leave");
                         return true;
                     }));
+                if (name == "burning_house")
+                {
+                    // the fire's character actors (Terra, Locke, Strago, ...) not left standing in the house,
+                    // nor anywhere the party goes next (the user, 2026-12-17)
+                    Func<string, Func<bool>> look = when => () =>
+                    {
+                        var stray = StrayActors();
+                        var party = UserDataManager.Instance()?.GetPartyMemberData()?.ToArray().Select(p => p.characterStatusId) ?? new int[0];
+                        Plugin.L.LogInfo($"[wc test] burning_house {when}: map {UserDataManager.Instance()?.CurrentMapId}, party [{string.Join(" ", party)}], stray [{string.Join(" ", stray)}]");
+                        Check(stray.Count == 0, $"burning_house: no character left standing {when} ([{string.Join(" ", stray)}])");
+                        return true;
+                    };
+                    plan.Add((3, look("after the check")));
+                    plan.Add((0, Warp(420, 1)));
+                    plan.Add((4, look("back in the house")));
+                }
                 if (name == "doma_wor")
                 {
                     // Cyan's waking (sc_e_0939_2) gathers the party and Cyan's own actor (-3) and hides them,
