@@ -1189,6 +1189,48 @@ def narshe_wor():
     return sc
 
 
+NARSHE_WOR_DOORS = ["sc_e_0867", "sc_e_0868", "sc_e_0869", "sc_e_0870", "sc_e_0871", "sc_e_0872"]
+
+
+def narshe_wor_doors():
+    """WoR Narshe's six locked doors (sc_e_0867-0872, map 3: the inn, the weapon shop, the relic
+    shop, the store room, the elder's house, the item shop). Vanilla opens them only with Locke
+    in the party (BranchByCharacter 2, else "It's locked."), Locke walking up to pick the lock.
+    WC (event/narshe_wor.py locke_unlock_doors_mod, unlock_doors_condition_mod,
+    add_gating_condition): with -cg, once Locke is recruited, in the party or not; without it,
+    always; the party's leader picks the lock (field_entity.PARTY0). In a WC game the door asks
+    WC:gate narshe_wor (Locke's gate: open without -cg) and the three routines that cue Locke
+    (-2: open the door, walk in) cue the leader (-1001) instead."""
+    out = []
+    for name in NARSHE_WOR_DOORS:
+        sc = S.load(name)
+        ms = sc["Mnemonics"]
+        assert ms[1]["mnemonic"] == "BranchByCharacter" and ms[1]["operands"]["iValues"][:4] == [2, 1, 0, 9] \
+            and ms[10]["operands"]["sValues"][0] == "S9999_999_a_13" \
+            and [ms[i]["operands"]["iValues"][0] for i in (2, 3, 4, 5, 7)] == [15, 40, 58, 89, 96] \
+            and ms[6]["mnemonic"] == "SetFlag", f"Narshe WoR door {name} changed"
+        leader = []
+        for seg in (15, 40, 58):                # Puppet_0000-0002: SetPuppet per actor, ExecPuppet, Return
+            end = next(n for n in range(seg, len(ms)) if ms[n]["mnemonic"] == "Return")
+            head = S.copy_ops(sc, seg, end + 1)
+            locke = [o for o in head if o["mnemonic"] == "SetPuppet" and o["operands"]["iValues"][1] == -2]
+            assert len(locke) == 1, f"{name}: Locke's puppet at {seg} changed"
+            locke[0]["operands"]["iValues"][1] = -1001
+            leader.append([S.label(f"leader_{seg}", kind=2)] + head)
+        S.hook(sc, 1, "wc_narshe_door", [
+            if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        ] + gate("narshe_wor", "@locked") + [
+            S.op("Call", i=["@leader_15"]),
+            S.op("Call", i=["@leader_40"]),
+            S.op("Call", i=["@leader_58"]),
+        ] + S.copy_ops(sc, 5, 9) + [                # player_on, the door's flag, the last turn, Exit
+            S.label("locked"),
+            S.op("Jump", i=[9]),                    # "It's locked."
+        ] + leader[0] + leader[1] + leader[2])
+        out.append((sc, S.path(name)))
+    return out
+
+
 def doma_wor():
     """Doma Castle in the WoR (WC event/doma_wor.py, gate Cyan; map 300): when Cyan wakes from the
     dream (sc_e_0939_2) the seed's first reward instead of his join. (The dream starts as WC's
@@ -5453,7 +5495,7 @@ SCRIPTS = [opening, blackjack_helm, falcon_helm, blackjack_party_npc, falcon_par
            gau_father_house_map, gau_father_house, kohlingen_map, kohlingen_wor_map, kohlingen, kohlingen_wor, tritoch, tritoch_map, zozo_map, zozo,
            owzer_mansion_start, owzer_mansion, zone_eater, mt_zozo, umaro_cliff, umaro_cave, umaro_carving_line, umaro_carving_item,
            esper_mountain_start, esper_mountain, figaro_castle_wor_start, figaro_castle_wor,
-           collapsing_house_map, collapsing_house, narshe_wor, magitek_ifrit_shiva,
+           collapsing_house_map, collapsing_house, narshe_wor, narshe_wor_doors, magitek_ifrit_shiva,
            doma_wor, doma_wor_throne, mobliz_wor_start, mobliz_wor, mobliz_fenrir, doom_gaze_start, doom_gaze,
            magitek_tubes, magitek_escape, lone_wolf_chase, lone_wolf_confront, lone_wolf, lone_wolf_hairpin, lone_wolf_cave, daryl_tomb_entrance, daryl_tomb, baren_falls_jump, baren_falls, south_figaro,
            figaro_castle_wob, mt_kolts_start, mt_kolts_map, mt_kolts, magitek_024_start, magitek_024, doma_stooges, doma_stooges_lines, veldt, veldt_world, veldt_battle, ultima_intros, nelapa_battle, wrexsoul_battle, ultros_battles, boss_battle_events,
