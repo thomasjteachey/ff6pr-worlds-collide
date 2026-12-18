@@ -1871,8 +1871,9 @@ class WcScripts(unittest.TestCase):
         self.assertEqual((r.did("EncountBoss"), r.did("Encount"), r.end), ([], [], ("Exit",)), "not twice")
         fresh, _ = self.new_game()
         wolf = Run(self.script("sc_e_0439"), fresh, syscalls={"WC:gate lone_wolf": gate(True)})
-        self.assertEqual(len(wolf.did("SysCall", "WC:lone_wolf_taunt E0439_00_020_a_01")), 1,
-                         "Lone Wolf names the randomized second reward")
+        self.assertEqual(wolf.did("SysCall", "WC:lone_wolf_taunt E0439_00_020_a_01"), [],
+                         "Snatched the treasure stays itself")
+        self.assertEqual(wolf.did("Msg", "E0439_00_020_a_02"), [], "no Mog's Kupo...")
         st.set(E.WC_FLAGS, E.CHECK_FLAGS["lone_wolf"], 1)
         st.set("ScenarioFlag1", 215, 1)
         r = Run(self.script("sc_e_0439"), st, syscalls={"WC:gate lone_wolf": gate(True)})
@@ -1889,6 +1890,40 @@ class WcScripts(unittest.TestCase):
         cave = Run(self.script("sc_e_0778"), st2)
         self.assertEqual(len(cave.did("SysCall", "WC:reward lone_wolf 0")), 1,
                          "the unchosen first reward moves to the WoR Moogle Cave")
+
+    def test_lone_wolf_taunt_names_the_seeds_reward(self):
+        # the "Gold Hairpin" line is the cliff scene's (sc_e_0437), not the loot scene's; no "Kupo!"
+        st, _ = self.new_game()
+        r = Run(self.script("sc_e_0437"), st)
+        taunt = [t[0] for t in r.did("SysCall", "WC:lone_wolf_taunt E0437_00_020_a_04")]
+        line = [t[0] for t in r.did("Msg", "E0437_00_020_a_04")]
+        self.assertTrue(taunt and line and taunt[0] < line[0], (taunt, line))
+        self.assertEqual(r.did("Msg", "E0437_00_020_a_02"), [], "no Mog's Kupo!")
+        self.assertEqual(st.get("ScenarioFlag1", 214), 1)
+
+    def test_lone_wolf_mog_first_clears_the_cliff(self):
+        # talking to Mog first: the reward, then the vanilla end: the Lone Wolf falls and
+        # delete_trigger hides both, their talk triggers and the step trigger (entity 34) that
+        # pushes the party back (the user's playtest, 2026-12-17: a softlock on the cliff)
+        st, _ = self.new_game()
+        r = Run(self.script("sc_e_0438"), st, syscalls={"WC:gate lone_wolf": gate(True)})
+        self.assertEqual(len(r.did("SysCall", "WC:reward lone_wolf 0")), 1)
+        puppets = {t[2][1] for t in r.did("SetPuppet")}
+        self.assertTrue({32, 33, 27, 28, 34} <= puppets, puppets)
+        fall = [t for t in r.did("SetPuppet") if t[2][1:3] == [33, 193]]   # puppet 5_00: his fall
+        self.assertEqual(len(fall), 1, "the Lone Wolf falls")
+        self.assertEqual(r.end, ("Exit",))
+        self.assertEqual(st.get("ScenarioFlag1", 215), 1)
+        self.assertEqual(r.did("Msg", "E0438_01_999_a_01") + r.did("Msg", "E0438_02_020_a_01"), [],
+                         "no Mog's introduction")
+        self.assertEqual(r.did("SysCall", "名前入力：モグ"), [])
+
+    def test_narshe_battle_has_no_tutorial(self):
+        st, _ = self.new_game()
+        r = Run(self.script("sc_e_0256_1"), st)
+        self.assertEqual(r.offered, [], "no 'Would you like an explanation?'")
+        self.assertEqual(r.did("Msg"), [])
+        self.assertEqual(len(r.did("SysCall", E.TWO_PARTIES)), 1)
 
     def test_ifrit_shiva_battle_gives_reward_and_clears_both(self):
         """WC rewards this check after the battle, before PR's talk-to-both/magicite state."""
@@ -2147,7 +2182,7 @@ class WcScripts(unittest.TestCase):
         # after its Minerva Bustier; the second talk ran the vanilla scene (Gogo's naming and join).
         # The stand-in (or the scene's trigger) stays in the room until it reloads.
         joins = {"zone_eater": ("sc_e_0865", "ゴゴ", 1), "umaro_cave": ("sc_e_0790", "ウーマロ", 1),
-                 "owzer_mansion": ("sc_e_0775", "リルム", None), "lone_wolf": ("sc_e_0438", "モグ", None)}
+                 "owzer_mansion": ("sc_e_0775", "リルム", None), "lone_wolf": ("sc_e_0438", "モグ", [32, 33, 28, 34, 27])}   # the cliff cleared (delete_trigger)
         for module, (name, who, npc) in joins.items():
             with self.subTest(module):
                 st, _ = self.new_game()
@@ -2159,7 +2194,7 @@ class WcScripts(unittest.TestCase):
                 self.assertEqual(st.get(E.WC_FLAGS, E.CHECK_FLAGS[module]), 1)
                 hidden = [t[2][1] for t in r.did("SetPuppet")
                           if sc["Mnemonics"][t[2][2] + 1]["mnemonic"] == "Hide"]
-                self.assertEqual(hidden, [npc] if npc else [], "the stand-in leaves (WC deletes it)")
+                self.assertEqual(hidden, npc if isinstance(npc, list) else [npc] if npc else [], "the stand-in leaves (WC deletes it)")
                 again = talk()
                 self.assertEqual((again.did("SysCall"), again.did("Msg"), again.end), ([], [], ("Exit",)),
                                  f"done: nothing (not {who}'s vanilla join)")
