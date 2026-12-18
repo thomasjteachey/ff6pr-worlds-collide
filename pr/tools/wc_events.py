@@ -1246,10 +1246,14 @@ def tower_scenes():
 def wor_scenes():
     """World of Ruin story scenes on the way to checks. In a WC game:
       * Figaro's cave (WC event/figaro_castle_wor.py figaro_cave_mod; WC's start sets
-        THIEVES_FIGARO_CAVE_TURTLE): at the pond (sc_e_0667 in map 449) Gerad's thieves no longer
-        call the turtle and ride off (sc_e_0667_1): the turtle already shuttles (ScenarioFlag2
-        76, its route set by the pond's map script); Siegfried no longer runs off at the cave's
-        far end (sc_map_30641_7, ev_e_0670: WC hides him);
+        THIEVES_FIGARO_CAVE_TURTLE and SIEGFRIED_FIGARO_CAVE_CHEST, which show both scenes): WC
+        keeps the cave's two scenes and only removes their lines (SNES CA/7703 "now, where are
+        we", CA/770F "here, boy", CA/7722 "presto", CA/77A3 Siegfried's "on the hum"). At the
+        pond (sc_e_0667 in map 449, entered with ScenarioFlag2 75 set by WC's start) Gerad's
+        thieves call the turtle and ride off (sc_e_0667_1, its five lines skipped; Gerad looks
+        like the reward: tools/wc_npcs.py); at the cave's far end (sc_map_30641_7, ScenarioFlag2
+        74) Siegfried runs off (sc_e_0670, his line skipped). Until 0.6.75 the port cut both
+        scenes (the user: "no cutscene in figaro cave wor like there is in the snes");
       * Mobliz (sc_e_0707, map 213): no Katarin's-baby scene before Phunbaba (WC: "katarin
         pregnant scene", "jump straight to attacking phunbaba"): his trigger at once;
       * Gau's father's house in the WoR (sc_e_0959, map 314): with Sabin and Gau, no repairman
@@ -1260,19 +1264,31 @@ def wor_scenes():
     sc = S.load_path(f[0])
     ms = sc["Mnemonics"]
     assert ms[1]["operands"]["iValues"][:3] == [75, 0, 5] and ms[3]["operands"]["sValues"][0] == "sc_e_0667_1" and \
+        ms[2]["operands"]["iValues"][:3] == [76, 1, 5] and \
         ms[6]["operands"]["iValues"][:2] == [448, 1] and not ms[6]["operands"]["sValues"][0], "Figaro cave's pond changed"
-    S.hook(sc, 1, "wc_no_scene", [
-        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
-        flag("ScenarioFlag2", 76),
-        S.op("Jump", i=[5]),                  # on at 6: into the pond's room
-    ])
+    f = S.all_paths("sc_e_0667_1")
+    assert len(f) == 1, "Figaro cave's pond scene not found"
+    sc = S.load_path(f[0])
+    ms = sc["Mnemonics"]
+    lines = (6, 9, 11, 12, 13)
+    assert [ms[i]["operands"]["sValues"][0] for i in lines] == [f"E0667_00_451_a_0{n}" for n in range(1, 6)] and \
+        all(ms[i]["mnemonic"] == "Msg" for i in lines) and ms[17]["operands"]["iValues"][0] == 76, \
+        "Figaro cave's pond scene changed"
+    for at in lines:
+        skip_at(sc, at, f"wc_no_line_{at}")
     out.append((sc, f[0]))
 
     sc = S.load("sc_map_30641_7")
     ms = sc["Mnemonics"]
-    assert ms[3]["operands"]["sValues"][0] == "ev_e_0670" and ms[5]["label"], "Figaro cave's far end changed"
-    wc_jump(sc, 2, 5, "wc_no_scene")
-    out.append((sc, S.path("sc_map_30641_7")))
+    assert ms[1]["operands"]["iValues"][:3] == [74, 0, 5] and ms[2]["operands"]["iValues"][:3] == [77, 1, 5] and \
+        ms[3]["operands"]["sValues"][0] == "ev_e_0670" and ms[5]["label"], "Figaro cave's far end changed"
+    sc = S.load("sc_e_0670")
+    ms = sc["Mnemonics"]
+    assert ms[4]["mnemonic"] == "Msg" and ms[4]["operands"]["sValues"][0] == "E0670_00_454_a_01" and \
+        ms[6]["operands"]["iValues"][0] == 77 and ms[7]["mnemonic"] == "SysCall", "Siegfried's run changed"
+    skip_at(sc, 4, "wc_no_line")
+    skip_at(sc, 7, "wc_no_line_close")        # the timed close of that line's window
+    out.append((sc, S.path("sc_e_0670")))
 
     sc = S.load("sc_e_0707")
     ms = sc["Mnemonics"]
