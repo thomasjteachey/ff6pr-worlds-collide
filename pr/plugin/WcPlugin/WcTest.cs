@@ -1975,7 +1975,7 @@ namespace WorldsCollide.PR
         }
 
         // ---- WC's start state (the start-bits audit, 2026-11-21; tools/wc_events.py thamasa_burning_map,
-        // thamasa_inn, mt_zozo_books, story_scenes' Doma room, phantom_forest_map, figaro_cave_siegfried;
+        // thamasa_inn, mt_zozo (the bird, 2026-12-17), story_scenes' Doma room, phantom_forest_map, figaro_cave_siegfried;
         // WcEvents.GiveMorph): warp + flags, then the entities placed and the talk scripts' lines
 
         // a field entity of the map: "+" there and shown, "h" there but hidden, "-" not placed
@@ -2145,42 +2145,51 @@ namespace WorldsCollide.PR
             return steps;
         }
 
-        // 3. Mt. Zozo after its check (ScenarioFlag2 109): no key on the cliff (map 475, ev_e_0736: entities
-        // 1, 2); Cyan's chest (map 474, sc_e_0737) locked, also with the key taken (110): "It's locked."
-        // only, no "Books" (ScenarioFlag2 111 stays clear)
-        static List<(float, Func<bool>)> MtZozoBooksPlan()
+        // 3. Mt. Zozo (wc_events.mt_zozo, 2026-12-17): Cyan's door (map 474, sc_e_0735) plays the cliff
+        // scene (map 475): the bird (15) flies off and the sparkle (ev_e_0736: entities 1, 2) is left; the
+        // sparkle gives the reward and the key (ScenarioFlag2 110); Cyan's chest (sc_e_0737) then opens (111)
+        static List<(float, Func<bool>)> MtZozoBirdPlan()
         {
-            const int Cliff = 475, Room = 474;
-            int k109 = 0, k110 = 0, k111 = 0;
+            const int Cliff = 475, Room = 474, Cyan = 3, Bird = 15;
+            var f2 = DataStorage.Category.kScenarioFlag2;
+            var f4 = DataStorage.Category.kScenarioFlag4;
+            int check = CheckFlags["mt_zozo"];
+            int k109 = 0, k110 = 0, k111 = 0, kCheck = 0, kCyan = 0;
             return new List<(float, Func<bool>)>
             {
                 (0f, () =>
                 {
-                    k109 = Fl(DataStorage.Category.kScenarioFlag2, 109);
-                    k110 = Fl(DataStorage.Category.kScenarioFlag2, 110);
-                    k111 = Fl(DataStorage.Category.kScenarioFlag2, 111);
-                    SetFl(DataStorage.Category.kScenarioFlag2, 109, 1);
-                    SetFl(DataStorage.Category.kScenarioFlag2, 110, 0);
-                    SetFl(DataStorage.Category.kScenarioFlag2, 111, 0);
-                    Check(WcEvents.GotoMap(Cliff, 1), "mt_zozo_books: warp to Mt. Zozo's cliff (map 475), the check done");
+                    k109 = Fl(f2, 109); k110 = Fl(f2, 110); k111 = Fl(f2, 111);
+                    kCheck = Fl(f4, check); kCyan = Fl(f4, WcEvents.Recruited + Cyan);
+                    SetFl(f2, 109, 0); SetFl(f2, 110, 0); SetFl(f2, 111, 0);
+                    SetFl(f4, check, 0); SetFl(f4, WcEvents.Recruited + Cyan, 1);
+                    Check(WcEvents.GotoMap(Room, 1), "mt_zozo_bird: warp to Cyan's room (map 474), the check open, Cyan recruited (its gate)");
                     return true;
                 }),
-                (8f, () =>
+                (8f, RunWith("sc_e_0735", "mt_zozo_bird")),
+                (25f, () =>
                 {
-                    Check(ShownAll(1, 2) == "--", $"mt_zozo_books: no sparkling key (ev_e_0736: 1, 2): {ShownAll(1, 2)} ({OnMap()})");
-                    SetFl(DataStorage.Category.kScenarioFlag2, 110, 1);
-                    Check(WcEvents.GotoMap(Room, 1), "mt_zozo_books: warp to Cyan's room (map 474), as a save that took the key");
+                    Check(UserDataManager.Instance()?.CurrentMapId == Cliff && Fl(f2, 109) == 1 && Fl(f4, check) == 0,
+                          $"mt_zozo_bird: the door took the party to the cliff and played the scene ({OnMap()}, ScenarioFlag2 109 = {Fl(f2, 109)}, check {Fl(f4, check)}); lines {Lines()}");
+                    Check(ShownAll(1, 2) == "++" && Shown(Bird) != "+",
+                          $"mt_zozo_bird: the bird (15) flew off ({Shown(Bird)}), the sparkle (ev_e_0736: 1, 2) on the cliff: {ShownAll(1, 2)}");
                     return true;
                 }),
-                (8f, RunWith("sc_e_0737", "mt_zozo_books")),
-                (4f, () =>
+                (0f, RunWith("sc_e_0736", "mt_zozo_bird")),
+                (6f, () =>
                 {
-                    int f111 = Fl(DataStorage.Category.kScenarioFlag2, 111);
-                    Check(Said("E0737_00_474_a_01") && !Said("E0737_00_474_a_02") && f111 == 0,
-                          $"mt_zozo_books: Cyan's chest stays locked (ScenarioFlag2 111 = {f111}); lines {Lines()}");
-                    SetFl(DataStorage.Category.kScenarioFlag2, 109, k109);
-                    SetFl(DataStorage.Category.kScenarioFlag2, 110, k110);
-                    SetFl(DataStorage.Category.kScenarioFlag2, 111, k111);
+                    Check(Said("WC_REWARD") && Said("E0736_00_475_a_01") && Fl(f4, check) == 1 && Fl(f2, 110) == 1,
+                          $"mt_zozo_bird: the sparkle gave the reward and Cyan's key (check {Fl(f4, check)}, ScenarioFlag2 110 = {Fl(f2, 110)}); lines {Lines()}");
+                    Check(WcEvents.GotoMap(Room, 1), "mt_zozo_bird: back to Cyan's room");
+                    return true;
+                }),
+                (8f, RunWith("sc_e_0737", "mt_zozo_bird")),
+                (5f, () =>
+                {
+                    int f111 = Fl(f2, 111);
+                    Check(Said("E0737_00_474_a_02") && f111 == 1, $"mt_zozo_bird: Cyan's chest opens (ScenarioFlag2 111 = {f111}); lines {Lines()}");
+                    SetFl(f2, 109, k109); SetFl(f2, 110, k110); SetFl(f2, 111, k111);
+                    SetFl(f4, check, kCheck); SetFl(f4, WcEvents.Recruited + Cyan, kCyan);
                     return true;
                 }),
             };
@@ -2407,7 +2416,7 @@ namespace WorldsCollide.PR
             if (name == "made_parties") return Plan_made_parties(name);
             if (name == "thamasa_town") return ThamasaTownPlan();
             if (name == "thamasa_inn") return ThamasaInnPlan();
-            if (name == "mt_zozo_books") return MtZozoBooksPlan();
+            if (name == "mt_zozo_bird" || name == "mt_zozo_books") return MtZozoBirdPlan();
             if (name == "doma_family") return DomaFamilyPlan();
             if (name == "ghost_shop") return GhostShopPlan();
             if (name == "siegfried_gate") return SiegfriedGatePlan();
