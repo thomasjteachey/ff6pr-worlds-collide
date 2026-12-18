@@ -1557,28 +1557,43 @@ namespace WorldsCollide.PR
         // are Terra's alone. InstantiateManager.ChangePlayerMotions (decompiled tools/decomp/trance_any) takes
         // the first sprite of LoadPlayerMotions(character, job, Trance) with no null check, so anyone else's
         // Morph threw a NullReferenceException inside TranceConditionFunction.Start: no Trance, no gauge
-        // (the PC test run 2026-12-17, Sabin and Relm). A character with no Trance motions keeps its own
-        // sprites; the rest of Start (the gauge, the Trance colour) runs as for Terra.
+        // (the PC test run 2026-12-17, Sabin and Relm). As on the SNES, whoever Morphs turns into Esper
+        // Terra: a character with no Trance motions of its own takes Terra's (character 1, job 1). The
+        // end of Trance asks for the character's own motions again (condition Non), so it turns back.
+        const int TerraId = 1, TerraJob = 1;
         static readonly Dictionary<(int, int, int), bool> TranceMotions = new();
         internal static string LastMotions = "";
 
-        public static void Motions_Prefix(global::Last.Battle.InstantiateManager __instance, int characterStatusId, int jobId,
+        static bool HasMotions(global::Last.Battle.InstantiateManager im, int character, int job,
+                               global::Last.Defaine.ConditionType condition)
+        {
+            var key = (character, job, (int)condition);
+            if (TranceMotions.TryGetValue(key, out bool has)) return has;
+            var sprites = im.LoadPlayerMotions(character, job, condition);
+            if (sprites != null) foreach (var kv in sprites) { has = kv.Value != null; break; }
+            return TranceMotions[key] = has;
+        }
+
+        public static void Motions_Prefix(global::Last.Battle.InstantiateManager __instance, ref int characterStatusId, ref int jobId,
                                           ref global::Last.Defaine.ConditionType conditionType)
         {
             if (conditionType != global::Last.Defaine.ConditionType.Trance &&
                 conditionType != global::Last.Defaine.ConditionType.PermanentTrance) return;
             try
             {
-                var key = (characterStatusId, jobId, (int)conditionType);
-                if (!TranceMotions.TryGetValue(key, out bool has))
+                if (HasMotions(__instance, characterStatusId, jobId, conditionType)) return;
+                string who = $"character {characterStatusId} (job {jobId})";
+                if (HasMotions(__instance, TerraId, TerraJob, conditionType))
                 {
-                    var sprites = __instance.LoadPlayerMotions(characterStatusId, jobId, conditionType);
-                    if (sprites != null) foreach (var kv in sprites) { has = kv.Value != null; break; }
-                    TranceMotions[key] = has;
+                    characterStatusId = TerraId;
+                    jobId = TerraJob;
+                    LastMotions = who + ": no Trance motions of its own, Esper Terra's";
                 }
-                if (has) return;
-                conditionType = global::Last.Defaine.ConditionType.Non;
-                LastMotions = $"character {characterStatusId} (job {jobId}): no Trance motions, its own kept";
+                else
+                {
+                    conditionType = global::Last.Defaine.ConditionType.Non;
+                    LastMotions = who + ": no Trance motions (Terra's neither), its own kept";
+                }
                 Plugin.L.LogInfo("[wc] Morph: " + LastMotions);
             }
             catch (Exception e) { WcRunner.WarnOnce("trance-motions", e); }

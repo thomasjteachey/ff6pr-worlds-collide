@@ -925,10 +925,11 @@ can be switched to at the title screen; "Play without a seed" = the game's own d
   usable at morph points > 7 as in vanilla. A non-Terra holder (-com deals Morph to any character)
   Morphing in battle threw in the game's InstantiateManager.ChangePlayerMotions: the Trance motions are
   Terra's alone and it takes their first sprite unchecked (decompiled tools/decomp/trance_any), so
-  TranceConditionFunction.Start stopped (no Trance, no gauge). WcEvents.Motions_Prefix keeps a character
-  with no Trance motions in its own sprites; the PC test 2026-12-17 (harness `wcmorph party 15`, then
-  `act pN 8 0 pN`: Sabin and Relm in Trance, gauges shown, Trance ended on time, Locke's menu listing
-  Trance; no exceptions). (8) The forest's walk to the healing spring (ev_e_0158) is cut,
+  TranceConditionFunction.Start stopped (no Trance, no gauge). WcEvents.Motions_Prefix gives a character
+  with no Trance motions Terra's (character 1, job 1): whoever Morphs turns into Esper Terra, as on the
+  SNES, and back when Trance ends. The PC test 2026-12-17 (harness `wcmorph party 15`, then
+  `act pN 8 0 pN`): Sabin and Relm in Trance as Esper Terra, gauges shown, Trance ended on time and
+  both back in their own sprites, Locke's menu listing Trance; no exceptions. (8) The forest's walk to the healing spring (ev_e_0158) is cut,
   as WC deletes it (the spring itself stays). Not matched: SNES WC starts the burning house by
   sleeping at Thamasa's inn (in either world); here it stays the house's door. Offline:
   tests/test_wc.py (8 new tests). In-game check requests (`seed=kittest3;preset=moogle cup;
