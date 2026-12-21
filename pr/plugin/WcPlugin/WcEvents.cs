@@ -60,6 +60,7 @@ namespace WorldsCollide.PR
             }
             PrKit.EventSystemCalls.RegisterExact(h, "バトル加入：ガウ", VeldtJoinCall);
             PrKit.EventSystemCalls.RegisterExact(h, WcTimer.EndingCall, EndingCall);
+            PrKit.EventSystemCalls.RegisterExact(h, "RTS：操作パーティ切替", NarshePartySwitch);
             // trace (tests): instruction handlers returning int (MainCore.Execute returns a
             // Nullable<int>, and hooking it broke the VM)
             foreach (var (t, n) in new (Type, string)[]
@@ -400,6 +401,25 @@ namespace WorldsCollide.PR
             WcTimer.Finish();
             WcArchipelago.Goal();
             return null; // the ending's native instruction still runs
+        }
+
+        static int? NarshePartySwitch(MainCore mc)
+        {
+            const int Snowfield = 19, EsperDefense = 41;
+            const int CurrentSlot = 4, PartyCount = 5; // PR's RTS scenario variables
+            if (!WcGame() || UserDataManager.Instance()?.CurrentMapId != Snowfield ||
+                Flag(DataStorage.Category.kScenarioFlag3, EsperDefense) != 1)
+                return null;
+
+            var storage = DataStorage.Instance;
+            // The defense setup always records three slots, even when formation left the third
+            // empty. Fix the count before the native switch reads it, including on existing seeds.
+            // If already on slot 3, let the native three-slot cycle wrap to slot 1 first.
+            if (storage.Get(DataStorage.Category.kScenarioVariable, PartyCount) == 3 &&
+                storage.Get(DataStorage.Category.kScenarioVariable, CurrentSlot) < 2 &&
+                !SlotMembers(UserDataManager.CorpsSlot.Slot3).Any(member => member != null && member.CharacterId > 0))
+                storage.Set(DataStorage.Category.kScenarioVariable, PartyCount, 2);
+            return null;
         }
 
         static int RunSystemCall(MainCore mc, string command)
