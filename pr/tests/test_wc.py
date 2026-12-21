@@ -2233,12 +2233,12 @@ class WcScripts(unittest.TestCase):
         self.assertEqual(st.get("ScenarioFlag1", 214), 1)
 
     def test_lone_wolf_mog_first_clears_the_cliff(self):
-        # talking to Mog first: the reward, then the vanilla end: the Lone Wolf falls and
-        # delete_trigger hides both, their talk triggers and the step trigger (entity 34) that
-        # pushes the party back (the user's playtest, 2026-12-17: a softlock on the cliff)
         st, _ = self.new_game()
         r = Run(self.script("sc_e_0438"), st, syscalls={"WC:gate lone_wolf": gate(True)})
         self.assertEqual(len(r.did("SysCall", "WC:reward lone_wolf 0")), 1)
+        calls = [op[2][0] for op in r.did("Call")]
+        self.assertEqual(calls[:3], [57, 189, 244], "pull the NPC up, then Lone Wolf falls, then clear the cliff")
+        self.assertLess(r.trace.index(r.did("SetPuppet")[-1]), r.trace.index(r.did("Msg", "WC_REWARD")[0]))
         puppets = {t[2][1] for t in r.did("SetPuppet")}
         self.assertTrue({32, 33, 27, 28, 34} <= puppets, puppets)
         fall = [t for t in r.did("SetPuppet") if t[2][1:3] == [33, 193]]   # puppet 5_00: his fall
@@ -2248,6 +2248,14 @@ class WcScripts(unittest.TestCase):
         self.assertEqual(r.did("Msg", "E0438_01_999_a_01") + r.did("Msg", "E0438_02_020_a_01"), [],
                          "no Mog's introduction")
         self.assertEqual(r.did("SysCall", "名前入力：モグ"), [])
+
+    def test_lone_wolf_recover_after_reward(self):
+        st, _ = self.new_game()
+        st.set(E.WC_FLAGS, E.CHECK_FLAGS["lone_wolf"], 1)
+        r = Run(self.script("sc_e_0438"), st)
+        self.assertEqual(r.did("SysCall", "WC:reward lone_wolf 0"), [])
+        self.assertEqual({t[2][1] for t in r.did("SetPuppet")}, {32, 33, 27, 28, 34})
+        self.assertEqual(st.get("ScenarioFlag1", 215), 1)
 
     def test_narshe_battle_has_no_tutorial(self):
         st, _ = self.new_game()
