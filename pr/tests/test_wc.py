@@ -2547,6 +2547,32 @@ class WcScripts(unittest.TestCase):
         self.assertEqual([t[2][0] for t in r.did("Call")][-1], 138, "blown away")
         st, msgs, r = feed(False, True)
         self.assertIn("E0943_00_540_a_06", msgs, "a vanilla game still wants Strago")
+        self.assertFalse(r.did("SysCall", "WC:ebots_rock_coral_count"))
+
+    def test_coral_chest_uses_key_item_count_after_empty_feeding(self):
+        # Issue #77, daily-2026-12-20: the inventory showed 22 but a lower event counter
+        # could cause every Coral to be eaten without opening the passage.
+        sc = self.script("sc_e_0943")
+        st, _ = self.new_game()
+        count = 0
+
+        def feed(gate_open=True, answer=0):
+            return Run(sc, st, answers=[answer], syscalls={
+                "WC:ebots_rock_coral_count": lambda state: state.set("ScenarioVariable", 7, count),
+                "WC:gate ebots_rock": gate(gate_open),
+            })
+
+        self.assertFalse(feed().did("RemoveItem"))
+        count = 22
+        st.set("ScenarioVariable", 7, 21)
+        self.assertFalse(feed(answer=1).did("SysCall", "WC:ebots_rock_coral_count"))
+        self.assertFalse(feed(gate_open=False).did("RemoveItem"))
+        self.assertEqual(st.get("ScenarioVariable", 7), 22)
+        st.set("ScenarioVariable", 7, 21)
+        r = feed()
+        self.assertEqual([op[2][:2] for op in r.did("SysCall", "WC:ebots_rock_coral_count")], [[47, 7]])
+        self.assertEqual([op[2][0] for op in r.did("RemoveItem")], [47])
+        self.assertEqual((st.get("ScenarioVariable", 7), st.get("MapLocalVariable", 1)), (0, 1))
 
     def test_recruit_stand_ins_give_once(self):
         # the user's playtest, 2026-11-12: the Zone Eater's Gogo stand-in could be talked to again
