@@ -160,7 +160,7 @@ def run(cmd, cwd, log):
 START_CALLS = 0x0C9A4F
 
 
-def battle_remap(p):
+def battle_remap(p, parties, vanilla, seeded):
     """WC's event battles that changed, as PR monster parties (idmap.party): {party: [parties]}.
 
     Boss / dragon / statue shuffles (-bbs -bbr -drloc -stloc -bmbd -srp3): the event that fought
@@ -168,10 +168,34 @@ def battle_remap(p):
     encounters (-fer): the pack keeps its place, its formations change. The PR's events name the
     party directly, so the plugin swaps it where they start the battle (External.Misc.CallEncount);
     several candidates = one at random (a party shared by two changed packs, or a 2-formation pack).
+    Return the remap and the SNES formation IDs of any parties built here.
     """
     import idmap as M
+    import port_encounters as E
     van, fin = p["vanilla"], p["final"]
     out = {}
+    added = {}
+    porter = None
+
+    def target(formation, source):
+        nonlocal porter
+        party = M.party(formation)
+        if party in parties.rows:
+            return party
+        ported = E.party_ids(formation, parties.rows)
+        if ported:
+            return ported[0]
+        if not E.formation(seeded, formation):
+            return source
+        if porter is None:
+            porter = E.EncounterPorter(vanilla, seeded, {"monster_party": parties}, print)
+        # WC can draw SNES formations for which PR has no row, such as in the Moogle Defense.
+        # Build them with the shared formation porter before putting their IDs in the seed.
+        party = E.next_party_id(formation, parties.rows, porter.vmp.rows)
+        template = dict(parties[source], script_name="0")
+        parties.rows[party] = porter.party_row(formation, template, party)
+        added[party] = formation
+        return party
 
     def add(old, new):
         if not any(van[old]):
@@ -180,7 +204,9 @@ def battle_remap(p):
             g = fin[new][k % len(fin[new])]
             if f == g and old == new:
                 continue
-            out.setdefault(M.party(f), set()).add(M.party(g))
+            source = M.party(f)
+            if source in parties.rows:
+                out.setdefault(source, set()).add(target(g, source))
 
     for old, new in p.get("replacements", {}).items():
         old, new = int(old), int(new)
@@ -191,7 +217,7 @@ def battle_remap(p):
         if pack not in replaced and van[pack] != fin[pack]:
             add(pack, pack)
     # a party mapped to itself among others stays a candidate; one mapped only to itself is dropped
-    return {str(k): sorted(v) for k, v in sorted(out.items()) if v != {k}}
+    return {str(k): sorted(v) for k, v in sorted(out.items()) if v != {k}}, added
 
 
 EVENT_LOOK_BASE = 20000  # parties for swapped event battles fought on the event's own background
@@ -520,16 +546,19 @@ def generate(a, flags, out):
     # the parties they fight on the event's own background are added to monster_party below
     packs = os.path.splitext(dump)[0] + "_packs.json"
     pk = json.load(open(packs, encoding="utf-8")) if os.path.exists(packs) else None
-    remap = battle_remap(pk) if pk else None
+    remap, event_formations = {}, {}
     look_sources = {}
     parties_final = None
     for t in sorted(set(L.MANAGED_TABLES) | set(port_tables)):
         table, changed = L.full_table(t, os.path.join(port_master, t + ".csv"))
         if t == "monster_party":
             parties_final = table
-        if t == "monster_party" and remap:
+        if t == "monster_party" and pk:
+            remap, event_formations = battle_remap(pk, table, S.Rom(P.VANILLA_ROM), S.Rom(rom))
             remap, looks = event_looks(remap, table, port_dir, look_sources)
-            log.write(f"swapped event battles: {len(remap)} parties, {looks} fought on their event's background\n")
+            changed.update(event_formations)
+            log.write(f"swapped event battles: {len(remap)} parties, {len(event_formations)} new formations, "
+                      f"{looks} fought on their event's background\n")
         dest = os.path.join(out, *L.MASTER_PATH.split("/"), t + ".csv")
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         with open(dest, "w", encoding="utf-8", newline="") as f:
@@ -726,15 +755,15 @@ def generate(a, flags, out):
     if scaling:
         info["ability_scaling"] = scaling
     if snes_ai:
-        # the event battles' own parties (look_sources: the party fought on the event's background):
-        # their formation, and the SNES slot of each of their cells (their layout is their own)
-        if look_sources and parties_final is not None:
-            import types
+        # New formations and event-background copies have their own slot layouts.
+        if (look_sources or event_formations) and parties_final is not None:
             form = snes_ai["formations"]
-            extra = {int(p): form[src] for p, src in look_sources.items() if src in form and int(p) not in form}
+            formations = form | event_formations
+            extra = event_formations | {int(p): formations[src] for p, src in look_sources.items()
+                                        if src in formations and int(p) not in formations}
             form.update(extra)
-            snes_ai["party_slots"].update(port_ai.party_slots(types.SimpleNamespace(data=S.rom_bytes(rom)), parties_final, extra,
-                                                              snes_ai.setdefault("party_members", {})))
+            snes_ai["party_slots"].update(port_ai.party_slots(S.Rom(rom), parties_final, extra,
+                                                             snes_ai.setdefault("party_members", {})))
         info["snes_ai"] = snes_ai   # the plugin runs these scripts (WcEnemyAi.cs)
     info.update(tables=tables, messages=texts, files=sorted(files), unmanaged=len(unmanaged),
                 created=time.strftime("%Y-%m-%d %H:%M:%S"), seconds=round(time.time() - t0, 1))

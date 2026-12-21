@@ -5,6 +5,8 @@ using HarmonyLib;
 using Last.Interpreter;
 using Last.Management;
 using PrKit;
+using MasterManager = Last.Data.Master.MasterManager;
+using MonsterParty = Last.Data.Master.MonsterParty;
 
 namespace WorldsCollide.PR
 {
@@ -148,10 +150,17 @@ namespace WorldsCollide.PR
         {
             var s = WcSeeds.Active;
             if (s == null || s.Battles.Count == 0 || !s.Battles.TryGetValue(party, out var to) || to.Length == 0) return party;
-            if (to.Length == 1) return to[0];
             int h = party * 31;
             foreach (var c in s.SeedText ?? "") h = h * 33 + c;
-            return to[(h & 0x7fffffff) % to.Length];
+            int first = (h & 0x7fffffff) % to.Length;
+            var master = MasterManager.Instance;
+            // Older seeds can point at a SNES formation with no PR party (WC issue #68).
+            for (int i = 0; i < to.Length; i++)
+            {
+                int candidate = to[(first + i) % to.Length];
+                if (candidate > 0 && master?.GetData<MonsterParty>(candidate) != null) return candidate;
+            }
+            return party;
         }
 
         static bool Active() => Plugin.WcMode && WcSeeds.Active != null &&
