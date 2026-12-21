@@ -884,8 +884,7 @@ def zozo():
     return sc
 
 
-def talk_reward(name, at, module, done_flags, expect=None, hide=(), after_state=False, theme=None, blocked=(),
-                then=()):
+def talk_reward(name, at, module, done_flags, expect=None, hide=(), after_state=False, theme=None):
     """A recruit scene as a WC check: in a WC game, talking gives the seed's reward right away
     (WC strips these cutscenes) if the check's gate is met, and sets the scene's vanilla done
     flags so the room's map script leaves its NPC out from the next load on; gate closed:
@@ -896,8 +895,7 @@ def talk_reward(name, at, module, done_flags, expect=None, hide=(), after_state=
     2026-11-12). after_state: the vanilla code branches on its own done flag (Mt. Zozo's door
     into Cyan's room) and runs once the check is done.
     hide: the stand-in's entity ids, hidden after the reward (and its party pick) as WC
-    deletes the NPC (Gogo, Umaro). then: ops run after the reward, before the Exit (the vanilla
-    scene's own ending that clears the room: the Lone Wolf's fall)."""
+    deletes the NPC (Gogo, Umaro)."""
     sc = S.load(name)
     ms = sc["Mnemonics"]
     if expect:
@@ -905,9 +903,8 @@ def talk_reward(name, at, module, done_flags, expect=None, hide=(), after_state=
     gone = [S.op("Call", i=["@wc_hide_npc"])] if hide else []
     S.hook(sc, at, "wc_" + module, [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
-    ] + [if_flag(*f, 1, "@closed") for f in blocked] + [
         if_flag(WC_FLAGS, CHECK_FLAGS[module], 1, "@vanilla" if after_state else "@closed"),
-    ] + gate(module, "@closed") + give(module, done_flags, theme=theme) + gone + list(then) + [
+    ] + gate(module, "@closed") + give(module, done_flags, theme=theme) + gone + [
         S.op("Exit"),
         S.label("closed"),
         S.op("Exit"),
@@ -1749,25 +1746,32 @@ def skip_at(sc, at, label="wc_skip"):
 
 
 def lone_wolf():
-    """The Lone Wolf chase's end on Narshe's cliffs (WC event/lone_wolf.py, gate Mog; map 20):
-    Mog's scene (sc_e_0438) gives the seed's first reward instead of Mog (ScenarioFlag1 215).
-
-    Then the vanilla scene's own end, as SNES WC keeps it (lone_wolf.py copies the fall after its
-    reward): the Lone Wolf falls (call 189) and delete_trigger (call 244) hides Mog, the Lone
-    Wolf, both talk triggers and entity 34, the step trigger that pushes the party back while
-    the two hang there (sc_e_0437_0). Exiting right after the reward left all of them up: the
-    Lone Wolf never fell and the party couldn't leave the cliff (the user's playtest,
-    2026-12-17: "if i talk to mog first, lone wolf doesn't fall down and i can't leave")."""
-    vanilla = S.load("sc_e_0438")
-    ms = vanilla["Mnemonics"]
-    assert ms[41]["operands"]["iValues"][0] == 189 and ms[43]["mnemonic"] == "Wait" \
+    """Helping the hanging NPC on Narshe's cliffs gives WC's first Lone Wolf reward."""
+    sc = S.load("sc_e_0438")
+    ms = sc["Mnemonics"]
+    assert ms[1]["mnemonic"] == "SysCall" and ms[6]["operands"]["iValues"][0] == 57 \
+        and ms[41]["operands"]["iValues"][0] == 189 and ms[43]["mnemonic"] == "Wait" \
         and ms[49]["mnemonic"] == "Calc" and ms[50]["operands"]["iValues"][0] == 244 \
         and ms[244]["label"] == "delete_trigger" and ms[248]["operands"]["iValues"][:2] == [3, 34], \
-        "Mog's scene end changed"
-    end = S.copy_ops(vanilla, 41, 42) + S.copy_ops(vanilla, 43, 44) + S.copy_ops(vanilla, 49, 51)
-    # WC ("Play Song Mog"): Mog's theme, or the reward character's
-    return talk_reward("sc_e_0438", 1, "lone_wolf", [("ScenarioFlag1", 215)], expect="SysCall", theme=48,
-                       blocked=[("ScenarioFlag1", 216)], then=end)
+        "Mog's rescue scene changed"
+    saved_moogle = ("ScenarioFlag1", 215)
+    clear_cliff = S.copy_ops(sc, 49, 51)
+    rescue = S.copy_ops(sc, 6, 7) + S.copy_ops(sc, 41, 42) + S.copy_ops(sc, 43, 44)
+    # Clear the cliff before handing off to the reward dialog or party selection.
+    S.hook(sc, 1, "wc_lone_wolf", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        if_flag("ScenarioFlag1", 216, 1, "@closed"),  # chose Lone Wolf
+        if_flag(WC_FLAGS, CHECK_FLAGS["lone_wolf"], 1, "@recover"),
+    ] + gate("lone_wolf", "@closed") + rescue + clear_cliff + give("lone_wolf", [saved_moogle], theme=48) + [
+        S.op("Exit"),
+        S.label("recover"),
+        # An older build could leave the triggers live after marking the reward collected.
+        flag(*saved_moogle),
+    ] + clear_cliff + [
+        S.label("closed"),
+        S.op("Exit"),
+    ])
+    return sc
 
 
 def lone_wolf_confront():
