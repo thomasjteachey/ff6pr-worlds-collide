@@ -61,6 +61,7 @@ namespace WorldsCollide.PR
             PrKit.EventSystemCalls.RegisterExact(h, "バトル加入：ガウ", VeldtJoinCall);
             PrKit.EventSystemCalls.RegisterExact(h, WcTimer.EndingCall, EndingCall);
             PrKit.EventSystemCalls.RegisterExact(h, "RTS：操作パーティ切替", NarshePartySwitch);
+            PrKit.EventSystemCalls.RegisterExact(h, "WC:ebots_rock_coral_count", SyncCoralCount);
             // trace (tests): instruction handlers returning int (MainCore.Execute returns a
             // Nullable<int>, and hooking it broke the VM)
             foreach (var (t, n) in new (Type, string)[]
@@ -1510,6 +1511,19 @@ namespace WorldsCollide.PR
             bool open = GateOpen(module);
             SetWcFlag(Scratch, open ? 1 : 0);
             Plugin.L.LogInfo($"[wc] gate {module}: {(open ? "open" : "closed")} (character gating {(gating ? "on" : "off")}, gate {c?.Gate})");
+        }
+
+        // Ebot's Rock checks a scenario variable, but the Key Items menu reads the inventory.
+        // Reconcile the two immediately before the feeding branch, including on existing saves.
+        static int? SyncCoralCount(MainCore core)
+        {
+            var storage = DataStorage.Instance;
+            if (storage == null) return 0;
+            var items = UserDataManager.Instance()?.importantOwendItems;
+            var operands = core.op.iValues;
+            int count = items != null && items.TryGetValue(operands[0], out var coral) ? coral?.Count ?? 0 : 0;
+            storage.Set(DataStorage.Category.kScenarioVariable, operands[1], count);
+            return 0;
         }
 
         static void SetVar(int index, int value)
