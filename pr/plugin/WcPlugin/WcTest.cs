@@ -3037,6 +3037,9 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                 var originalParty = new List<int>();
                 int walkable = 0, looks = 0, fightsSeen = 0;
                 bool inFight = false, marshalTalked = false, rewardSeen = false, knockedOut = false, partyChecked = false;
+                bool testSoldier = req.TryGetValue("soldier", out var soldierMode), soldierStarted = false;
+                int soldierParty = -1;
+                float soldierAt = -1;
                 int afterReward = 0, afterParty = 0;
                 float fightAt = -1;
                 string last = "";
@@ -3080,7 +3083,16 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                         float now = Time.realtimeSinceStartup;
                         if (b != null && b.IsBattle())
                         {
-                            if (!inFight) { inFight = true; knockedOut = false; fightAt = now; fightsSeen++; Plugin.L.LogInfo($"[wc test] moogles: fight {fightsSeen}: party {b.MonsterParty?.Id} ({WcBattles.LastSwap})"); }
+                            if (!inFight)
+                            {
+                                inFight = true;
+                                knockedOut = false;
+                                fightAt = now;
+                                fightsSeen++;
+                                Plugin.L.LogInfo($"[wc test] moogles: fight {fightsSeen}: party {WcBattles.BuiltParty} ({WcBattles.LastSwap})");
+                                if (soldierStarted)
+                                    Check(WcBattles.BuiltParty == soldierParty, $"moogles: soldier fought party {WcBattles.BuiltParty} (expected {soldierParty})");
+                            }
                             else if (now - fightAt > 4)
                             {
                                 var j = b.BattleEndJugment;
@@ -3150,7 +3162,33 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                             Plugin.L.LogInfo($"[wc test] moogles: rewarded after {fightsSeen} fights ({WcEvents.LastReward})");
                         }
                         if (rewardSeen && ++afterReward > 15) end = true;
-                        if (partyChecked && ++afterParty > 5) end = true;
+                        if (testSoldier && partyChecked && main == "Player" && !busy && !soldierStarted)
+                        {
+                            const int vanillaSoldier = 18;
+                            if (soldierMode == "legacy")
+                            {
+                                WcSeeds.Active.Battles[vanillaSoldier] = new[] { 284 };
+                                soldierParty = vanillaSoldier;
+                            }
+                            else
+                            {
+                                var replacements = WcSeeds.Active.Battles.GetValueOrDefault(vanillaSoldier);
+                                Check(replacements?.Length == 1, "moogles: the seed has one shuffled soldier fight");
+                                soldierParty = replacements?.FirstOrDefault() ?? -1;
+                            }
+                            soldierStarted = true;
+                            soldierAt = now;
+                            Check(WcEvents.RunScript("sc_e_1081"), "moogles: the first soldier's contact script started");
+                            // This plan watches and ends the battle while the event is still running.
+                            WcEvents.Running = false;
+                        }
+                        if (soldierStarted && (now - soldierAt > 30 || (fightsSeen > 0 && !inFight && !busy && main == "Player")))
+                        {
+                            Check(fightsSeen == 1, $"moogles: the soldier started one battle ({fightsSeen})");
+                            Check(!inFight && !busy && main == "Player", "moogles: control returned to the party after the soldier fight");
+                            end = true;
+                        }
+                        if (!testSoldier && partyChecked && ++afterParty > 5) end = true;
                         // A shuffled Marshal with a counter-loop battle script may ignore the
                         // harness's forced win even after every monster is knocked out. Reaching
                         // that seventh fight proves the complete field event; do not idle to the
