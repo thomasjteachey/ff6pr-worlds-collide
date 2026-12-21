@@ -140,7 +140,7 @@ namespace WorldsCollide.PR
         }
 
         // Kefka at Narshe: one recruit -> "Hurry! Find another ally!", nothing else; then with the
-        // seed's party: no tutorial, the two-party formation, the battle set up
+        // seed's party: no tutorial, two parties, and repeated swaps on the snowfield
         static List<(float, Func<bool>)> Plan_narshe_parties(string name)
         {
             const int Snowfield = 19;
@@ -172,32 +172,58 @@ namespace WorldsCollide.PR
                 }),
                 (2f, RunWith("sc_e_0256", "narshe_parties", 0)),   // "Are you ready?": yes (no tutorial question after)
             };
-            bool reported = false;
             for (int k = 0; k < 30; k++)
             {
                 bool last = k == 29;
                 steps.Add((2f, () =>
                 {
-                    if (reported) return false;
                     Plugin.L.LogInfo($"[wc test] narshe_parties: {ScriptState()}, parties asked {WcEvents.PartiesOrganized}, SF1 137 {F1(137)}, SF3 41 {F3(41)}");
                     bool setUp = F1(137) == 1 && F3(41) == 1 && (UserDataManager.Instance()?.CurrentMapId ?? -1) == Snowfield && !WcEvents.EventBusy();
                     if (!setUp && !last) return true;
-                    reported = true;
                     var corps = UserDataManager.Instance()?.corpsList;
                     var ids = new List<string>();
                     for (int i = 0; corps != null && i < corps.Count; i++) ids.Add($"{corps[i].CharacterId}:{(int)corps[i].Id}");
                     Check(!Said("E0256_01_999_a_01") && !Said("E0256_01_999_a_03"), $"narshe_parties: no battle tutorial; lines {Lines()}");
                     Check(WcEvents.PartiesOrganized == 2, $"narshe_parties: the formation asked for {WcEvents.PartiesOrganized} parties (want 2); corps [{string.Join(" ", ids)}]");
                     Check(setUp, $"narshe_parties: the battle set up on the snowfield (SF1 137 {F1(137)}, SF3 41 {F3(41)}; {ScriptState()})");
-                    // the other parties the field remembers (drawn on their map until forgotten)
-                    int before = Last.Map.SaveMapManager.Instance?.SaveData?.OtherPartyDataList?.Count(p => p != null) ?? -1;
-                    WcEvents.ClearOtherParties();
-                    int after = Last.Map.SaveMapManager.Instance?.SaveData?.OtherPartyDataList?.Count(p => p != null) ?? -1;
-                    Check(after == 0, $"narshe_parties: other parties remembered during the battle: {before} ({WcEvents.LastOtherParties}); after WC:one_party {after}");
-                    return false;
+                    if (setUp)
+                        plan.InsertRange(0, NarshePartySwaps(PartyIds()));
+                    return setUp;
                 }));
             }
             return steps;
+        }
+
+        static IEnumerable<(float, Func<bool>)> NarshePartySwaps(List<int> firstParty)
+        {
+            List<int> secondParty = null;
+            // The field's resident script runs the same switch as the player's party-switch input.
+            for (int swap = 1; swap <= 3; swap++)
+            {
+                int number = swap;
+                yield return (0f, RunWith("sc_sht_corps", $"narshe_parties: swap {number}"));
+                yield return (3f, () =>
+                {
+                    var party = PartyIds();
+                    int active = Fl(DataStorage.Category.kScenarioVariable, 4);
+                    bool expected = number == 1 ? !party.SequenceEqual(firstParty) :
+                        party.SequenceEqual(number == 2 ? firstParty : secondParty);
+                    if (number == 1) secondParty = party;
+                    bool switched = !WcEvents.EventBusy() && active == number % 2 && party.Count > 0 && expected;
+                    Check(switched,
+                          $"narshe_parties: swap {number} reached slot {active + 1}, party [{string.Join(" ", party)}]; {ScriptState()}");
+                    return switched;
+                });
+            }
+            yield return (0f, () =>
+            {
+                // The other parties the field remembers (drawn on their map until forgotten).
+                int before = Last.Map.SaveMapManager.Instance?.SaveData?.OtherPartyDataList?.Count(p => p != null) ?? -1;
+                WcEvents.ClearOtherParties();
+                int after = Last.Map.SaveMapManager.Instance?.SaveData?.OtherPartyDataList?.Count(p => p != null) ?? -1;
+                Check(after == 0, $"narshe_parties: other parties remembered during the battle: {before} ({WcEvents.LastOtherParties}); after WC:one_party {after}");
+                return false;
+            });
         }
 
         // the kit harness's picture of the game (its "shot" command) into the game's folder, when
