@@ -5009,13 +5009,20 @@ def ebots_rock_chest():
     nobody. The PR's chest kept the party check, so a WC party without Strago in it could not
     get past with plenty of coral (the user, 2026-12-17: 32 coral). In a WC game: the gate met,
     the chest is stuffed (on at 15); not met, it pushes the party back and keeps the coral (on
-    at 44) instead of eating it."""
+    at 44) instead of eating it. Read the Coral inventory after the player agrees to feed the
+    chest so a stale cave counter cannot turn a full offering into a partial one."""
     sc = S.load("sc_e_0943")
     ms = sc["Mnemonics"]
-    assert ms[11]["operands"]["iValues"][:3] == [7, 22, 36] and ms[12]["operands"]["iValues"][:3] == [206, 1, 15] and \
+    assert ms[10]["mnemonic"] == "Branch" and ms[10]["operands"]["iValues"][:3] == [7, 0, 33] and \
+        ms[11]["operands"]["iValues"][:3] == [7, 22, 36] and ms[12]["operands"]["iValues"][:3] == [206, 1, 15] and \
         ms[14]["mnemonic"] == "BranchByCharacter" and ms[14]["operands"]["iValues"][:4] == [8, 1, 0, 36] and \
+        ms[29]["mnemonic"] == "RemoveItem" and ms[29]["operands"]["iValues"][0] == 47 and \
         ms[17]["operands"]["sValues"][0] == "E0943_00_540_a_07" and ms[44]["label"] and \
         ms[45]["mnemonic"] == "Call" and ms[45]["operands"]["iValues"][0] == 138, "coral chest changed"
+    S.hook(sc, 10, "wc_coral_count", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("SysCall", i=[47, 7], s=["WC:ebots_rock_coral_count"]),  # Coral content id, scenario counter
+    ])
     S.hook(sc, 14, "wc_coral_gate", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
     ] + gate("ebots_rock", "@closed") + [
