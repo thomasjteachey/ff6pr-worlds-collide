@@ -79,17 +79,66 @@ def lock_seed(out):
         raise SystemExit(1)
 
 
-def port_in_process(rom, name, log, out=None, status_links=None):
+# -cspr / -cpor (character sprites / portraits): WC's sprite id -> the PR character whose art it is (0-13 the party,
+# 14 Soldier = Biggs/Wedge's, 16 Leo, 17 Banon, 20 Ghost, 21 Kefka; Imp / Esper Terra / Merchant have no PR art of their
+# own and keep the character's). Portrait ids: 0-13, 15 Leo, 16 Banon, 17 Ghost, 18 Wedge/Vicks.
+SPRITE_ART = {**{i: i + 1 for i in range(14)}, 14: 31, 16: 16, 17: 15, 20: 17, 21: 33}
+PORTRAIT_ART = {**{i: i + 1 for i in range(14)}, 15: 16, 16: 15, 17: 17, 18: 31}
+
+
+def _gift(cid, num):
+    """A scripted chest's gift: the plugin's item / gil calls (they set the reward message's line; headless-tested)."""
+    import pr_script
+    return [pr_script.op("SysCall", s=[f"WC:item {cid} {num}" if cid != 1 else f"WC:gil {num}"]),
+            pr_script.op("Msg", s=["WC_REWARD"])]
+
+
+def seed_rules_of(flags, tiers=None):
+    """What a seed with these flags asks of the kit's porter beyond its ROM (seed_rules.SeedRules). tiers: WC's ability
+    scaling, as wc_run.py wrote it."""
+    import seed_rules
+    given = flags.split()
+
+    def arg(flag):
+        return given[given.index(flag) + 1].split(".") if flag in given[:-1] else []
+
+    def art(flag, donors):
+        ids = [int(x) for x in arg(flag) if x.isdigit()]
+        return {c + 1: donors[i] for c, i in enumerate(ids[:14]) if i in donors}
+
+    def renamed_or_redressed(originals):
+        """-ond draws the original name under each one: the characters -name or -cspr changed (the others keep the PR's
+        job title: both presets set -ond)"""
+        names, sprites = arg("-name"), arg("-cspr")
+        return {c for c, original in originals.items()
+                if c <= len(names) and names[c - 1] not in ("", original)
+                or c <= len(sprites) and sprites[c - 1].isdigit() and int(sprites[c - 1]) != c - 1}
+
+    return seed_rules.SeedRules(
+        live=True, gift=_gift, own_veldt=True, start_level=True, random_magic=True, skills_follow_commands=True,
+        event_formations=True,
+        everyone_learns=tuple(job for flag, job in (("-sel", 3), ("-bel", 6)) if flag in given),
+        sprites=art("-cspr", SPRITE_ART), portraits=art("-cpor", PORTRAIT_ART),
+        original_names=renamed_or_redressed if "-ond" in given else None,
+        sell_divisor=4 if "-ssf4" in given else 8 if "-ssf8" in given else 0 if "-ssf0" in given else 2,
+        bushido_charge_divisor=4 if "-fst" in given else 1,
+        control_always_hits="-scis" in given, level_lores="-llr" in given, free_scan="-scan" in given,
+        dances_never_stumble="-dns" in given, spell_tiers=tiers)
+
+
+def port_in_process(rom, name, log, out=None, status_links=None, flags="", tiers=None):
     """port.py's main in this process (it was a second Python: start-up and imports again, seconds
     under Proton on the Deck); its report goes to the log as before. `out`: the folder it ports
     into (a generation's own, in its .work folder); else the porter's shared mods/<name>.
-    status_links: the porter's linked statuses (profile.status_links; [] = none: -bnw links after its overlay)."""
+    status_links: the porter's linked statuses (profile.status_links; [] = none: -bnw links after its overlay).
+    flags, tiers: seed_rules_of."""
     import contextlib
     t = time.time()
     cwd = os.getcwd()
     try:
         os.chdir(ROOT)
         import port
+        import port_ai
         import profiles
         cls = profiles.Profile
         if out:
@@ -97,6 +146,9 @@ def port_in_process(rom, name, log, out=None, status_links=None):
         prof = cls()
         prof.rom, prof.mod_name = rom, name
         prof.rage_second_attack = True   # WC's Rage menu (menus/rage.py): a rage's second attack described
+        prof.seed = seed_rules_of(flags, tiers)
+        prof.dance_descriptions = "-dda" in flags.split()   # each dance lists its steps
+        port_ai.SNES_AI = True           # monsters run WC's own scripts in the plugin (port_ai shims)
         prof.rom_dialogue = False        # WC's text is its own (WC's dialog changes), not the porter's ROM dialogue step
         if status_links is not None:
             prof.status_links = status_links
@@ -487,19 +539,14 @@ def generate(a, flags, out):
 
     say("porting to the Pixel Remaster")
     name = "WCSeed"
-    os.environ["WC_FLAGS"] = flags    # flags some converters read (port_spells: -sel/-bel)
     # WC's ability scaling: the porter's AI compiler reads the tiers (tools/ai_compile.py SCALED)
     tiers = os.path.join(work, "wc_events_tiers.json")
-    if os.path.exists(tiers):
-        os.environ["WC_AI_TIERS"] = tiers
-    else:
-        os.environ.pop("WC_AI_TIERS", None)
-    os.environ["WC_SNES_AI"] = "1"    # monsters run WC's own scripts in the plugin (port_ai shims)
+    tiers = json.load(open(tiers, encoding="utf-8")) if os.path.exists(tiers) else None
     # this run's own port folder (it was the shared mods/WCSeed: two generations at once ported into
     # one folder and the first to finish deleted it under the other); same drive as out: files move
     port_dir = os.path.join(work, "port")
     bnw = "-bnw" in shlex.split(flags)
-    port_in_process(rom, name, log, port_dir, status_links=[] if bnw else None)
+    port_in_process(rom, name, log, port_dir, status_links=[] if bnw else None, flags=flags, tiers=tiers)
     import port_ai
     snes_ai = getattr(port_ai.port, "snes_ai", None)
     # WC's check NPCs show their reward (tools/wc_npcs.py), in the port's copies of their maps

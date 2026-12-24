@@ -7,7 +7,7 @@ every sprite WC's events set ({dump}_npcs.json: SNES map, NPC id, sprite); here 
 NPC is paired with the PR map entity (or entities: the PR keeps some NPCs in several event
 layers) that shows it, and the seed's copy of that map file shows the reward's PR art
 (the entity's asset_id, a mapobject id). A character's art follows WC's -cspr like the
-party's (port.port_wc_graphics).
+party's (port.port_character_art).
 
 The pairs were found from the SNES NPC's vanilla sprite and position, the PR map group of the
 check, and the PR entity showing that character there (2026-11-06; positions agree within a

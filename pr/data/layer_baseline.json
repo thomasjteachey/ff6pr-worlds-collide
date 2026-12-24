@@ -39,7 +39,7 @@
     "pr/tools/wc_bnw_overlay.py -> bnw": 24,
     "pr/tools/wc_bnw_random.py -> bnw": 41,
     "pr/tools/wc_bnw_sync.py -> bnw": 43,
-    "pr/tools/wc_bundle.py -> bnw": 4,
+    "pr/tools/wc_bundle.py -> bnw": 1,
     "pr/tools/wc_events.py -> bnw": 5,
     "pr/tools/wc_flags_export.py -> bnw": 8,
     "pr/tools/wc_seed.py -> bnw": 26
@@ -50,14 +50,6 @@
    "reason": "The bundle leaves other mods' tools out by name.",
    "where": {
     "pr/tools/wc_bundle.py -> ted": 1
-   }
-  },
-  {
-   "rule": "copies-kit",
-   "reason": "A copy of a kit tool. Next: only the kit's.",
-   "where": {
-    "pr/tools/flash_scan.py -> pr/tools/flash_scan.py": 1,
-    "pr/tools/snes_swdtech_charge.py -> pr/tools/snes_swdtech_charge.py": 1
    }
   },
   {
