@@ -82,6 +82,10 @@ BASES = {KOHLINGEN_WOR: KOHLINGEN_WOB, WOR_THRONE: WOB_THRONE}
 
 # the PR's map art (mapobject ids): a PR character's NPC sprite, and WC's other sprites
 CHARACTER_NPC = {**{c: 119 + c for c in range(1, 15)}, 15: 136, 16: 140, 17: 139, 31: 141, 33: 138}
+# -cspr (character sprites): WC's sprite id -> the PR character whose art it is (0-13 the party, 14 Soldier =
+# Biggs/Wedge's, 16 Leo, 17 Banon, 20 Ghost, 21 Kefka; Imp / Esper Terra / Merchant have no PR art of their own and keep
+# the character's)
+SPRITE_ART = {**{i: i + 1 for i in range(14)}, 14: 31, 16: 16, 17: 15, 20: 17, 21: 33}
 WC_SPRITE_NPC = {14: 141, 15: 135, 16: 140, 17: 136, 18: 134, 19: 223, 20: 139, 21: 138, 91: 96}
 
 
@@ -91,14 +95,13 @@ def files():
 
 
 def asset_for(sprite, flags):
-    """The PR art for a WC NPC sprite; a character's follows -cspr (port.WC_SPRITE_ART)."""
+    """The PR art for a WC NPC sprite; a character's follows -cspr (SPRITE_ART)."""
     if 0 <= sprite <= 13:
         donor = sprite + 1
         if "-cspr" in flags and flags.index("-cspr") + 1 < len(flags):
-            import port
             ids = [int(x) for x in flags[flags.index("-cspr") + 1].split(".") if x.isdigit()]
             if sprite < len(ids):
-                donor = port.WC_SPRITE_ART.get(ids[sprite], donor)
+                donor = SPRITE_ART.get(ids[sprite], donor)
         return CHARACTER_NPC.get(donor)
     return WC_SPRITE_NPC.get(sprite)
 

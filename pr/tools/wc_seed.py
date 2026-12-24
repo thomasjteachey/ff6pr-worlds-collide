@@ -79,10 +79,8 @@ def lock_seed(out):
         raise SystemExit(1)
 
 
-# -cspr / -cpor (character sprites / portraits): WC's sprite id -> the PR character whose art it is (0-13 the party,
-# 14 Soldier = Biggs/Wedge's, 16 Leo, 17 Banon, 20 Ghost, 21 Kefka; Imp / Esper Terra / Merchant have no PR art of their
-# own and keep the character's). Portrait ids: 0-13, 15 Leo, 16 Banon, 17 Ghost, 18 Wedge/Vicks.
-SPRITE_ART = {**{i: i + 1 for i in range(14)}, 14: 31, 16: 16, 17: 15, 20: 17, 21: 33}
+# -cpor (character portraits): WC's portrait id -> the PR character whose art it is (0-13 the party, 15 Leo, 16 Banon,
+# 17 Ghost, 18 Wedge/Vicks). Sprites: wc_npcs.SPRITE_ART.
 PORTRAIT_ART = {**{i: i + 1 for i in range(14)}, 15: 16, 16: 15, 17: 17, 18: 31}
 
 
@@ -97,6 +95,7 @@ def seed_rules_of(flags, tiers=None):
     """What a seed with these flags asks of the kit's porter beyond its ROM (seed_rules.SeedRules). tiers: WC's ability
     scaling, as wc_run.py wrote it."""
     import seed_rules
+    import wc_npcs
     given = flags.split()
 
     def arg(flag):
@@ -118,7 +117,7 @@ def seed_rules_of(flags, tiers=None):
         live=True, gift=_gift, own_veldt=True, start_level=True, random_magic=True, skills_follow_commands=True,
         event_formations=True,
         everyone_learns=tuple(job for flag, job in (("-sel", 3), ("-bel", 6)) if flag in given),
-        sprites=art("-cspr", SPRITE_ART), portraits=art("-cpor", PORTRAIT_ART),
+        sprites=art("-cspr", wc_npcs.SPRITE_ART), portraits=art("-cpor", PORTRAIT_ART),
         original_names=renamed_or_redressed if "-ond" in given else None,
         sell_divisor=4 if "-ssf4" in given else 8 if "-ssf8" in given else 0 if "-ssf0" in given else 2,
         bushido_charge_divisor=4 if "-fst" in given else 1,
