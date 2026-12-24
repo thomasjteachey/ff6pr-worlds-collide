@@ -3821,6 +3821,43 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
             stepAt = Time.realtimeSinceStartup;
         }
 
+        // the kit harness's seed (a test copy has none of its own, and New Game without one is the
+        // vanilla opening): made by the real generator and applied on the title, as the menu does
+        static string harnessSeed, harnessPrev;
+        internal static string SeedCommand(string[] a)
+        {
+            if (a.Length == 0)
+            {
+                if (WcGenerator.Running) return $"wcseed: making {harnessSeed}";
+                // the menu applies a finished seed only while it is the one watching the title
+                if (harnessSeed != null && WcSeeds.Active?.Id != harnessSeed && OnTitle())
+                {
+                    var made = WcSeeds.Load(harnessSeed);
+                    var failed = made == null ? $"{harnessSeed} can't be read: {WcGenerator.Status}" : WcSeeds.Apply(made);
+                    if (failed != null) return "error: " + failed;
+                }
+                return $"wcseed: active {WcSeeds.Active?.Id ?? "none"}";
+            }
+            if (WcGenerator.Running) return "error: a seed is being made";
+            if (a[0] == "drop")
+            {
+                if (harnessSeed == null) return "error: wcseed made no seed in this game";
+                var err = WcSeeds.Apply(harnessPrev != null ? WcSeeds.Load(harnessPrev) : null);
+                var dir = WcSeeds.DirFor(harnessSeed);
+                if (Directory.Exists(dir)) Directory.Delete(dir, true);
+                harnessSeed = null;
+                return err == null ? $"wcseed: dropped; active {WcSeeds.Active?.Id ?? "none"}" : "error: " + err;
+            }
+            if (!OnTitle()) return "error: wcseed makes a seed on the title screen";
+            string preset = string.Join(" ", a.Skip(1)), flags = "";
+            if (preset != "" && !WcScreen.Defs.Presets.TryGetValue(preset, out flags))
+                return $"error: no preset '{preset}' ({string.Join(", ", WcScreen.Defs.Presets.Keys)})";
+            if (harnessSeed == null) harnessPrev = WcSeeds.Active?.Id;
+            harnessSeed = WcSeeds.NewId(a[0]) + "-test";
+            var start = WcGenerator.Start(a[0], flags, WcSeeds.DirFor(harnessSeed));
+            return start == null ? $"wcseed: making {harnessSeed}" : "error: " + start;
+        }
+
         // live rows and Magicite files must match the seed folder
         static void Verify(WcSeeds.Seed s)
         {

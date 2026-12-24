@@ -423,6 +423,8 @@ namespace WorldsCollide.PR
             Lib.Patch(h);
             Harness.Register("wcrows", WcScreen.RowsCommand, "wcrows [n]: build the Worlds Collide screen's first page n times " +
                 "(as each frame and GUI pass does) and log the milliseconds per build and the seeds listed");
+            Harness.Register("wcseed", WcTest.SeedCommand, "wcseed [<seed> [preset]|drop]: on the title screen, make and apply a seed (about 15 s; " +
+                "wait with: until wcseed: active .*-test 150 check wcseed), then newgame starts it; drop: delete it and put the active seed back; no argument: the active seed");
             Harness.Register("wcmorph", WcEvents.MorphCommand, "wcmorph <character> [morph points]: deal a character Morph " +
                 "(command 9, as a seed does), set its morph points, and give the Trance command (8) as the field does");
         }
