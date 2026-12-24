@@ -448,19 +448,36 @@ namespace WorldsCollide.PR
         // the reward encounter takes event 01 (the user's seed, 2026-11-11: two fades, vanilla Gau
         // on the scene map, then the cave). WC (event/veldt.py) gives the reward in the battle
         // and leaves the party where it fought: both branches do that here when it is the
-        // reward encounter (Gau in the party, the check open); a Gau back from a Leap rejoins.
+        // reward encounter; a Gau back from a Leap rejoins.
+        // Who turns up is WC's rule (check_gau_appear_conditions, queue_gau_event): a Gau away
+        // after a Leap comes back himself; otherwise the reward does while the check is open and
+        // its gate is met (Gau recruited, or no -cg). Gau himself may be in the party or on the
+        // bench (issue 81: the port wanted him in the party, so a benched Gau never brought it).
         internal static bool VeldtRewardEncounter()
         {
-            if (!Plugin.WcMode || WcSeeds.Active == null || Flag(DataStorage.Category.kScenarioFlag4, WcGameFlag) != 1) return false;
+            if (!Plugin.WcMode || WcSeeds.Active?.Checks.ContainsKey("veldt") != true ||
+                Flag(DataStorage.Category.kScenarioFlag4, WcGameFlag) != 1) return false;
             if (Flag(DataStorage.Category.kScenarioFlag4, 31) == 1) return false;   // the check is done
-            return GauInParty();
+            return GateOpen("veldt") && !GauLeapt();
         }
 
-        static bool GauInParty()
+        internal static bool GauInParty()
         {
             var party = UserDataManager.Instance()?.GetPartyMemberData();
             if (party == null) return false;
             foreach (var c in party) if (c != null && c.characterStatusId == 12) return true;
+            return false;
+        }
+
+        // Gau recruited but gone after a Leap (SNES WC: recruited and not available). The PR takes a
+        // leapt Gau off the selectable roster, which is what its SetGauMode looks for; one left on
+        // the bench stays selectable
+        internal static bool GauLeapt()
+        {
+            if (!IsRecruited(12)) return false;
+            var owned = UserDataManager.Instance()?.OwnedCharacterList;
+            if (owned == null) return false;
+            foreach (var c in owned) if (c != null && c.characterStatusId == 12) return !c.IsEnableCorps;
             return false;
         }
 
@@ -474,7 +491,7 @@ namespace WorldsCollide.PR
             try
             {
                 if (VeldtRewardEncounter()) GrantVeldtBattleReward(__0);
-                else if (!GauInParty() && IsRecruited(12))
+                else if (GauLeapt())
                 {
                     // Gau back from a Leap: he rejoins where the battle is, as event 00 does (a
                     // private method of the game's: by reflection)

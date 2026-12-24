@@ -51,8 +51,28 @@ namespace WorldsCollide.PR
                         var text = MessageManager.Instance?.GetMessage("WC_REWARD", false) ?? "";
                         Check(WcEvents.Flag(DataStorage.Category.kScenarioFlag4, WcEvents.RewardLine) == 1 && text.Length > 0 && !text.Contains("<CT>"),
                               $"veldt_reward: the line waits for the battle window ('{text}')");
-                        // (a Gau back from a Leap, out of the party: the game's own rejoin. Not
-                        // reproduced here: turning his party entry off leaves him in the party)
+                        return true;
+                    }),
+                    // who turns up, by where Gau is (issue 81: a benched Gau never brought the reward)
+                    (0, () =>
+                    {
+                        void Done(int v) => DataStorage.Instance.Set(DataStorage.Category.kScenarioFlag4, 31, v);
+                        Done(0);
+                        WcVeldt.PlaceGau("bench");
+                        Check(!InParty(12) && !WcEvents.GauLeapt() && WcEvents.VeldtRewardEncounter(),
+                              $"veldt_reward: Gau on the bench (in the party {InParty(12)}, leapt {WcEvents.GauLeapt()}): the reward encounter");
+                        WcVeldt.PlaceGau("leapt");
+                        Check(!InParty(12) && WcEvents.GauLeapt() && !WcEvents.VeldtRewardEncounter(),
+                              $"veldt_reward: Gau away after a Leap (in the party {InParty(12)}, leapt {WcEvents.GauLeapt()}): Gau himself, not the reward");
+                        WcVeldt.PlaceGau("bench");
+                        Done(1);
+                        Check(!WcEvents.VeldtRewardEncounter(), "veldt_reward: the check done: nobody new turns up");
+                        Done(0);
+                        bool gating = WcSeeds.Active.Flags.Split(' ').Contains("-cg");
+                        SetFl(DataStorage.Category.kScenarioFlag4, WcEvents.Recruited + 12, 0);
+                        Check(WcEvents.VeldtRewardEncounter() == !gating, $"veldt_reward: Gau not recruited, character gating {gating}: the reward encounter {WcEvents.VeldtRewardEncounter()}");
+                        SetFl(DataStorage.Category.kScenarioFlag4, WcEvents.Recruited + 12, 1);
+                        Done(1);
                         return false;
                     }),
                 };
