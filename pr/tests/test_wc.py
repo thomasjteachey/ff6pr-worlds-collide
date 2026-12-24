@@ -1,8 +1,8 @@
 """Offline tests for the Worlds Collide port (pr/tools/wc_events.py and the WC plugin's flag use).
 
-The WC event scripts are built (wc_events.build, no seed needed) and run in a small model of
-the game's script machine (the instructions the WC scripts use; Branch/Jump/Call continue after
-their target, as the PR's interpreter does). Its flag storage is the PR's: scenario and treasure
+The WC event scripts are built (wc_events.build, no seed needed) and run in the kit's small model of
+the game's script machine (tools/script_machine.py; Branch/Jump/Call continue after their target, as
+the PR's interpreter does). Its flag storage is the PR's: scenario and treasure
 flags are one 1024-flag array each in four 256-flag segments (DataStorage.kScenarioFlags /
 kFlagSegment), so an index past 255 is a flag of the next segment. That is how the WC start's
 "ScenarioFlag1 297" (Morph's constant) set "after the collapse" (ScenarioFlag2 41) and every WC
@@ -41,13 +41,8 @@ def wc_test_source():
 sys.path.insert(0, os.path.join(PR, "tools"))
 import kitpath  # noqa: E402,F401  (the modding kit's tools, when it's this repository's kit/ submodule)
 import pr_script as S  # noqa: E402
+from script_machine import Run, SCENARIO, SEGMENT, State, TREASURE  # noqa: E402  (the kit's model of the script machine)
 import wc_events as E  # noqa: E402
-
-SEGMENT = 256
-SCENARIO = {"ScenarioFlag1": 0, "ScenarioFlag2": 1, "ScenarioFlag3": 2, "ScenarioFlag4": 3}
-TREASURE = {"TreasureFlag1": 0, "TreasureFlag2": 1, "TreasureFlag3": 2, "TreasureFlag4": 3}
-CMP = {"＝": lambda a, b: a == b, "≠": lambda a, b: a != b, "≧": lambda a, b: a >= b,
-       "≦": lambda a, b: a <= b, "＞": lambda a, b: a > b, "＜": lambda a, b: a < b}
 
 COLLAPSED = ("ScenarioFlag2", 41)     # "after the world's collapse": the merged towns' WoR state
 GOT_FALCON = ("ScenarioFlag2", 97)
@@ -55,119 +50,6 @@ BLACKJACK_RELEASED = ("TreasureFlag4", 135)   # OwnedTransportationData's flag (
 FALCON_RELEASED = ("TreasureFlag4", 136)
 NARSHE_EXIT = "sc_e_0001_0"           # script 1180: Narshe's south edge (map 20010)
 OPT_WHEEL, OPT_NEVER_MIND, OPT_FC = "E0412_00_119_c_01", "E0412_00_119_c_02", "E0559_00_119_c_01"
-
-
-class State:
-    """The game's DataStorage (flags, local variables, the last menu answer) and a party."""
-
-    def __init__(self):
-        self.scenario = [0] * (4 * SEGMENT)
-        self.treasure = [0] * (4 * SEGMENT)
-        self.vars = collections.defaultdict(int)
-        self.selection = 0
-        self.party = [1, 2, 3]
-
-    def _slot(self, cat, i):
-        if cat in SCENARIO:
-            return self.scenario, SCENARIO[cat] * SEGMENT + i
-        if cat in TREASURE:
-            return self.treasure, TREASURE[cat] * SEGMENT + i
-        return None, None
-
-    def get(self, cat, i):
-        if cat == "MessageSelection":
-            return self.selection
-        arr, k = self._slot(cat, i)
-        return arr[k] if arr is not None else self.vars[(cat, i)]
-
-    def set(self, cat, i, v):
-        arr, k = self._slot(cat, i)
-        if arr is not None:
-            arr[k] = v
-        else:
-            self.vars[(cat, i)] = v
-
-    def flag(self, f):
-        return self.get(*f)
-
-
-class Run:
-    """One script run: the instructions it went through, the menus it offered, how it ended."""
-
-    def __init__(self, sc, state, answers=(), syscalls=None, max_steps=20000, black=False, start=0):
-        self.ms = sc["Mnemonics"]
-        self.state = state
-        self.answers = list(answers)
-        self.syscalls = syscalls or {}
-        self.trace, self.offered, self.stack = [], [], []
-        self.end = None
-        self.black = black                  # the screen faded out (FadeOut / FadeIn)
-        self.black_lines = []               # lines that open while it is (nobody sees them)
-        pc, steps = start, 0
-        while pc < len(self.ms):
-            steps += 1
-            assert steps < max_steps, f"{sc['Name']} loops"
-            m = self.ms[pc]
-            mn, iv, sv = m["mnemonic"], m["operands"]["iValues"], m["operands"]["sValues"]
-            self.trace.append((pc, mn, iv, sv))
-            nxt = pc + 1
-            if mn == "Branch":
-                b = iv[1] if sv[2] == "imm" else state.get(sv[2], iv[1])
-                if CMP[sv[1]](state.get(sv[0], iv[0]), b):
-                    nxt = iv[2] + 1
-            elif mn == "Jump":
-                nxt = iv[0] + 1
-            elif mn == "Call":
-                self.stack.append(pc + 1)
-                nxt = iv[0] + 1
-            elif mn == "Return":
-                if not self.stack:
-                    self.end = ("Return",)
-                    break
-                nxt = self.stack.pop()
-            elif mn == "Exit":
-                self.end = (mn,)
-                break
-            elif mn == "ChangeScript":
-                self.end = (mn, sv[0])
-                break
-            elif mn == "ChangeMap":
-                self.end = ("ChangeMap", iv[0], iv[1], sv[0])
-                break
-            elif mn == "SetFlag":
-                state.set(sv[0], iv[0], 1)
-            elif mn == "ResetFlag":
-                state.set(sv[0], iv[0], 0)
-            elif mn == "Calc":
-                v = iv[1] if sv[2] == "imm" else state.get(sv[2], iv[1])
-                state.set(sv[0], iv[0], v if sv[1] == "←" else state.get(sv[0], iv[0]) + v)
-            elif mn == "Select":
-                keys = [k for k in sv if k]
-                self.offered.append(keys)
-                a = self.answers.pop(0) if self.answers else 0
-                state.selection = keys.index(a) if isinstance(a, str) else a
-            elif mn == "SysCall":
-                f = self.syscalls.get(sv[0])
-                if f:
-                    f(state)
-            elif mn in ("FadeOut", "FadeIn"):
-                self.black = mn == "FadeOut"
-            elif mn in ("Msg", "MsgFunfare") and self.black:
-                self.black_lines.append(sv[0])
-            elif mn == "BranchByLeader":
-                if state.party and state.party[0] == iv[0]:
-                    nxt = iv[1] + 1
-            elif mn == "BranchByCharacter":
-                present = iv[0] in state.party
-                if (iv[1] == 0 and present) or (iv[1] == 1 and not present):
-                    nxt = iv[3] + 1
-            elif mn == "BranchByNumOfMember":
-                if CMP[sv[0]](len(state.party), iv[1]):
-                    nxt = iv[2] + 1
-            pc = nxt
-
-    def did(self, mnemonic, s0=None):
-        return [t for t in self.trace if t[1] == mnemonic and (s0 is None or t[3][0] == s0)]
 
 
 def load(path):
