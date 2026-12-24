@@ -1,0 +1,79 @@
+{
+ "_doc": [
+  "The breaches of the levels shared -> game -> mod that the kit's tools/layer_check.py found here when it was added, by reason.",
+  "The rule: the kit's pr/docs/layers.md. This list may only shrink: fix one, then run the check with --update."
+ ],
+ "mod": "wc",
+ "upstream_modules": [
+  "args",
+  "constants",
+  "event",
+  "memory",
+  "objectives",
+  "version",
+  "wc"
+ ],
+ "generated": [
+  "pr/plugin/BnwRules/"
+ ],
+ "known": [
+  {
+   "rule": "mod-names-mod",
+   "reason": "The \"Use BNW Rules\" flag (-bnw): Brave New World's rules are a feature of this randomizer, built from its generated copy in pr/plugin/BnwRules, which its own CI job checks.",
+   "where": {
+    "pr/plugin/WcPlugin/Plugin.cs -> bnw": 6,
+    "pr/plugin/WcPlugin/WcBnwRules.cs -> bnw": 18,
+    "pr/plugin/WcPlugin/WcBnwShim.cs -> bnw": 2,
+    "pr/plugin/WcPlugin/WcEspers.cs -> bnw": 3,
+    "pr/plugin/WcPlugin/WcPlugin.csproj -> bnw": 2,
+    "pr/plugin/WcPlugin/WcPrCombat.cs -> bnw": 2,
+    "pr/plugin/WcPlugin/WcRewards.cs -> bnw": 7,
+    "pr/plugin/WcPlugin/WcSeeds.cs -> bnw": 2,
+    "pr/plugin/WcPlugin/WcSnesRules.cs -> bnw": 2,
+    "pr/plugin/WcPlugin/WcSteal.cs -> bnw": 3,
+    "pr/plugin/WcPlugin/WcSwdTech.cs -> bnw": 1,
+    "pr/plugin/WcPlugin/WcTest.cs -> bnw": 2,
+    "pr/plugin/WcPlugin/WcTestChecks/bnw_rules.cs -> bnw": 91,
+    "pr/tests/test_wc.py -> bnw": 16,
+    "pr/tests/test_wc_bnw_random.py -> bnw": 60,
+    "pr/tools/wc_bnw_overlay.py -> bnw": 24,
+    "pr/tools/wc_bnw_random.py -> bnw": 41,
+    "pr/tools/wc_bnw_sync.py -> bnw": 43,
+    "pr/tools/wc_bundle.py -> bnw": 4,
+    "pr/tools/wc_events.py -> bnw": 5,
+    "pr/tools/wc_flags_export.py -> bnw": 8,
+    "pr/tools/wc_seed.py -> bnw": 26
+   }
+  },
+  {
+   "rule": "mod-names-mod",
+   "reason": "The bundle leaves other mods' tools out by name.",
+   "where": {
+    "pr/tools/wc_bundle.py -> ted": 1
+   }
+  },
+  {
+   "rule": "copies-kit",
+   "reason": "A copy of a kit tool. Next: only the kit's.",
+   "where": {
+    "pr/tools/flash_scan.py -> pr/tools/flash_scan.py": 1,
+    "pr/tools/snes_swdtech_charge.py -> pr/tools/snes_swdtech_charge.py": 1
+   }
+  },
+  {
+   "rule": "copies-kit",
+   "reason": "Functions the kit now has too, from when this repository was first. The seed bundle ships this file, so the change needs a seed build to prove it.",
+   "where": {
+    "pr/tools/wc_bundle.py -> pr/tools/gen_bundle.py": 1,
+    "pr/tools/wc_gamedata.py -> pr/tools/gamedata.py": 4
+   }
+  },
+  {
+   "rule": "copies-kit",
+   "reason": "The seed screen this mod had before the kit's SeedScreen. The change needs the screen checked in the game.",
+   "where": {
+    "pr/plugin/WcPlugin/WcScreen.cs -> pr/plugin/PrKit/Seeds/SeedScreen.cs": 4
+   }
+  }
+ ]
+}
