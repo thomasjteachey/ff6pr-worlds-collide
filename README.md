@@ -98,6 +98,10 @@ v1.0 SNES ROM (`rom/vanilla/Final Fantasy III (USA).sfc`, for WC's data tables; 
 The plugin builds against your game's BepInEx (`-p:GameDir=<folder>` if it isn't
 `D:\SteamLibrary\steamapps\common\FINAL FANTASY VI PR`).
 
+What another mod could use belongs in the kit. This repository holds only what is Worlds Collide's own, and never uses another
+mod's code: see the kit's [three levels](https://github.com/thomasjteachey/ffpr-kit/blob/main/pr/docs/layers.md). CI checks it, and so
+does `python kit/pr/tools/layer_check.py --repo . --base origin/main`.
+
 ## Credits
 
 Worlds Collide by AtmaTek and its contributors (MIT). Brave New World by Synchysi and its
