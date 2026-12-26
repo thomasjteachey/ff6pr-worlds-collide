@@ -732,7 +732,7 @@ class BnwRandomizer:
     # --- prices ----------------------------------------------------------------------------------------------
     def prices(self):
         a, M = self.a, self.M
-        import port
+        import seed_rules
         custom = {int(k): v for k, v in self.wc.get("item_custom_values", {}).items()}
         rods = {56: 3, 53: 4, 54: 4, 55: 4, 58: 1.2, 57: 1.2}   # Poison, Fire, Ice, Thunder, Gravity, Pearl Rod
         rows = []
@@ -767,7 +767,7 @@ class BnwRandomizer:
             done.append(f"{lo}-{hi}% of BNW's")
         if not done:
             return
-        d = port.SELL_DIVISOR()
+        d = seed_rules.now().sell_divisor
         n = 0
         for i, (table, rid), old in rows:
             p = price[i] if price[i] > 2 else 0
