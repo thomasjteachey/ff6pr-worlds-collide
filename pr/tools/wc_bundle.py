@@ -93,10 +93,9 @@ ENTRY_TOOLS = ["wc_seed", "wc_gamedata", "pr_script", "port_chests", "wc_live", 
 # Skip optional modules used only by other porting profiles.
 OTHER_MOD_TOOLS = ("bnw_*.py", "port_bnw*.py", "profile_bnw.py", "port_boss_events.py",
                    "port_events.py", "bc_*.py", "ted_*.py", "profile_tedition.py")
-# Kit modules every port uses despite a name above: bnw_text reads the SNES description tables for the kit's base
-# profile (profiles.Profile.descriptions), port_events a mod's story-fight formations (port_ai imports it); without
-# them the generator fails "No module named ..." (WC 0.6.71's gate).
-KIT_SHARED_TOOLS = ("bnw_text", "port_events")
+# A kit module every port uses despite a name above: port_events, a mod's story-fight formations (port_ai imports it);
+# without it the generator fails "No module named ..." (WC 0.6.71's gate).
+KIT_SHARED_TOOLS = ("port_events",)
 
 
 def _other_mod(name):
@@ -717,8 +716,9 @@ def build(out):
     shutil.copy2(PRESETS, os.path.join(gen, "wc_presets.json"))
     os.makedirs(os.path.join(gen, "data"))
     import port_encounters   # vanilla monsters' boxes (coordinates only): grid parties' feet with no graphics in the input
-    import bnw_text      # the menu font's text table the description reader decodes with (data/vwf.tbl)
-    for path in (port_encounters.VANILLA_BOXES, port_encounters.SNES_PR_MAPS, bnw_text.VWF_TBL):
+    import ff6_text      # the menu font's text table the description reader decodes with (data/vwf.tbl)
+    areas = os.path.join(os.path.dirname(os.path.abspath(port_chests.__file__)), "..", "data", port_chests.AREAS_FILE)
+    for path in (port_encounters.VANILLA_BOXES, port_encounters.SNES_PR_MAPS, ff6_text.VWF_TBL, areas):
         shutil.copy2(path, os.path.join(gen, "data", os.path.basename(path)))
     # the PR's copies of vanilla AI in its battle scripts, by SNES origin: the port drops them where WC's AI runs
     # (port_ai.drop_vanilla_ai_remnants); without the table a seed keeps them. (A kit before ffpr-kit PR 83 looks
@@ -733,6 +733,11 @@ def build(out):
     import port_native_bits
     import port_native_counters
     for path in (port_native_bits.DATA, port_native_counters.DATA):
+        shutil.copy2(path, os.path.join(gen, "data", os.path.basename(path)))
+    # the kit's ties from SNES sounds to the remaster's: the ported AI's sound cues are looked up in them (port_ai), and
+    # without them a player's seed leaves those sounds out
+    import event_translate
+    for path in (event_translate.MAPS_FILE, event_translate.OVERRIDES_FILE):
         shutil.copy2(path, os.path.join(gen, "data", os.path.basename(path)))
     # no SNES ROM in the bundle: the generator is ROM-free (wc_seed.py ROMFREE), WC's input the
     # ROM's data tables only (tools/wc_basedata.py), made here from the ROM on this machine
