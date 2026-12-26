@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
-using WorldsCollide.PR;
+using PrKit.Multiworld;
 
 static partial class Program
 {
@@ -17,9 +17,9 @@ static partial class Program
         Check(ApClient.Urls("archipelago.gg:51234", 38281)[1] == "ws://archipelago.gg:51234", "ap: host:port");
         Check(ApClient.Urls("wss://example.org:4000", 38281).Single() == "wss://example.org:4000", "ap: a full url as typed");
         var own = new ApClient.NetItem { Player = 1, Location = 6001 };
-        Check(ApClient.GivenByCheck(own, 1, "item") && !ApClient.GivenByCheck(own, 1, "character") &&
-              !ApClient.GivenByCheck(new ApClient.NetItem { Player = 1, Location = -2 }, 1, "item") &&
-              !ApClient.GivenByCheck(new ApClient.NetItem { Player = 2, Location = 6001 }, 1, "item"), "ap: own items given by our checks aren't given twice");
+        Check(ApClient.FoundHere(own, 1) &&
+              !ApClient.FoundHere(new ApClient.NetItem { Player = 1, Location = -2 }, 1) &&
+              !ApClient.FoundHere(new ApClient.NetItem { Player = 2, Location = 6001 }, 1), "ap: own items given by our checks aren't given twice");
 
         var c0 = new ApClient();
         c0.Handle("[{\"cmd\":\"ReceivedItems\",\"index\":0,\"items\":[{\"item\":6001,\"location\":5,\"player\":2,\"flags\":1}]}]").Wait();
@@ -50,7 +50,7 @@ static partial class Program
         ApClient pr = null, finder = null, nobody = null;
         try
         {
-            pr = new ApClient { Host = "localhost", Port = port, Slot = "PRPlayer" };
+            pr = new ApClient { Game = "Final Fantasy 6 Worlds Collide", Host = "localhost", Port = port, Slot = "PRPlayer" };
             finder = new ApClient { Game = "ChecksFinder", Host = "localhost", Port = port, Slot = "Finder" };
             // the server takes a few seconds to start: the clients retry by themselves
             pr.Start();
@@ -95,7 +95,7 @@ static partial class Program
             Check(Wait(() => finder.TakeMessages().Any(m => m.Contains("PRPlayer") && m.Contains("goal")), 10) || pr.GoalSent, "ap: goal reached");
 
             // a wrong slot is refused and not retried
-            nobody = new ApClient { Host = "localhost", Port = port, Slot = "Nobody" };
+            nobody = new ApClient { Game = "Final Fantasy 6 Worlds Collide", Host = "localhost", Port = port, Slot = "Nobody" };
             nobody.Start();
             Check(Wait(() => nobody.State == "refused", 15) && nobody.LastError.Contains("InvalidSlot"), $"ap: a wrong slot is refused ({nobody.State} {nobody.LastError})");
         }
