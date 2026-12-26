@@ -57,6 +57,14 @@ and of the week on the Seed page (`daily-YYYY-MM-DD` / `weekly-YYYY-Www` with a 
 so anyone can race them and compare the hash); and a practice mode (Track > Practice: warps,
 World of Ruin, checks done / not done, boss refights; it marks the run as practice).
 
+Checks on the map: turn on **Track > Checks > Show checks on the map** to get a yellow dot on the
+world map, on the minimap and on the map menu, at each place with a check you can do now. It follows
+the Track menu's own rules: with character gating, a character's checks get dots once you find that
+character. A town or dungeon has one dot, which goes when its last open check is done, and each world
+shows its own. Checks you do from an airship (Search The Skies, the Floating Continent) are marked on
+that airship while it's parked. Off by default, remembered between games, and no part of the seed or
+its hash.
+
 Archipelago (multiworld): create your YAML for **Final Fantasy 6 Worlds Collide** with
 Treasuresanity off. For an archipelago.gg room, open **Worlds Collide → Seed → Archipelago
 (multiworld) → Join from room link** at the title screen. Enter the room URL and select your slot
