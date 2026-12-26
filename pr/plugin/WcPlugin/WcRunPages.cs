@@ -109,6 +109,12 @@ namespace WorldsCollide.PR
 
         static List<UiRow> RaceRows(bool title) => Ui(raceSeeds.Rows(title, ChangingSeed));
 
+        // the kit's `seedrun` test command
+        internal static void RegisterRunHarness() => new RunHarness
+        {
+            Timer = WcTimer.Run, Tracker = WcTracker.Run, Reset = WcSoftReset.Run, Pages = runPages, Races = raceSeeds, Dir = () => WcDataDir.Root,
+        }.Register();
+
         // --- the Track pages of the run (the kit's RunPages): Timer, Race, Summary, Spoilers, Practice --------
 
         static readonly RunPages runPages = new RunPages

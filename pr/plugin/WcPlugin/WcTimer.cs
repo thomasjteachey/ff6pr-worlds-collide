@@ -21,7 +21,7 @@ namespace WorldsCollide.PR
             On = () => Plugin.WcMode,
             Seed = () => WcSeeds.Active,
             Lib = () => WcSeeds.Library,
-            Testing = () => WcTestState.Running,
+            Testing = () => WcTestState.Running || PrKit.TestRun.Running,
             RacesDir = () => Path.Combine(WcDataDir.Root, "races"),
             // in the summary's order; the kinds' ids are run_timer.json's
             Kinds = new[]

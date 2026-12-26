@@ -902,10 +902,10 @@ namespace WorldsCollide.PR
                     if (!fontFound && Time.unscaledTime >= cornerFontTry) { cornerFontTry = Time.unscaledTime + 2; FindFont(); Styles(); }
                     GUI.Box(R(w - 250, 10, 236, 40), C(""), sPanel);
                     Label(w - 244, 10, 218, 40, corner, sCorner);
-                    if (WcTimer.Run.CornerRace() is (string gap, int sign))   // racing a friend's run: ahead or behind
+                    if (WcTimer.Run.CornerRace() is (string gap, int sign))   // racing a friend's run: ahead or behind, clear of the minimap
                     {
-                        GUI.Box(R(w - 250, 52, 236, 34), C(""), sPanel);
-                        Label(w - 244, 52, 218, 34, gap, sign < 0 ? sAhead : sign > 0 ? sBehind : sEven);
+                        GUI.Box(R(w - 440, 10, 186, 40), C(""), sPanel);
+                        Label(w - 434, 10, 168, 40, gap, sign < 0 ? sAhead : sign > 0 ? sBehind : sEven);
                     }
                 }
             }
