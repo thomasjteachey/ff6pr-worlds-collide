@@ -82,6 +82,12 @@ WC_GAME = 0                # this save is a Worlds Collide game (set by WC's sta
 GOT_FALCON = ("ScenarioFlag2", 97)   # "after obtaining the Falcon": WC sets IN_WOR + GOT_FALCON in the WoR
 COLLAPSED = ("ScenarioFlag2", 41)    # "after the world's collapse": the PR's merged WoB/WoR towns (40
                                      # maps: Narshe, Figaro...) show their WoR state with it = IN_WOR
+# The places the map menu names (ScenarioFlag4 132 up = gps_point.csv's map_flag 900 up). One flag serves both worlds;
+# never a WC flag.
+NARSHE_KNOWN = ("ScenarioFlag4", 132)
+CASTLE_EAST = ("ScenarioFlag4", 133)     # Figaro Castle in its own desert
+CASTLE_WEST = ("ScenarioFlag4", 134)     # Figaro Castle in Kohlingen's desert
+CASTLE_CAVE = ("ScenarioFlag4", 206)     # the World of Ruin: under the sand, reached through the cave
 
 # each check's done flag (WC's FinishCheck): WC_FLAGS index, by WC event module
 CHECK_FLAGS = {
@@ -173,9 +179,12 @@ TRACK_NAMES = {
 }
 RECRUITED = 100            # + character status id (1-14): joined in this WC game (the plugin sets these)
 SCRATCH = 131              # the plugin's answer to WC:gate (1 = the check may be done)
-LETE_AIRSHIP_REPAIRED = 132  # one-time repair for saves made after the old airship-less river exit
-COLLAPSING_HOUSE_REPAIRED = 133  # one-time field-control reset for saves made by the old short ending
-MT_KOLTS_REPAIRED = 134  # one-time map reload for saves with vanilla Vargas-scene puppets left behind
+# One-time repairs of old saves. Until 2026-12-26 they were ScenarioFlag4 132-134, which are the game's own map point
+# flags (gps_point.csv's map_flag 900-902): see NARSHE_KNOWN and CASTLE_EAST above.
+LETE_AIRSHIP_REPAIRED = 87     # for saves made after the old airship-less river exit
+COLLAPSING_HOUSE_REPAIRED = 88 # a field-control reset for saves made by the old short ending
+MT_KOLTS_REPAIRED = 89         # a map reload for saves with vanilla Vargas-scene puppets left behind
+FIGARO_CASTLE_SEEN = 90        # the party has been to Figaro Castle: the map menu may name it (castle_map_points)
 FIGARO_CAVE_INSIDE = 86    # in South Figaro cave's castle-side room: its ledge brings the Blackjack (south_figaro_cave_ledge)
 ARRIVE = 127               # a check's end changes map: the map's own script puts the party on SNES WC's cell (arrive_on_entry)
 PICK_PARTY = 99            # the plugin's answer to WC:reward: 1 = a character joined (the party pick follows)
@@ -230,7 +239,7 @@ START_FLAGS = [
     ("ScenarioFlag2", 201), ("ScenarioFlag2", 202), # Ebot's Rock open
     ("ScenarioFlag2", 171),   # the Ancient Castle found (no flashback at the entrance)
     ("ScenarioFlag2", 137),   # the moogle room in the WoR
-    ("ScenarioFlag2", 103),   # Rust-Rid for sale in Zozo
+    ("ScenarioFlag2", 103),   # Rust-Rid for sale in Zozo (in the World of Ruin only: mt_zozo_way_in)
     # Figaro Castle in the WoR (WC event/figaro_castle_wor.py, nikeah.py: the robbers' boat boarded,
     # the thieves at the cave's turtle): Gerad met at Nikeah, the ferry, South Figaro, the cave cleared
     ("ScenarioFlag2", 72), ("ScenarioFlag2", 73), ("ScenarioFlag2", 74), ("ScenarioFlag2", 75),
@@ -2803,6 +2812,7 @@ def lete_river():
     ] + give("lete_river") + [
         S.op("SetVehicle", i=[BLACKJACK, WOB_MAP, LETE_WASHUP[0], LETE_WASHUP[1], 1, 3]),
         flag("TreasureFlag4", 135),               # released / boardable
+        flag(WC_FLAGS, LETE_AIRSHIP_REPAIRED),    # nothing left to repair (wob_world_map)
     ] + out + [S.op("Exit")])
     return sc
 
@@ -2817,7 +2827,10 @@ def wob_world_map():
     2026-11-16 completed the check without moving the Blackjack; the first attempted fix used
     the SNES coordinate on PR's differently indexed world map.  A completed old save therefore
     gets the Blackjack at PR point 35's real tile.  The private repair flag prevents later world
-    map visits from moving an airship the player has since flown elsewhere."""
+    map visits from moving an airship the player has since flown elsewhere.  Until 2026-12-26 that
+    flag was NARSHE_KNOWN, which every later world-map load had set: a save that has it is left alone.
+
+    The map menu's Figaro Castle: castle_map_points."""
     sc = S.load("sc_map_10010")
     ms = sc["Mnemonics"]
     assert ms[1]["mnemonic"] == "ResetFlag" and ms[1]["operands"]["iValues"][0] == 171 \
@@ -2828,8 +2841,10 @@ def wob_world_map():
     S.hook(sc, 1, "wc_lete_airship_repair", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
         flag("ScenarioFlag3", 68),                # Terra's theme, not Narshe's (the music below)
+    ] + castle_map_points(moved=("ScenarioFlag1", 142)) + [
         if_flag(WC_FLAGS, CHECK_FLAGS["lete_river"], 0, "@vanilla"),
         if_flag(WC_FLAGS, LETE_AIRSHIP_REPAIRED, 1, "@vanilla"),
+        if_flag(*NARSHE_KNOWN, 1, "@vanilla"),
         S.op("SetVehicle", i=[BLACKJACK, WOB_MAP, LETE_WASHUP[0], LETE_WASHUP[1], 1, 3]),
         flag("TreasureFlag4", 135),
         flag(WC_FLAGS, LETE_AIRSHIP_REPAIRED),
@@ -4494,10 +4509,44 @@ def figaro_castle_map():
     assert ms[3]["operands"]["iValues"][:3] == [23, 0, 9] and ms[13]["operands"]["iValues"][0] == 9 and \
         ms[15]["label"] and ms[16]["mnemonic"] == "PlayBGM" and ms[16]["operands"]["iValues"][0] == 8, \
         "Figaro castle's music changed"
+    assert ms[74]["mnemonic"] == "SetFlag" and (ms[74]["operands"]["sValues"][0], ms[74]["operands"]["iValues"][0]) == CASTLE_EAST, \
+        "Figaro castle's map point changed"
     wc_jump(sc, 3, 15, "wc_castle_bgm")       # on at 16: the castle's theme
     wc_jump(sc, 21, 32, "wc_no_guards")       # on to the next independent group at index 33
-    wc_jump(sc, 72, 92, "wc_no_story")        # no Kefka/Edgar story triggers after the throne check
+    S.hook(sc, 72, "wc_no_story", [           # no Kefka/Edgar story triggers after the throne check
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        flag(WC_FLAGS, FIGARO_CASTLE_SEEN),   # vanilla's [74] names the castle on the map: castle_map_points does
+        S.op("Jump", i=[92]),
+    ])
     return sc
+
+
+def castle_map_points(moved, found=None):
+    """Which Figaro Castle the map menu names, set on every load of a world map. Vanilla keeps one pair of flags for both
+    worlds (CASTLE_EAST, CASTLE_WEST): its trips and its surfacing move the name, and the collapse scene clears it. A WC
+    game has two castles, one in each world, goes back and forth and never plays the collapse, so one world's trip named the
+    other world's castle on the wrong side of the desert. Here: the side this world's own castle is on (`moved`), once the
+    party has been there; under the sand (`found` clear) neither."""
+    ops = [
+        if_flag(*CASTLE_EAST, 1, "@castle_seen"),        # the game's own scenes named it (or an older save)
+        if_flag(*CASTLE_WEST, 0, "@castle_seen_end"),
+        S.label("castle_seen"),
+        flag(WC_FLAGS, FIGARO_CASTLE_SEEN),
+        S.label("castle_seen_end"),
+        reset(*CASTLE_EAST),
+        reset(*CASTLE_WEST),
+    ]
+    if found:
+        ops += [if_flag(*found, 0, "@castle_end"), reset(*CASTLE_CAVE)]
+    return ops + [
+        if_flag(WC_FLAGS, FIGARO_CASTLE_SEEN, 0, "@castle_end"),
+        if_flag(*moved, 1, "@castle_west"),
+        flag(*CASTLE_EAST),
+        S.op("Jump", i=["@castle_end"]),
+        S.label("castle_west"),
+        flag(*CASTLE_WEST),
+        S.label("castle_end"),
+    ]
 
 
 def figaro_throne_map():
@@ -4693,9 +4742,18 @@ def wor_figaro_stuck_map():
     ends stuck; the castle's gate (sc_e_0674_0) still lets the party out, onto a world map
     without the castle (the report 2026-12-02: "exiting figaro castle from the kohlingen side
     ... couldn't go back into the castle"). Placed, its doors take the party back in, where the
-    trip asks vanilla's restart (sc_e_1067_2)."""
+    trip asks vanilla's restart (sc_e_1067_2).
+
+    The map menu's Figaro Castle: castle_map_points (80: out of the sand, 81: at Kohlingen)."""
     sc = S.load("sc_map_10020")
     ms = sc["Mnemonics"]
+    assert ms[1]["mnemonic"] == "Branch" and ms[47]["operands"]["iValues"][:3] == [80, 0, 55] and \
+        ms[51]["operands"]["iValues"][:3] == [81, 1, 53], "WoR world map's start or castle changed"
+    S.hook(sc, 1, "wc_castle_points", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+    ] + castle_map_points(moved=("ScenarioFlag2", 81), found=("ScenarioFlag2", 80)) + [
+        S.op("Jump", i=["@vanilla"]),
+    ])
     assert ms[48]["operands"]["iValues"][:3] == [169, 1, 55] and ms[49]["operands"]["sValues"][0] == "ev_e_0674", \
         "WoR world map's castle changed"
     skip_at(sc, 48, "wc_stuck_castle")
@@ -4836,10 +4894,20 @@ def final_scene():
     return [(sc, S.path("sc_e_1002_1")), (lineup, S.path("sc_e_1002_5"))]
 
 
-def auction(name, announce, se, got, item, n, check):
-    """Jidoor's auction (WC event/auction_house.py; map 111): the sale of an esper (`name`)
+def auction_houses(name):
+    """The vanilla files of an auction script: the PR has a copy for each world's Jidoor (maps 111 and 288; both sell both
+    espers). Until 2026-12-26 only the first was changed, so the World of Ruin's house was closed for good (its vanilla
+    start asks for ScenarioFlag1 203) and never sold the seed's rewards; SNES WC changes both worlds' sales."""
+    files = S.all_paths(name)
+    rooms = sorted(os.path.basename(os.path.dirname(f)) for f in files)
+    assert rooms == ["Map_20151_6", "Map_20431_6"], f"{name}: {rooms}"
+    return files
+
+
+def auction(f, name, announce, se, got, item, n, check):
+    """Jidoor's auction (WC event/auction_house.py): the sale of an esper (`name`, one world's copy `f`)
     announces and gives the seed's n-th reward instead (the vanilla bidding and prices)."""
-    sc = S.load(name)
+    sc = S.load_path(f)
     ms = sc["Mnemonics"]
     key = ms[announce]["operands"]["sValues"][0]
     assert ms[announce]["mnemonic"] == "Msg" and key.endswith("_00_111_a_01") and ms[se]["mnemonic"] == "PlaySE" \
@@ -4860,7 +4928,11 @@ def auction_golem():
     """The Golem's sale (sc_e_0422: the auction's start, its random pick, the Golem): WC's reward2.
     At the start, WC's -adeh hint: the greeting every sale opens with (E0422_99_111_a_01) says
     whether an esper is still for sale."""
-    sc = auction("sc_e_0422", 37, 84, 85, 89, n=1, check="auction_2")
+    return [(golem_sale(f), f) for f in auction_houses("sc_e_0422")]
+
+
+def golem_sale(f):
+    sc = auction(f, "sc_e_0422", 37, 84, 85, 89, n=1, check="auction_2")
     ms = sc["Mnemonics"]
     assert ms[2]["mnemonic"] == "Branch" and ms[2]["operands"]["iValues"][0] == 203, "auction start changed"
     # WC's -anca (no talking chocobo / 1/1200 airship sales): the random pick (map-local 2) draws
@@ -4894,7 +4966,7 @@ def auction_golem():
 
 def auction_zona_seeker():
     """The Zona Seeker's sale (sc_e_0423): WC's reward1."""
-    return auction("sc_e_0423", 14, 77, 78, 82, n=0, check="auction_1")
+    return [(auction(f, "sc_e_0423", 14, 77, 78, 82, n=0, check="auction_1"), f) for f in auction_houses("sc_e_0423")]
 
 
 # the 8 dragons in WC's reward order: (check, PR "defeated" flag, ScenarioFlag2)
@@ -5385,6 +5457,53 @@ def zone_eater():
                        hide=(1,))
 
 
+def mt_zozo_way_in():
+    """Zozo's way to Mt. Zozo (WC event/mt_zozo.py mod_rust_rid_salesman, entrance_event_mod; map 383, one map for both
+    worlds): the World of Ruin's only.
+    * The Rust-Rid's seller (sc_npc_30510_1, WC's 0xDD:0x19): in the World of Balance "This place is dangerous!" and no
+      sale. In the World of Ruin the sale, or with -cg and Cyan not found yet (as once it's bought) the line about Mt. Zozo.
+    * The rusted door (ev_e_0732, sc_e_0732): SNES WC stands the drunk in the way to it in the World of Balance. Here
+      the door is rusted shut there, for a save that has the Rust-Rid or opened the door already too."""
+    out = []
+    sc = S.load("sc_npc_30510_1")
+    ms = sc["Mnemonics"]
+    assert ms[1]["operands"]["iValues"][:3] == [103, 1, 4] and ms[2]["operands"]["sValues"][0] == "N008_C00_383_04_01" and \
+        ms[5]["operands"]["iValues"][:3] == [105, 1, 8] and ms[6]["operands"]["sValues"][0] == "sc_e_0731" and \
+        ms[9]["operands"]["sValues"][0] == "E0731_00_383_a_01", "the Rust-Rid's seller changed"
+    S.hook(sc, 1, "wc_mt_zozo", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        if_flag(*COLLAPSED, 1, "@ruin"),
+        S.op("Jump", i=[1]),                        # "This place is dangerous!"
+        S.label("ruin"),
+    ] + gate("mt_zozo", 8) + [                      # closed: the line about Mt. Zozo
+        S.op("Jump", i=["@vanilla"]),
+    ])
+    out.append((sc, S.path("sc_npc_30510_1")))
+
+    sc = S.load("sc_map_30510")
+    ms = sc["Mnemonics"]
+    assert ms[4]["operands"]["iValues"][:3] == [106, 1, 7] and ms[5]["operands"]["sValues"][0] == "ev_e_0732" and \
+        ms[8]["operands"]["sValues"][0] == "ev_e_0732_1", "Zozo's rusted door changed"
+    S.hook(sc, 4, "wc_mt_zozo", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        if_flag(*COLLAPSED, 1, "@vanilla"),
+        S.op("Jump", i=[4]),                        # shut
+    ])
+    out.append((sc, S.path("sc_map_30510")))
+
+    sc = S.load("sc_e_0732")
+    ms = sc["Mnemonics"]
+    assert ms[1]["operands"]["iValues"][:3] == [105, 1, 4] and ms[2]["operands"]["sValues"][0] == "N999_C28_383_09_01", \
+        "the rusted door changed"
+    S.hook(sc, 1, "wc_mt_zozo", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        if_flag(*COLLAPSED, 1, "@vanilla"),
+        S.op("Jump", i=[1]),                        # "The door is rusted shut."
+    ])
+    out.append((sc, S.path("sc_e_0732")))
+    return out
+
+
 def mt_zozo():
     """Mt. Zozo (WC event/mt_zozo.py esper_item_mod; maps 474 = Cyan's room, 475 = the cliff).
     WC plays the cliff scene without Cyan: the bird by his spot flies off, the camera follows it,
@@ -5706,7 +5825,7 @@ def kt_demon_drop():
 
 SCRIPTS = [opening, blackjack_helm, falcon_helm, blackjack_party_npc, falcon_party_npc_grounded, falcon_party_npc, tzen_wob, tzen_wor, tzen_map, ancient_castle, ancient_castle_room,
            gau_father_house_map, gau_father_house, kohlingen_map, kohlingen_wor_map, kohlingen, kohlingen_wor, tritoch, tritoch_map, zozo_map, zozo,
-           owzer_mansion_start, owzer_mansion, zone_eater, mt_zozo, umaro_cliff, umaro_cave, umaro_carving_line, umaro_carving_item,
+           owzer_mansion_start, owzer_mansion, zone_eater, mt_zozo_way_in, mt_zozo, umaro_cliff, umaro_cave, umaro_carving_line, umaro_carving_item,
            esper_mountain_start, esper_mountain, figaro_castle_wor_start, figaro_castle_wor,
            collapsing_house_map, collapsing_house, narshe_wor, narshe_wor_doors, magitek_ifrit_shiva,
            doma_wor, doma_wor_throne, mobliz_wor_start, mobliz_wor, mobliz_fenrir, doom_gaze_start, doom_gaze,
