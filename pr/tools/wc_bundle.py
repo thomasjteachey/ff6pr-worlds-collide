@@ -732,7 +732,8 @@ def build(out):
     # (port.py: port_native_counters, port_native_bits), and a kit that stops without them stops the seed
     import port_native_bits
     import port_native_counters
-    for path in (port_native_bits.DATA, port_native_counters.DATA):
+    import event_translate      # the remaster's sounds, songs and flags for the SNES's (the sounds monsters' scripts play)
+    for path in (port_native_bits.DATA, port_native_counters.DATA, event_translate.MAPS_FILE, event_translate.OVERRIDES_FILE):
         shutil.copy2(path, os.path.join(gen, "data", os.path.basename(path)))
     # no SNES ROM in the bundle: the generator is ROM-free (wc_seed.py ROMFREE), WC's input the
     # ROM's data tables only (tools/wc_basedata.py), made here from the ROM on this machine
