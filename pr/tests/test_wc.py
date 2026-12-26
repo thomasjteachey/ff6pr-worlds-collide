@@ -3862,8 +3862,13 @@ class WcHookPlaces(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         d = os.path.join(PR, "plugin", "WcPlugin")
-        with open(os.path.join(KIT_PLUGIN, "Ff6", "SnesBattleRewards.cs"), encoding="utf-8") as f:
-            cls.rewards = "".join(re.sub(r"//.*", "", line) for line in f)
+        # the hooks are in the shared BattleResultHooks (since kit PR 181), typed by FF VI's SnesBattleRewards
+        cls.rewards = ""
+        for name in ("Ff6/SnesBattleRewards.cs", "BattleResultHooks.cs"):
+            path = os.path.join(KIT_PLUGIN, *name.split("/"))
+            if os.path.exists(path):
+                with open(path, encoding="utf-8") as f:
+                    cls.rewards += "".join(re.sub(r"//.*", "", line) for line in f)
         cls.code = {}
         for p in glob.glob(os.path.join(d, "*.cs")):
             with open(p, encoding="utf-8") as f:
@@ -3913,8 +3918,10 @@ class WcHookPlaces(unittest.TestCase):
         self.assertNotIn("GetAp", rew + self.rewards, "the dead GetAp hook")
         self.assertIn("SeparateMagicPoints = true", rew)
         self.assertIn("reward.SetMagicPoints(LastMpMorph, paid, paid)", rew)
-        self.assertIn('typeof(BattleResultProvider), "Genelate", prefix: nameof(ResultPrefix)', self.rewards)
-        self.assertIn('typeof(StatusUpProvider), "Execution", prefix: nameof(LearningPrefix)', self.rewards)
+        self.assertRegex(self.rewards, r'typeof\((BattleResultProvider|TResult)\), "Genelate", prefix: nameof\(ResultPrefix\)')
+        self.assertRegex(self.rewards, r'typeof\((StatusUpProvider|TStatus)\), "Execution", prefix: nameof\(LearningPrefix\)')
+        if "typeof(TResult)" in self.rewards:
+            self.assertRegex(self.rewards, r'BattleResultHooks\.Apply<[\w.]*\bBattleResultProvider, [\w.]*\bStatusUpProvider>')
         self.assertIn("battleSkillUpInformation.MagicPoint = plan.Learning;", self.rewards)
         self.assertIn("finalizer: nameof(LearningCleanup)", self.rewards)
         self.assertIn("battleSkillUpInformation.MagicPoint = original;", self.rewards)
