@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using HarmonyLib;
 using Last.Interpreter;
 using PrKit.Ff6;
@@ -30,6 +29,56 @@ namespace WorldsCollide.PR
             var actor = AccessTools.Method(typeof(global::Last.Interpreter.Instructions.SystemCall.Current), "ChangeEnemyPartyGau");
             if (actor != null) h.Patch(actor, prefix: new HarmonyMethod(typeof(WcVeldt), nameof(ChangeEnemyPartyGau_Prefix)));
             else Plugin.L.LogWarning("[wc] veldt: no Current.ChangeEnemyPartyGau; reward appearance stays Gau");
+            PrKit.Harness.Register("wcveldt", Command, "wcveldt [bench|party|leapt]: open the Veldt check, put Gau on the bench, in the party or away " +
+                "after a Leap (memory only, a party slot left free) and arm the next Veldt-script battle (sc_b_0239, e.g. encount 2002): it counts as " +
+                "on the Veldt and its draw is won; no argument: where Gau and the check stand");
+        }
+
+        static bool armed;   // tests: the next Veldt-script battle counts as on the Veldt, its draw won
+
+        static string Command(string[] a)
+        {
+            if (!Active()) return "error: no WC game";
+            string where = a.Length > 0 ? a[0] : "";
+            if (where != "")
+            {
+                if (where != "bench" && where != "party" && where != "leapt") return "error: wcveldt [bench|party|leapt]";
+                PlaceGau(where);
+                DataStorage.Instance.Set(DataStorage.Category.kScenarioFlag4, 31, 0);
+                armed = true;
+                new global::Last.Management.OwnedItemClient().AddOwnedItem(24, 1);   // a Dried Meat to feed whoever turns up
+            }
+            var ids = new List<int>();
+            var party = global::Last.Management.UserDataManager.Instance()?.GetPartyMemberData();
+            if (party != null) foreach (var c in party) if (c != null) ids.Add(c.characterStatusId);
+            return $"wcveldt: party [{string.Join(" ", ids)}], Gau recruited {WcEvents.IsRecruited(Gau)}, leapt {WcEvents.GauLeapt()}, " +
+                   $"check {(WcEvents.Flag(DataStorage.Category.kScenarioFlag4, 31) == 1 ? "done" : "open")}, " +
+                   $"reward encounter {WcEvents.VeldtRewardEncounter()}, last reward '{WcEvents.LastReward}'{(armed ? "; the next battle armed" : "")}";
+        }
+
+        const int Gau = 12;
+
+        // tests: Gau recruited, and on the bench, in the party or away after a Leap, in a party of at most three
+        internal static void PlaceGau(string where)
+        {
+            var user = global::Last.Management.UserDataManager.Instance();
+            global::Last.Data.User.OwnedCharacterData Find()
+            {
+                foreach (var c in user.OwnedCharacterList) if (c != null && c.characterStatusId == Gau) return c;
+                return null;
+            }
+            if (Find() == null) WcEvents.Join(Gau);
+            DataStorage.Instance.Set(DataStorage.Category.kScenarioFlag4, WcEvents.Recruited + Gau, 1);
+            var gau = Find();
+            if (gau == null) return;
+            gau.IsEnableCorps = where != "leapt";
+            var corps = global::Last.Management.CorpsClient.Instance();
+            var ids = new List<int>();
+            foreach (var c in user.GetPartyMemberData()) if (c != null && c.Id != gau.Id) ids.Add(c.Id);
+            int others = Math.Min(ids.Count, where == "party" ? 2 : 3);
+            for (int i = 3; i >= 0; i--) corps.Remove(i);
+            for (int i = 0; i < others; i++) corps.Set(i, ids[i], (global::Last.Defaine.User.CorpsId)1);
+            if (where == "party") corps.Set(others, gau.Id, (global::Last.Defaine.User.CorpsId)1);
         }
 
         // the formation behind a party the port made, or -1 (no vanilla party has these ids)
@@ -90,9 +139,10 @@ namespace WorldsCollide.PR
             catch (Exception e) { WcRunner.WarnOnce("veldt", e); }
         }
 
-        // PR's vanilla SetGauMode refuses to queue Gau while he is in the active corps. WC's
-        // Veldt check instead uses recruited/available Gau as its gate and permits the reward
-        // encounter with fewer than four party members. Restore WC's original 160/256 chance.
+        // PR's vanilla SetGauMode queues only a Gau who is away after a Leap: never one in the
+        // active corps, nor one on the bench. WC's Veldt check only needs him recruited and not away
+        // (WcEvents.VeldtRewardEncounter), wherever he is, and fewer than four party members.
+        // Restore WC's original 160/256 chance. A Gau who is away is left to the vanilla draw.
         // SetGauMode's value 2 means "Gau appears after this battle is won"; the battle script
         // itself changes it to 3 when that post-victory scene begins. Setting 3 here starts the
         // scene at battle start, removes the enemies, and leaves later Veldt fights poisoned.
@@ -100,19 +150,28 @@ namespace WorldsCollide.PR
         {
             try
             {
-                if (!Active() || !WcEvents.IsRecruited(12)) return;
+                if (!Active()) return;
+                bool test = armed;
+                armed = false;
+                if (WcEvents.GauLeapt())
+                {
+                    if (test) SnesVeldtReturn.SetMode(2);   // off the Veldt the vanilla draw isn't made
+                    return;
+                }
+                if (!WcEvents.GateOpen("veldt")) return;
                 var beast = global::Last.Map.Encount.BeastFieldEncount.Instance();
-                if (beast == null || !beast.IsBeastField()) return;
+                if (!test && (beast == null || !beast.IsBeastField())) return;
                 var party = global::Last.Management.UserDataManager.Instance()?.GetPartyMemberData();
-                if (party == null || party.Count >= 4 || !party.ToArray().Any(c => c?.characterStatusId == 12)) return;
-                // Vanilla returns early when Gau is already in the active party, so it does not
-                // initialize this mode. Normalize it on every such battle, including old saves
-                // left at 3 by the previous patch.
-                SnesVeldtReturn.SetMode(1);
-                if (WcEvents.Flag(DataStorage.Category.kScenarioFlag4, 31) == 1) return;
-                if (UnityEngine.Random.Range(0, 256) >= 160) return;
+                if (party == null || party.Count >= 4) return;
+                // Vanilla returns early here, so it does not initialize this mode. Normalize it on
+                // every such battle, including old saves left at 3 by a previous patch: 1 (Leap ends
+                // the fight) with Gau in the party, 0 without him.
+                bool gau = WcEvents.GauInParty();
+                SnesVeldtReturn.SetMode(gau ? 1 : 0);
+                if (!WcEvents.VeldtRewardEncounter()) return;
+                if (!test && UnityEngine.Random.Range(0, 256) >= 160) return;
                 SnesVeldtReturn.SetMode(2);
-                Plugin.L.LogInfo($"[wc] veldt: Gau reward encounter queued ({party.Count} members)");
+                Plugin.L.LogInfo($"[wc] veldt: reward encounter queued ({party.Count} members, Gau {(gau ? "in the party" : "not in the party")})");
             }
             catch (Exception e) { WcRunner.WarnOnce("veldt-gau-mode", e); }
         }
@@ -122,6 +181,7 @@ namespace WorldsCollide.PR
         // character reward as that character instead; for an esper it uses one of four guest
         // sprites rather than pretending Gau is the reward. Update the same live descriptor
         // before the party is instantiated. This is idempotent because the descriptor is global.
+        // A Gau back from a Leap is Gau himself, so he takes the descriptor back.
         public static void ChangeEnemyPartyGau_Prefix()
         {
             try
@@ -129,8 +189,10 @@ namespace WorldsCollide.PR
                 if (!Active() || WcSeeds.Active?.Checks.TryGetValue("veldt", out var check) != true ||
                     check.Rewards.Count == 0) return;
                 var reward = check.Rewards[0];
+                bool leapt = !WcEvents.VeldtRewardEncounter();
                 int status;
-                if (reward.Kind == "character") status = reward.Id;
+                if (leapt) status = 12;
+                else if (reward.Kind == "character") status = reward.Id;
                 else if (reward.Kind == "esper")
                 {
                     // SNES WC chooses sprite 14, 15, 19, or 20 for a magicite reward. The PR's
@@ -153,11 +215,12 @@ namespace WorldsCollide.PR
                     p.character_status_id = status;
                     p.character_status_job_id = row.JobId;
                 }
-                string key = $"{reward.Kind}:{reward.Id}:{status}";
+                string who = leapt ? "Gau back from his Leap" : $"{reward.Kind} {reward.Id}";
+                string key = $"{who}:{status}";
                 if (actorKey != key)
                 {
                     actorKey = key;
-                    Plugin.L.LogInfo($"[wc] veldt: reward actor is character-status {status} for {reward.Kind} {reward.Id}");
+                    Plugin.L.LogInfo($"[wc] veldt: the one who turns up is character-status {status} for {who}");
                 }
             }
             catch (Exception e) { WcRunner.WarnOnce("veldt-reward-actor", e); }
