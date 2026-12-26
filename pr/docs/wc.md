@@ -201,11 +201,12 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
   replaced from the placements by the apworld's location_equivalences (WC event -> AP names by reward index; the port's
   45 reward events and their counts match it exactly), someone else's item = `["ap", 0]`, plus an `archipelago` section
   in wc_seed.json (slot, server, location -> module/index, our local items, every placeable name -> reward). A
-  Treasuresanity patch (chest ids as keys) is refused with a message. Game side: `ApClient.cs` (game-free:
+  Treasuresanity patch (chest ids as keys) is refused with a message. Game side: the kit's `PrKit/Multiworld`
+  (since 2026-12-26; Career Day uses it too): `ApClient.cs` (game-free:
   ClientWebSocket, RoomInfo -> GetDataPackage of every game in the room -> Connect -> Connected / ReceivedItems (index 0
   = all, a gap -> Sync) / RoomUpdate / LocationInfo / PrintJSON; checks kept until the server lists them, the goal
-  resent, reconnects 5..30 s, a refusal stops; `host` alone tries wss then ws, local addresses ws first) and
-  `WcArchipelago.cs`: Seed page rows (patch file from BepInEx/WorldsCollide/archipelago, Downloads, Desktop; Generate
+  resent, reconnects 5..30 s, a refusal stops; `host` alone tries wss then ws, local addresses ws first) `ApSession.cs` (checks kept in a file, items in order, the goal) and `ApWebRoom.cs` (room links); and
+  `WcArchipelago.cs`, what Worlds Collide knows of them: Seed page rows (patch file from BepInEx/WorldsCollide/archipelago, Downloads, Desktop; Generate
   from the patch; server, port, slot, password (not saved); Connect/Disconnect with its status), config
   `[Archipelago] Host/Port/Slot/AutoConnect` (connects by itself once per seed when its game is loaded); a check =
   `WcEvents.Reward` -> its AP location (offline ones in the seed's `archipelago_checks.json`, tests `-test`); an "ap"
