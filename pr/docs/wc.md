@@ -8,7 +8,8 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
   the game side of the timer, tracker, soft reset, practice mode and Track pages moved to the kit (`PrKit/Seeds`: `RunTimer`,
   `RunTracker`, `SoftReset`, `RunPractice`, `RunPages`; kit `pr/docs/hooks.md`, "Seed runs"). `WcTimer`, `WcTracker`,
   `WcSoftReset` and `WcRunPages` keep only what is WC's: what counts, the ending's call, the JSON's lists, the warps, the preset.
-  Settings, files and texts are as they were. New: Track > Race a friend (kit `RunRace`), the gap under the corner's clock,
+  Settings, files and texts are as they were; a soft reset now also ends the scene or battle it cuts short, which could keep
+  the next New Game's opening from running (seen in Career Day). New: Track > Race a friend (kit `RunRace`), the gap under the corner's clock,
   a finished run saved to `BepInEx/WorldsCollide/races`. In game: WcTest check `race`, batch `wc-run-tools.json`.
 
 - 2026-12-17: **One Combat Rules page for `-bnw` and `-prc`** (the user: "bnw and pixel remaster combat are mutually
