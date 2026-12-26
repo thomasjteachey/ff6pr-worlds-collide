@@ -3275,18 +3275,16 @@ class WcPort(unittest.TestCase):
         import snes_ai as A
         tiers = os.path.join(self.tmp, "wc_events_tiers.json")
         self.assertTrue(os.path.exists(tiers), "WC's run wrote its ability tiers")
-        old = os.environ.get("WC_AI_TIERS")
-        os.environ["WC_AI_TIERS"] = tiers
+        import seed_rules
+        old = seed_rules.now()
+        seed_rules.use(seed_rules.SeedRules(spell_tiers=json.load(open(tiers, encoding="utf-8"))))
         try:
             tables = {}
             out = os.path.join(self.tmp, "ai")
             port_ai.port(self.van, self.wc, tables, out, lambda *a: None)
             table = AC.plugin_table()
         finally:
-            if old is None:
-                os.environ.pop("WC_AI_TIERS", None)
-            else:
-                os.environ["WC_AI_TIERS"] = old
+            seed_rules.use(old)
         ab = tables["ability"]
         for k in range(36):
             self.assertIn(7600 + k, ab.rows, f"placeholder row {7600 + k}")
@@ -3494,8 +3492,9 @@ class WcAbilityTiers(unittest.TestCase):
         import ai_compile as AC
         path = os.path.join(tempfile.mkdtemp(prefix="wc_tiers_"), "t.json")
         json.dump({"factor": 2.0, "random": False, "tiers": {"wind": [[0xE6]] * 3 + [[0x65, 0x69]] * 9}}, open(path, "w"))
-        old = os.environ.get("WC_AI_TIERS")
-        os.environ["WC_AI_TIERS"] = path
+        import seed_rules
+        old = seed_rules.now()
+        seed_rules.use(seed_rules.SeedRules(spell_tiers=json.load(open(path, encoding="utf-8"))))
         try:
             self.assertEqual([AC.scaled_index(x) for x in (0x36, 0x43, 0x50, 0x51, 0x54, 0x55, 0x5D, 0x5E)],
                              [0, 13, 26, None, None, 27, 35, None])
@@ -3503,10 +3502,7 @@ class WcAbilityTiers(unittest.TestCase):
             self.assertEqual(ctx.ability(0x43), 7613)
             self.assertEqual(ctx.ability(0x5E), 999, "WC's special tiers: the monster's own special")
         finally:
-            if old is None:
-                os.environ.pop("WC_AI_TIERS", None)
-            else:
-                os.environ["WC_AI_TIERS"] = old
+            seed_rules.use(old)
         self.assertIsNone(AC.scaled_index(0x43), "no WC tiers: a plain spell id")
 
 
@@ -3862,8 +3858,13 @@ class WcHookPlaces(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         d = os.path.join(PR, "plugin", "WcPlugin")
-        with open(os.path.join(KIT_PLUGIN, "Ff6", "SnesBattleRewards.cs"), encoding="utf-8") as f:
-            cls.rewards = "".join(re.sub(r"//.*", "", line) for line in f)
+        # the hooks are in the shared BattleResultHooks (since kit PR 181), typed by FF VI's SnesBattleRewards
+        cls.rewards = ""
+        for name in ("Ff6/SnesBattleRewards.cs", "BattleResultHooks.cs"):
+            path = os.path.join(KIT_PLUGIN, *name.split("/"))
+            if os.path.exists(path):
+                with open(path, encoding="utf-8") as f:
+                    cls.rewards += "".join(re.sub(r"//.*", "", line) for line in f)
         cls.code = {}
         for p in glob.glob(os.path.join(d, "*.cs")):
             with open(p, encoding="utf-8") as f:
@@ -3913,8 +3914,10 @@ class WcHookPlaces(unittest.TestCase):
         self.assertNotIn("GetAp", rew + self.rewards, "the dead GetAp hook")
         self.assertIn("SeparateMagicPoints = true", rew)
         self.assertIn("reward.SetMagicPoints(LastMpMorph, paid, paid)", rew)
-        self.assertIn('typeof(BattleResultProvider), "Genelate", prefix: nameof(ResultPrefix)', self.rewards)
-        self.assertIn('typeof(StatusUpProvider), "Execution", prefix: nameof(LearningPrefix)', self.rewards)
+        self.assertRegex(self.rewards, r'typeof\((BattleResultProvider|TResult)\), "Genelate", prefix: nameof\(ResultPrefix\)')
+        self.assertRegex(self.rewards, r'typeof\((StatusUpProvider|TStatus)\), "Execution", prefix: nameof\(LearningPrefix\)')
+        if "typeof(TResult)" in self.rewards:
+            self.assertRegex(self.rewards, r'BattleResultHooks\.Apply<[\w.]*\bBattleResultProvider, [\w.]*\bStatusUpProvider>')
         self.assertIn("battleSkillUpInformation.MagicPoint = plan.Learning;", self.rewards)
         self.assertIn("finalizer: nameof(LearningCleanup)", self.rewards)
         self.assertIn("battleSkillUpInformation.MagicPoint = original;", self.rewards)

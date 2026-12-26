@@ -53,7 +53,6 @@ def main(wc_rom, out):
         self.data = tb
 
     S.Rom.__init__ = init
-    os.environ["WC_FLAGS"] = os.environ.get("WC_FLAGS", "")
     import wc_seed
     import io
     wc_seed.port_in_process(wc_rom, "WCTrace", io.StringIO())
