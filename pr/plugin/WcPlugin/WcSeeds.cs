@@ -101,6 +101,7 @@ namespace WorldsCollide.PR
 
         // what the player has done with a seed, kept when its saves or the seed are deleted
         internal static SeedRuns Runs => Lib.Runs;
+        internal static SeedLibrary Library => Lib;
         internal static int SaveCount(Seed s) => Lib.SaveCount(s);
 
         internal static int Keep { get => Lib.Keep; set => Lib.Keep = value; }
