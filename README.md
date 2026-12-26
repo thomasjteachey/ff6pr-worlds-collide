@@ -47,6 +47,13 @@ LiveSplit's TCP server on (right-click > Control > Start TCP Server) the mod sta
 timer at a New Game, splits for you, stops it when final Kefka falls and sets its Game Time to
 the load-free time.
 
+Race a friend's run: finish a seed and send your friend the file from `BepInEx/WorldsCollide/races`
+(`worlds-collide_<seed>_<time>.run.json`: the seed and your times, no rewards). They make the same seed
+with the same flags, put the file in their own `races` folder (or leave it in Downloads or on the
+Desktop), and pick it in Track > **Race a friend**. From then on the timer in the corner shows how far
+ahead or behind they are at each split, and the summary compares the whole run. Both times are
+load-free. A file from another seed, other flags or another hash is refused with the reason.
+
 More for runners: an autotracker (`BepInEx/WorldsCollide/tracker.json`, and with `[Tracker]
 Server` on, `http://127.0.0.1:16840/tracker.json` plus an OBS overlay page at `/`) with the
 seed, time, checks, characters, espers and objectives; an end-of-run summary (Track > Summary:
