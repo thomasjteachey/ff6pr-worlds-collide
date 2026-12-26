@@ -2844,7 +2844,7 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                     plan.Insert(0, (0f, Run("sc_e_0422")));
                     return true;
                 };
-                Func<bool> world = () => { DataStorage.Instance.Set(DataStorage.Category.kScenarioFlag2, 41, ruinAuction ? 1 : 0); return true; };
+                Func<bool> world = () => { WcPractice.SetRuin(ruinAuction); return true; };
                 return new List<(float, Func<bool>)> { (0, world), (0, Warp(ruinAuction ? 288 : 111, 1)), (2, again) };
             }
             if (Dragons.TryGetValue(name, out var dragonFlag))
