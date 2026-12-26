@@ -521,8 +521,8 @@ class WcXref(unittest.TestCase):
                 continue
             if k not in flags:
                 cid = vc[k]["id"]                          # WC's chest id (the vanilla table's order)
-                if cid not in PC.WC_DUPLICATES and PC.wc_areas().get(cid):   # not a copy, reachable
-                    unplaced.append((cid, PC.wc_areas()[cid]))
+                if cid not in PC.DUPLICATES and PC.snes_areas().get(cid):   # not a copy, reachable
+                    unplaced.append((cid, PC.snes_areas()[cid]))
                 continue
             for e in flags[k]:
                 n += 1
