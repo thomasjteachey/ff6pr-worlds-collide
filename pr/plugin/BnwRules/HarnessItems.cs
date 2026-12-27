@@ -30,6 +30,8 @@ namespace BraveNewWorld.PR
             Harness.Register("bnwfocus", Focus, "bnwfocus <field entity id>: stage the party at an existing map entity for a background scene capture (memory only)");
             Harness.Register("bnwequip", Equip, "bnwequip <party index 0-3> <PR weapon id> [hand slot 1|2]: put that weapon in the " +
                 "member's hand (given first if not owned; memory only), for weapon-effect checks (QA bnw-weapons)");
+            Harness.Register("bnwesper", EquipEsper, "bnwesper <party index 0-3> <esper content id|0>: put that esper on the member, past BNW's " +
+                "own equip limits (memory only), for the espers' damage bonuses");
             Harness.Register("bnwattack", _ => Attack(), "bnwattack: total and per-hand Attack for the current party");
             Harness.Register("bnwhorn", a =>
             {
@@ -234,6 +236,16 @@ namespace BraveNewWorld.PR
             string line = $"bnwdual {member.Name} {wa}+{wb}: start {start}; after A {first}; refreshed {firstR}; after B {Hands()}";
             Plugin.L.LogInfo("[equip] " + line);
             return line;
+        }
+
+        static string EquipEsper(string[] a)
+        {
+            if (a.Length != 2 || !int.TryParse(a[0], out int index) || !int.TryParse(a[1], out int esper)) return "error: bnwesper <party index 0-3> <esper content id|0>";
+            var members = Members();
+            if (index < 0 || index >= members.Count) return $"error: no party member {index}";
+            int was = members[index].MagicStoneId;
+            members[index].MagicStoneId = esper;
+            return $"bnwesper: {members[index].Name} esper {was} -> {members[index].MagicStoneId}";
         }
 
         static string Equip(string[] a)

@@ -357,27 +357,38 @@ namespace BraveNewWorld.PR
             catch (Exception e) { shockPending = false; Hooks.WarnOnce("BattleFormulas.ShockCost", e); }
         }
 
+        const int UnarmedType = 2;   // the weapon type of an empty hand
+        static bool Armed(global::Last.Data.Master.Weapon w) => w != null && w.TypeId != UnarmedType;
+
+        // The hand of the running act, asked as the game's own GetFightStatus does (no act: the right hand).
+        // CalcInfo can't tell: BattleUtility.SetCalcInfo fills userWeapon with the right hand's weapon for both
+        // strikes of a dual-wielder (the user's Deck, 2026-12-27: Celes's Falchion strikes logged as Zantetsuken).
+        static bool LeftHandStrikes() =>
+            BattlePlugManager.Instance()?.BattleActExection?.InStagingBattleActData?.GetFightAttackArmType() == BattleActData.ArmType.Left;
+
+        // The weapon that strikes: the left hand's when that hand strikes and holds one, else CalcInfo.userWeapon.
+        internal static global::Last.Data.Master.Weapon StrikingWeapon(CalcControllerProvider c)
+        {
+            var ci = c?.GetCalcInfo();
+            var left = ci?.userLeftWeapon;
+            return Armed(left) && LeftHandStrikes() ? left : ci?.userWeapon;
+        }
+
         // vanilla FF6 Fight (the PR's): BP + (Lv * Lv * (BP + Vigor2) / 256) * 3 / 2, Vigor2 = min(2 Vigor, 255)
         // The striking hand's battle power. Each hand's (GetArmConfirmedAttack) is the same base plus
-        // that hand's weapon; the strike's weapon is CalcInfo.userWeapon. Until 2026-11-20 the hand was
-        // picked by isDominantArm (Right, else Left), which read the empty hand for one-weapon
-        // fighters (the user's Deck: BP 1 for a moogle with a 125-BP weapon: BNW/vanilla x4.6, an
-        // 851 critical on the Moogle Defense's Captain; Terra BP 32 for 107). Now: the stronger hand,
-        // or with two weapons the hand of this strike's (the weaker one's when it's the weaker).
+        // that hand's weapon. Until 2026-11-20 the hand was picked by isDominantArm (Right, else Left),
+        // which read the empty hand for one-weapon fighters (the user's Deck: BP 1 for a moogle with a
+        // 125-BP weapon: BNW/vanilla x4.6, an 851 critical on the Moogle Defense's Captain; Terra BP 32
+        // for 107). Now: the stronger hand, or with two weapons the striking one (LeftHandStrikes).
+        internal static (int Weapon, int Bp) LastStrike;   // the self-test's view of the last strike
         internal static int StrikeBattlePower(CalcControllerProvider c, PlayerCharacterParameter pp, CharacterParameterBase a)
         {
             if (pp == null) return a.ConfirmedAttack();
             int right = pp.GetArmConfirmedAttack(BattleActData.ArmType.Right), left = pp.GetArmConfirmedAttack(BattleActData.ArmType.Left);
-            int bp = Math.Max(right, left);
             var ci = c.calcInfo;
-            var used = ci?.userWeapon;
-            var rw = ci?.userRightWeapon;
-            var lw = ci?.userLeftWeapon;
-            if (used != null && rw != null && lw != null && rw.TypeId != 2 && lw.TypeId != 2)
-            {
-                var other = used.Id == rw.Id ? lw : rw;
-                if (used.Attack < other.Attack) bp = Math.Min(right, left);
-            }
+            bool both = Armed(ci?.userRightWeapon) && Armed(ci?.userLeftWeapon);
+            int bp = BattleMath.StrikePower(right, left, both, both && LeftHandStrikes());
+            LastStrike = (StrikingWeapon(c)?.Id ?? 0, bp);
             return bp > 0 ? bp : a.ConfirmedAttack();
         }
 
