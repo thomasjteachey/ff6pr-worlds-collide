@@ -31,7 +31,7 @@ namespace BraveNewWorld.PR
             // tests only: a Fight worked out as a hit in the back (CalcInfo.isSideAttack)
             Hooks.Patch(h, typeof(CalcControllerProvider), "GetFightStatus", typeof(EngineTests), prefix: nameof(Fight_Prefix));
             PrKit.Harness.Register("golemorder", _ => GolemOrder(), "golemorder: compare a high-Evade target with and without Golem");
-            PrKit.Harness.Register("strikinghand", _ => StrikingHand() ?? "error: needs an idle battle", "strikinghand: each hand of two weapons strikes with its own weapon and Battle Power");
+            PrKit.Harness.Register("strikinghand", _ => StrikingHand() ?? "error: needs a battle", "strikinghand: each hand of two weapons strikes with its own weapon and Battle Power");
             PrKit.Harness.Register("esperboost", _ => EsperBoost() ?? "error: needs a battle", "esperboost: Alexandr's and Ragnarok's +25% against the same hit without an esper");
             Add("back hit", BackHit);
             Add("elements", Elements);
@@ -435,7 +435,8 @@ namespace BraveNewWorld.PR
             var attack = Ab(1);
             var executor = c?.Battle.BattleActExection;
             var udm = UserDataManager.Instance();
-            if (executor == null || fight == null || attack == null || udm == null || executor.InStagingBattleActData != null) return null;
+            if (executor == null || fight == null || attack == null || udm == null) return null;
+            var staged = executor.InStagingBattleActData;   // put back after: a battle may be in the middle of an act
             foreach (var u in c.Players)
             {
                 var eq = OwnedOf(u)?.EquipmentData;
@@ -472,7 +473,7 @@ namespace BraveNewWorld.PR
                 }
                 finally
                 {
-                    executor.OverrideInStagingBattleActData(null);
+                    executor.OverrideInStagingBattleActData(staged);
                     eq[EquipSlotType.Slot1] = held;
                     eq[EquipSlotType.Slot2] = left;
                 }
@@ -514,7 +515,6 @@ namespace BraveNewWorld.PR
             var physical = D.Espers.FirstOrDefault(e => e.Equip.PhysicalPct > 0);
             var magical = D.Espers.FirstOrDefault(e => e.Equip.MagicPct > 0);
             if (physical == null || magical == null) return "[engine] esper-boost self-test FAILED: no esper with a physical or magic bonus in the data";
-            var spells = MasterManager.Instance.GetList<Ability>().Values;
             int stone = owned.MagicStoneId;
             var detail = new List<string>();
             bool ok = true;
@@ -537,8 +537,11 @@ namespace BraveNewWorld.PR
             {
                 Compare("Fight", physical, fight, attack);
                 Ability spell = null;
-                foreach (var a in spells)   // the first plain damage spell that hits this monster
-                    if (a != null && a.TypeId == 1 && a.StandardValue > 0 && HitMean(0, magic, a, out int n) > 20 && n >= 10) { spell = a; break; }
+                var spells = new List<Ability>();   // spells with an element: plain damage (Fire first)
+                foreach (var a in MasterManager.Instance.GetList<Ability>().Values)
+                    if (a != null && a.TypeId == 1 && a.StandardValue > 0 && a.AttributeId != 0) spells.Add(a);
+                foreach (var a in spells.OrderBy(a => a.Id))
+                    if (HitMean(0, magic, a, out int n) > 20 && n >= 10) { spell = a; break; }
                 if (spell == null) { ok = false; detail.Add("no damage spell hit the monster"); }
                 else Compare($"spell {spell.Id}", magical, magic, spell);
             }
