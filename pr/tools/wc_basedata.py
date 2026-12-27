@@ -3,9 +3,9 @@
 WC makes its decisions from the ROM's data tables only (PORTING.md "WC without an SNES ROM";
 tools/wc_trace.py measures it), so the generator carries just those, at their ROM offsets:
 characters, items, spells and skills, espers, enemies and their items and AI scripts,
-formations, packs, zones, chests, shops, the Coliseum, natural magic, metamorph sets, map
-properties, AP per formation, HP/MP growth, and the names WC and our porter use (94,656 bytes,
-44 KB compressed). No graphics, dialogue, descriptions, maps, music or game code: the rest of
+which picture each monster has (its entry, not the picture), formations, packs, zones, chests, shops, the
+Coliseum, natural magic, metamorph sets, map properties, AP per formation, HP/MP growth, and the names WC and our porter use (96,576 bytes,
+45 KB compressed). No graphics, dialogue, descriptions, maps, music or game code: the rest of
 WC's input is tools/wc_romfree.py's stand-ins (tools/wc_parity.py: the same seed folders).
 
   python tools/wc_basedata.py build [OUT]        (dev, with the ROM) data/wc_base.bin
