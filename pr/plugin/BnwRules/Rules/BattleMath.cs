@@ -10,6 +10,18 @@ namespace BraveNewWorld.Rules
         // The two-handed grip (c2.asm 4914 PlayerPhys): Battle Power + Battle Power / 2.
         public static int Grip(int battlePower) => battlePower + battlePower / 2;
 
+        // An esper's or relic's +25% damage. The game's physical correction is a multiplier it applies
+        // only when above 0 (CalcExecuteFF6.PhysicalExecution), so 0 means none and the bonus is always x1.25,
+        // never the 0.25 a "0 = nothing added" reading gives (Alexandr's wearer hit at x0.25 up to 0.26.140).
+        // BNW has one +25% however many sources, so a worn Atlas Armlet's 1.25 stays 1.25.
+        public const float RelicBoost = 1.25f;
+        public static float WithRelicBoost(float correction) => System.Math.Max(correction, RelicBoost);
+
+        // The Battle Power of the hand that strikes. With one weapon the game's per-hand value of the empty
+        // hand is the bare fist's, so the armed (stronger) hand counts; with two, the act's own hand.
+        public static int StrikePower(int right, int left, bool bothArmed, bool leftStrikes) =>
+            bothArmed ? (leftStrikes ? left : right) : System.Math.Max(right, left);
+
         // Shock (c2.asm C23EDD): x = Level * Stamina + current HP, then (x * 2 + x) / 4 in 16 bits
         // (ASL's carry goes into the ADC; a sum past 65535 wraps, as on the SNES: Level 99,
         // Stamina 128 at 9999 HP hits for 619), halved from the back row.

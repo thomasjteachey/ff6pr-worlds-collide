@@ -31,11 +31,15 @@ namespace BraveNewWorld.PR
             // tests only: a Fight worked out as a hit in the back (CalcInfo.isSideAttack)
             Hooks.Patch(h, typeof(CalcControllerProvider), "GetFightStatus", typeof(EngineTests), prefix: nameof(Fight_Prefix));
             PrKit.Harness.Register("golemorder", _ => GolemOrder(), "golemorder: compare a high-Evade target with and without Golem");
+            PrKit.Harness.Register("strikinghand", _ => StrikingHand() ?? "error: needs a battle", "strikinghand: each hand of two weapons strikes with its own weapon and Battle Power");
+            PrKit.Harness.Register("esperboost", _ => EsperBoost() ?? "error: needs a battle", "esperboost: Alexandr's and Ragnarok's +25% against the same hit without an esper");
             Add("back hit", BackHit);
             Add("elements", Elements);
             Add("mug", Mug);
             Add("blind", Blind);
             Add("dual wield", DualWield);
+            Add("striking hand", StrikingHand);
+            Add("esper boost", EsperBoost);
             Add("offering", Offering);
             Add("grip", Grip);
             Add("chainsaw", Chainsaw);
@@ -420,6 +424,129 @@ namespace BraveNewWorld.PR
                        $"Fight damage x{ratio:0.00} ({o.Count}/{t.Count} hits)";
             }
             return "[engine] dual-wield self-test skipped: nobody in the party holds a weapon";
+        }
+
+        // Two different weapons: each hand's strike must use its own weapon and Battle Power. The act is staged, as in a
+        // real turn, because the game reads the hand from it.
+        internal static string StrikingHand()
+        {
+            var c = Battle();
+            var fight = Cmd(1);
+            var attack = Ab(1);
+            var executor = c?.Battle.BattleActExection;
+            var udm = UserDataManager.Instance();
+            if (executor == null || fight == null || attack == null || udm == null) return null;
+            var staged = executor.InStagingBattleActData;   // put back after: a battle may be in the middle of an act
+            foreach (var u in c.Players)
+            {
+                var eq = OwnedOf(u)?.EquipmentData;
+                var pp = u.BattleUnitDataInfo.Parameter.TryCast<PlayerCharacterParameter>();
+                if (pp == null || eq == null || !eq.ContainsKey(EquipSlotType.Slot1) || !eq.ContainsKey(EquipSlotType.Slot2)) continue;
+                var held = eq[EquipSlotType.Slot1];
+                if (held?.Weapon == null || held.Weapon.TypeId == 2) continue;
+                var other = OwnedWeapon(udm, w => w.ProcessProg == WeaponEffects.Cleave && w.Id != held.Weapon.Id && w.Attack != held.Weapon.Attack);
+                if (other == null) return "[engine] striking-hand self-test skipped: no second weapon to hold";
+                var left = eq[EquipSlotType.Slot2];
+                int rightBp, leftBp;
+                var strikes = new Dictionary<BattleActData.ArmType, List<(int Weapon, int Bp)>>();
+                try
+                {
+                    eq[EquipSlotType.Slot1] = other;   // Zantetsuken's kind in the right hand, the member's own in the left
+                    eq[EquipSlotType.Slot2] = held;
+                    rightBp = pp.GetArmConfirmedAttack(BattleActData.ArmType.Right);
+                    leftBp = pp.GetArmConfirmedAttack(BattleActData.ArmType.Left);
+                    foreach (var arm in new[] { BattleActData.ArmType.Right, BattleActData.ArmType.Left })
+                    {
+                        var abilities = new Il2CppSystem.Collections.Generic.List<Ability>();
+                        abilities.Add(attack);
+                        var targets = new Il2CppReferenceArray<BattleUnitData>(new[] { c.E0 });
+                        executor.OverrideInStagingBattleActData(new BattleActData(u, targets, fight, abilities, BattleActData.ActType.Normal,
+                            (BattleActData.TargetType)0, arm, (BattleActData.ActAbilityType)0, 1, false));
+                        var seen = strikes[arm] = new List<(int, int)>();
+                        for (int i = 0; i < 20; i++)
+                        {
+                            BattleFormulas.LastStrike = (0, 0);
+                            Run(u, c.E0, fight, attack);
+                            if (BattleFormulas.LastStrike.Weapon != 0) seen.Add(BattleFormulas.LastStrike);   // (a miss has none)
+                        }
+                    }
+                }
+                finally
+                {
+                    executor.OverrideInStagingBattleActData(staged);
+                    eq[EquipSlotType.Slot1] = held;
+                    eq[EquipSlotType.Slot2] = left;
+                }
+                var r = strikes[BattleActData.ArmType.Right];
+                var l = strikes[BattleActData.ArmType.Left];
+                bool ok = r.Count >= 5 && l.Count >= 5 && r.All(x => x == (other.Weapon.Id, rightBp)) && l.All(x => x == (held.Weapon.Id, leftBp));
+                string Seen(List<(int Weapon, int Bp)> x) => string.Join(", ", x.Distinct().Select(y => $"weapon {y.Weapon} BP {y.Bp}"));
+                return $"[engine] striking-hand self-test {Ok(ok)}: {Name(u)} with {other.Weapon.Id} (BP {rightBp}) in the right hand and " +
+                       $"{held.Weapon.Id} (BP {leftBp}) in the left: right strikes {Seen(r)} ({r.Count}); left strikes {Seen(l)} ({l.Count})";
+            }
+            return "[engine] striking-hand self-test skipped: nobody in the party holds a weapon";
+        }
+
+        static Last.Data.User.OwnedItemData OwnedWeapon(UserDataManager udm, Func<global::Last.Data.Master.Weapon, bool> wanted)
+        {
+            var mm = MasterManager.Instance;
+            foreach (var content in mm.GetList<Content>().Values)
+            {
+                if (content == null || content.TypeId != 2) continue;
+                var weapon = mm.GetData<global::Last.Data.Master.Weapon>(content.TypeValue);
+                if (weapon == null || !wanted(weapon)) continue;
+                new OwnedItemClient().AddOwnedItem(content.Id, 1);   // memory only: test runs never save
+                return udm.SearchOwnedItem(content.Id);
+            }
+            return null;
+        }
+
+        // The espers' +25% (Alexandr physical, Ragnarok magic): x1.25 of the same hit without an esper. Alexandr's gave
+        // the game 0.25 up to 0.26.140, a quarter of the damage.
+        internal static string EsperBoost()
+        {
+            var c = Battle();
+            var fight = Cmd(1);
+            var attack = Ab(1);
+            var magic = Cmd(7);
+            var D = EsperHooks.D;
+            var owned = OwnedOf(c?.P0);
+            if (owned == null || fight == null || attack == null || magic == null || D == null) return null;
+            var physical = D.Espers.FirstOrDefault(e => e.Equip.PhysicalPct > 0);
+            var magical = D.Espers.FirstOrDefault(e => e.Equip.MagicPct > 0);
+            if (physical == null || magical == null) return "[engine] esper-boost self-test FAILED: no esper with a physical or magic bonus in the data";
+            int stone = owned.MagicStoneId;
+            var detail = new List<string>();
+            bool ok = true;
+            double HitMean(int esper, Command cmd, Ability ab, out int hits)
+            {
+                owned.MagicStoneId = esper;
+                var struck = Many(60, () => Run(c.P0, c.E0, cmd, ab)).Where(x => x.Type == HitType.Hit && x.Value > 0).ToList();
+                hits = struck.Count;
+                return Mean(struck.Select(x => x.Value));
+            }
+            void Compare(string kind, Esper esper, Command cmd, Ability ab)
+            {
+                double plain = HitMean(0, cmd, ab, out int n), boosted = HitMean(esper.ContentId, cmd, ab, out int m);
+                double ratio = boosted / Math.Max(1, plain);
+                bool good = n >= 10 && m >= 10 && ratio > 1.17 && ratio < 1.33;
+                ok &= good;
+                detail.Add($"{esper.Name} {kind} {plain:0} -> {boosted:0} (x{ratio:0.00}, BNW x1.25; {n}/{m} hits)");
+            }
+            try
+            {
+                Compare("Fight", physical, fight, attack);
+                Ability spell = null;
+                var spells = new List<Ability>();   // attack magic (ability type 2; Fire first)
+                foreach (var a in MasterManager.Instance.GetList<Ability>().Values)
+                    if (a != null && a.TypeId == 2 && a.StandardValue > 0) spells.Add(a);
+                foreach (var a in spells.OrderBy(a => a.Id))
+                    if (HitMean(0, magic, a, out int n) > 20 && n >= 10) { spell = a; break; }
+                if (spell == null) { ok = false; detail.Add("no damage spell hit the monster"); }
+                else Compare($"spell {spell.Id}", magical, magic, spell);
+            }
+            finally { owned.MagicStoneId = stone; }
+            return $"[engine] esper-boost self-test {Ok(ok)}: {Name(c.P0)} on {Name(c.E0)}: {string.Join("; ", detail)}";
         }
 
         const int OfferingAbility = 253;
