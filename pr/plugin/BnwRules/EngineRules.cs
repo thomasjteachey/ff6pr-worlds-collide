@@ -133,7 +133,7 @@ namespace BraveNewWorld.PR
                 var elements = ElementsOf(provider, ability);
                 if (provider.item == null && (ability?.TypeId is 4 or 15 or 16 or 608))
                 {
-                    var weapon = provider.GetCalcInfo()?.userWeapon;
+                    var weapon = BattleFormulas.StrikingWeapon(provider);
                     if (weapon != null && weapon.AttributeGroupId > 0)
                     {
                         var attributes = GroupMasterUtility.GetActiveAttributeList(weapon.AttributeGroupId);
