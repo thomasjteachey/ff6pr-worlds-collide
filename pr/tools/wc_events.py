@@ -5887,8 +5887,10 @@ CHARACTER_IDS = {"Terra": 1, "Locke": 2, "Cyan": 3, "Shadow": 4, "Edgar": 5, "Sa
 
 def track_list(wc_dir):
     """WC's Track menu: every check of WC (its constants/objectives/condition_bits.py) with its
-    gate character (constants/gates.py) and our done flag (-1: not in the PR port yet)."""
+    gate character (constants/gates.py), our done flag (-1: not in the PR port yet) and where it is
+    on the world maps (wc_places.py: the minimap's marks)."""
     import re
+    import wc_places
     bits = open(os.path.join(wc_dir, "constants", "objectives", "condition_bits.py"), encoding="utf-8").read()
     start = bits.index("check_bit")
     names = re.findall(r'NameBit\("([^"]+)"', bits[start:bits.index("]", start)])
@@ -5900,7 +5902,10 @@ def track_list(wc_dir):
     flag_of = {TRACK_NAMES[k]: CHECK_FLAGS[k] for k in TRACK_NAMES}
     unknown = set(flag_of) - set(names)
     assert not unknown, f"TRACK_NAMES not in WC's checks: {unknown}"
-    return [{"name": n, "gate": gate_of.get(n, 0), "flag": flag_of.get(n, -1)} for n in names]
+    key_of = {TRACK_NAMES[k]: k for k in TRACK_NAMES}
+    table = wc_places.points()
+    return [{"name": n, "gate": gate_of.get(n, 0), "flag": flag_of.get(n, -1),
+             "places": wc_places.resolve(key_of[n], table) if n in key_of else []} for n in names]
 
 
 def write_track(path, wc_dir):

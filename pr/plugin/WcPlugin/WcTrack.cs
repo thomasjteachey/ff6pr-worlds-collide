@@ -28,7 +28,7 @@ namespace WorldsCollide.PR
         const string MessageId = "MSG_WC_TRACK_MENU";
         const string Label = "Track";
 
-        internal sealed class TrackCheck { public string Name; public int Gate, Flag; }
+        internal sealed class TrackCheck { public string Name; public int Gate, Flag; public WcCheckMarks.Place[] Places; }
         static List<TrackCheck> checks;
         internal static int Ported;
 
@@ -48,6 +48,7 @@ namespace WorldsCollide.PR
                             Name = c.GetProperty("name").GetString(),
                             Gate = c.GetProperty("gate").GetInt32(),
                             Flag = c.GetProperty("flag").GetInt32(),
+                            Places = WcCheckMarks.Read(c),
                         });
                     Ported = checks.Count(c => c.Flag >= 0);
                 }
@@ -462,6 +463,7 @@ namespace WorldsCollide.PR
             int done = all.Count(WcTrack.Done);
             rows.Add(new UiRow { Header = true, Label = $"{done} of {all.Count} checks done ({WcTrack.Ported} in the Pixel Remaster port so far)" });
             rows.AddRange(ArchipelagoTrackRows());
+            rows.Add(CheckMarksRow());
             if (!WcTrack.Gating)
             {
                 // open world: every check, by name (as WC)
