@@ -16,7 +16,10 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
     all past it (390-395).
   - `wc_places.py` marks Zozo Tower in the World of Balance only. The seed's logic and hints never named a world for it.
   - A layer the mod adds needs a source in `wc_npcs.BASES`, or the bundle isn't built: now an offline test too.
-    Workshop batches `wc-zozo-wor.json` (and `-before`, the same cases for a build without this).
+  - In the game (laptop, headless; workshop batches `wc-zozo-wor.json` and `-before`, `wc-zozo-marks.json` and `-before`):
+    10 of 10. The old build walks into the pub in the World of Ruin; now ten seconds of walking at the door, and two from
+    either side, end at the drunk. The door in the World of Balance (after a trip to the other world too), the seller and the
+    clock's room are open, an old save in the pub walks out past the drunk, and one at the tower's top gets the reward.
 - 2026-12-26: **Four places checked for the right world.** Against SNES WC's source and ROM and in the game:
   - **The auction (`auction_house.py`), fixed:** the World of Ruin's Jidoor (map 288) has its own copies of sc_e_0422/0423, byte
     for byte the World of Balance's; only map 111's were changed, so the ruined world's house said "Today's auction is over."
