@@ -583,8 +583,10 @@ def generate(a, flags, out):
     os.makedirs(out)
     port_master = os.path.join(port_dir, *L.MASTER_PATH.split("/"))
     port_tables = sorted(f[:-4] for f in os.listdir(port_master) if f.endswith(".csv")) if os.path.isdir(port_master) else []
-    # -bnw's monster_asset rows (BNW's pictures) are new ids that only this seed's monster rows name: nothing to undo
-    extra = [t for t in port_tables if t not in L.MANAGED_TABLES and t != "monster_asset"]
+    # -bnw's monster_asset (BNW's pictures), monster_flag_group and battle_effect_asset rows are new ids that only this
+    # seed's rows name: nothing to undo
+    extra = [t for t in port_tables if t not in L.MANAGED_TABLES and
+             t not in ("monster_asset", "monster_flag_group", "battle_effect_asset")]
     if extra:
         log.write(f"WARNING: tables outside wc_live.MANAGED_TABLES: {extra} (a later seed won't undo them)\n")
     tables = {}

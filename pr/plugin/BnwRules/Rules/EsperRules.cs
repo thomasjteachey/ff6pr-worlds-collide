@@ -167,19 +167,6 @@ namespace BraveNewWorld.Rules
         // "20/30", for the esper screen's "SP" readout (BNW: "SP 20/30").
         public static string SpBankText(BnwData d, EsperProgress p) => $"{p.SpBank}/{d.Rules.MaxSpBank}";
 
-        // Second line of the description box on a spell row; empty when there's nothing to say.
-        public static string LearnHint(BnwData d, EsperProgress p, int characterStatusId, Esper esper,
-            EsperSpell spell, bool known, string characterName)
-        {
-            if (!BanksSp(d, characterStatusId) || spell == null || known) return "";
-            if (esper == null || !esper.UserStatusIds.Contains(characterStatusId))
-                return $"{characterName} can't use {esper?.Name ?? "this esper"}.";
-            var bank = SpBankText(d, p);
-            return p.SpBank >= spell.Sp
-                ? $"Confirm: learn {spell.Name} now for {spell.Sp} SP (SP {bank})."
-                : $"Learn now for {spell.Sp} SP: not enough banked (SP {bank}).";
-        }
-
         // Description-box text on the esper's name row (BNW: the cursor stop that equips).
         public static string NameHint(BnwData d, EsperProgress p, int characterStatusId, Esper esper, bool equipped)
         {

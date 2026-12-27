@@ -16,6 +16,7 @@ namespace BraveNewWorld.PR
     //   BNW:optimize <id>  a character's best equipment (the game's "最強装備" for anyone)
     //   BNW:veldt_open <party>...  Veldt entries opened as if those parties were fought (BNW's freebies)
     //   BNW:party_refresh  the field's party figure redrawn after a party menu (no map reload)
+    //   BNW:recovery       the recovery-point heal for triggers that run as field events
     // A prefix on the SysCall instruction takes these names and leaves every other call to the
     // game (the WC plugin does the same for its "WC:" names).
     static class ShopCalls
@@ -76,6 +77,10 @@ namespace BraveNewWorld.PR
                     else if (parts[0] == "unequip") new global::Last.Management.OwnedCharacterClient().RemoveAllEquip(oc.Id);
                     else global::Last.Interpreter.Instructions.SystemCall.Current.SetStrongestEquipCommon(who);
                     if (oc != null) Plugin.L.LogInfo($"[shop] {parts[0]} character {who} (owned {oc.Id})");
+                }
+                else if (parts.Length == 1 && parts[0] == "recovery")
+                {
+                    if (mc.IsFirstClock()) RecoveryPoints.Heal();
                 }
                 else if (parts.Length == 1 && parts[0] == "party_refresh")
                 {

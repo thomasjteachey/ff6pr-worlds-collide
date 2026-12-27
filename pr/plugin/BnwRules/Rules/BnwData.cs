@@ -127,6 +127,7 @@ namespace BraveNewWorld.Rules
         public Dictionary<int, int> BossFractional = new Dictionary<int, int>();  // fractional spells -> BNW power vs bosses (C2/50F4)
         public HashSet<int> RespectRowAbilities = new HashSet<int>();    // physical skills halved from the back row (C2/3392)
         public HashSet<int> DieAtZeroMp = new HashSet<int>();            // PR monster ids that die at 0 MP (byte $12 bit 0)
+        public HashSet<int> FractionalBosses;   // PR monster ids with BNW's boss bit (byte $13 bit 2, C2/50F4); null: older data
         public Dictionary<int, int> BaseBp = new Dictionary<int, int>();  // character_status id -> base Battle Power
         public Dictionary<int, double> SpecialMultipliers = new Dictionary<int, double>();  // monster specials
         public List<HardList> HardItems = new List<HardList>();
@@ -136,6 +137,7 @@ namespace BraveNewWorld.Rules
         public int[][] SlotVanillaReels = Array.Empty<int[]>();
         public bool SlotDerigged;                              // reels stop where the player stops them
         public int CursedShieldBattles;
+        public int[] CancelTurnOnCure = Array.Empty<int>();
         public int[] Brushes = Array.Empty<int>();            // weapon content ids: Sketch needs one
         public int SketchCommandId;
         public int[] UmaroColumns = Array.Empty<int>();       // ability ids: Fight, Tackle, Snowstorm, toss
@@ -143,6 +145,7 @@ namespace BraveNewWorld.Rules
         // the Coliseum (tools/seed_info.coliseum rows: wager content, vanilla party, vanilla reward, party, reward, hidden, monster)
         public int[][] ColiseumRows = Array.Empty<int[]>();
         public int[] ColiseumReversibleWagers = Array.Empty<int>();
+        public int[] ColiseumUnwagerable = Array.Empty<int>();   // items BNW's wager list leaves out
         // "runic" / "bushido" -> weapon content ids that allow the command (vanilla's, BNW's)
         public Dictionary<string, (int[] Vanilla, int[] Bnw)> CommandWeapons = new Dictionary<string, (int[], int[])>();
         public List<StatBonus> ElBonuses = new List<StatBonus>();
@@ -228,6 +231,8 @@ namespace BraveNewWorld.Rules
             var d = new BnwData();
             if (root.TryGetProperty("cursed_shield_battles", out var shieldBattles))
                 d.CursedShieldBattles = shieldBattles.GetInt32();
+            if (root.TryGetProperty("cancel_turn_on_cure", out var cancelTurnOnCure))
+                d.CancelTurnOnCure = Ints(cancelTurnOnCure);
             var r = root.GetProperty("rules");
             d.Rules = new RuleSet
             {
@@ -307,6 +312,8 @@ namespace BraveNewWorld.Rules
             }
             if (root.TryGetProperty("die_at_zero_mp", out var mp0))
                 d.DieAtZeroMp = new HashSet<int>(Ints(mp0));
+            if (root.TryGetProperty("fractional_bosses", out var fb))
+                d.FractionalBosses = new HashSet<int>(Ints(fb));
             if (root.TryGetProperty("hard_items", out var hard))
                 foreach (var h in hard.EnumerateArray())
                     d.HardItems.Add(new HardList
@@ -342,6 +349,8 @@ namespace BraveNewWorld.Rules
                 d.ColiseumRows = coliseum.EnumerateArray().Select(Ints).ToArray();
             if (root.TryGetProperty("coliseum_reversible_wagers", out var reversibleWagers))
                 d.ColiseumReversibleWagers = Ints(reversibleWagers);
+            if (root.TryGetProperty("coliseum_unwagerable", out var unwagerable))
+                d.ColiseumUnwagerable = Ints(unwagerable);
             if (root.TryGetProperty("command_weapons", out var cw))
                 foreach (var kv in cw.EnumerateObject())
                     d.CommandWeapons[kv.Name] = (Ints(kv.Value.GetProperty("vanilla")), Ints(kv.Value.GetProperty("bnw")));

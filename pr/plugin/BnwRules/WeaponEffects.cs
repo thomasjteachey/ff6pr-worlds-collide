@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BraveNewWorld.Rules;
 using HarmonyLib;
 using Last.Battle;
 using Last.Data;
@@ -15,10 +16,12 @@ namespace BraveNewWorld.PR
     //    (the PR's own); nothing on other commands. The PR answers CalcExecuteCorrection.GetHawkEyeCorrectionValue.
     //  * Zantetsuken / Ichimonji (process SWORD_THAT_CUTS_IRON; c2.asm Zantetsuken 5305 + Undead_Killer 5317): 25% per
     //    swing; against a death-immune target, or on Mug or a Jump landing, it's a x2 critical instead of the cut (the PR
-    //    skips immune targets and cuts only on Fight). A swing that's already a critical stays as it is.
+    //    skips immune targets and cuts only on Fight). A target effect (C23DE7): its x2 multiplies with a critical swing.
     //  * Undead-Slayer (Demonsbane, Tarot: BNW effect F, the PR's weapons with effective_species 1 = undead; c2.asm
     //    Cleave 3084 -> KillZombie 111 -> Undead_Killer 5317): against an undead target, 50% per hit: a death-immune
-    //    target, or Mug / a Jump landing, takes a x2 critical; else the hit also kills (KO added to its conditions).
+    //    target, or Mug, takes a critical; else the hit also kills (KO added to its conditions). An attacker effect (C23FAE,
+    //    before the critical roll): the kill lands on critical swings too, and the critical is 2 more increments, only
+    //    while the attacker has none (not Morphed, Berserk, on Jump or Throw), summed with the swing's own critical.
     //    Its x2 against undead is the data's (effective_species).
     //  * Atma Weapon (PR weapon 30; c2.asm AtmaWpn 740, AtmaStat 6281): BNW's Fight with Stamina for Vigor, ignoring
     //    Defense, x (HP/256 + 1) / (MaxHP/256 + 1), no Level term. The PR keeps vanilla's: the Fight value x Level x
@@ -131,10 +134,10 @@ namespace BraveNewWorld.PR
                                    $"hit {hit}, target undead {undead0}, death-immune {immune0}");
                 }
                 if (!StrikeTypes.Contains(type)) return null;
-                if (hit != HitType.Hit) return null;                    // already a critical: the effects below don't stack
+                if (hit != HitType.Hit && hit != HitType.Critical) return null;
                 bool mugOrJump = type == MugType || type == JumpType || type == JumpLandingType;
                 if (weapon.ProcessProg == Cleave) return CleaveCrit(c, calc.Value, weapon.Id, mugOrJump);
-                if (weapon.EffectiveSpecies == UndeadSpecies) return UndeadSlayer(c, calc.Value, weapon.Id, mugOrJump);
+                if (weapon.EffectiveSpecies == UndeadSpecies) return UndeadSlayer(c, calc.Value, hit, weapon.Id, mugOrJump);
                 return null;
             }
             catch (Exception e) { Hooks.WarnOnce("WeaponEffects.Fight", e); return null; }
@@ -145,6 +148,8 @@ namespace BraveNewWorld.PR
             bool immune = DeathImmune(c.target);
             if (!immune && !mugOrJump) return null;                 // the PR's own 25% cut handles the rest
             if (Rng.Next(256) >= 64) return null;                   // 1 in 4
+            // a target effect (C23DE7, effect $0D): its x2 is the target's own increment group, so it multiplies with a
+            // critical of the swing (x4), as on the SNES
             var crit = Critical(v);
             Crits++;
             Last = $"cleave crit: weapon {weaponId}, {(immune ? "death-immune target" : "Mug/Jump")}: {v} -> {crit.Value}";
@@ -152,14 +157,21 @@ namespace BraveNewWorld.PR
             return crit;
         }
 
-        static PrKit.Ff6.CalcOverride? UndeadSlayer(CalcControllerProvider c, int v, int weaponId, bool mugOrJump)
+        // BNW's Cleave (C23FAE) is the weapon's attacker effect: it runs before the critical roll (C2/33A3), its kill lands on
+        // a swing that then crits too, and its critical adds 2 to the attacker's increments only while they are 0
+        // (Undead_Killer: LDA $BC / BNE: none with Morph, Berserk, Jump or Throw), summed with a critical of the swing
+        // (2 + 2: x3, not x4)
+        static PrKit.Ff6.CalcOverride? UndeadSlayer(CalcControllerProvider c, int v, HitType hit, int weaponId, bool mugOrJump)
         {
             var t = c.target;
             if (t == null || !t.IsUndead()) return null;
             if (Rng.Next(256) >= 128) return null;                  // 50% (KillZombie: random < $80)
             if (DeathImmune(t) || mugOrJump)
             {
-                var crit = Critical(v);
+                if (BattleFormulas.AttackerSteps(c) > 0) return null;
+                var crit = hit == HitType.Critical
+                    ? new PrKit.Ff6.CalcOverride(Math.Min(9999, (int)Math.Round(v * DamageIncrements.Factor(2, 2))), HitType.Critical)
+                    : Critical(v);
                 Crits++;
                 Last = $"undead-slayer crit: weapon {weaponId}, {(mugOrJump ? "Mug/Jump" : "death-immune undead")}: {v} -> {crit.Value}";
                 if (Crits + Kills <= 6) Plugin.L.LogInfo("[weapons] " + Last);

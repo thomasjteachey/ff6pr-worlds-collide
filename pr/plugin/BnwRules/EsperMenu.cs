@@ -28,7 +28,8 @@ namespace BraveNewWorld.PR
     //  * a spell row: learn it now with banked SP (SpellBank), or buzz;
     //  * the bonus row under the spells ("Unspent EL: 2", gold while there are ELs to
     //    spend): spend one banked EL on this esper's bonus (shop "cha-ching"), or buzz.
-    // Up/Down move between them and the description box says what Confirm will do.
+    // Up/Down move between them. The description box shows the spell effect or the
+    // equip/spend controls, depending on the stop.
     // Everything goes through the game's own keys, so it follows the player's bindings on
     // keyboard and gamepad; keys a stop takes are hidden from the screen's own handling
     // (its Confirm would otherwise equip the esper from any row).
@@ -409,10 +410,9 @@ namespace BraveNewWorld.PR
             try
             {
                 var c = __instance;
-                // keep each stop's description current (the game rewrites it as it redraws)
-                if (stop == Stop.Spells) SpellBank.ApplyHint(c, c.selectCursor?.Index ?? -1);
-                else if (stop == Stop.Name) ShowNameHint(c);
-                if (waitFrames % 10 == 0) SpellBank.Decorate(c);
+                // The game can redraw the description while the hand is on the name.
+                if (stop == Stop.Name) ShowNameHint(c);
+                if (waitFrames % 10 == 0) LayoutSpellRows(c);
                 if (waitFrames % 5 == 0) UpdateHelp(c);
             }
             catch (Exception e) { Hooks.WarnOnce("EsperMenu.WaitPost", e); }
@@ -439,7 +439,6 @@ namespace BraveNewWorld.PR
             var v = c?.view;
             if (v?.NameText == null || c.selectCursor == null) { stop = Stop.Spells; return; }
             if (stop == Stop.Bonus) RestoreBonusDescription(v);
-            SpellBank.ClearHint(c);
             var rows = Rows(v);
             if (rows.Count > 0 && c.selectCursor.Index != 0) c.SelectAbilityDataContent(0);
             foreach (var r in rows) r.SetNameTextFocus(false);
@@ -512,7 +511,6 @@ namespace BraveNewWorld.PR
             if (v?.LevelUpText == null) return;
             var desc = v.DescriptionText;
             if (stop == Stop.Name && desc != null && desc.text == nameHint && nameSavedDescription != null) desc.text = nameSavedDescription;
-            SpellBank.ClearHint(c);
             respecArmed = -1;
             respecNote = null;
             stop = Stop.Bonus;
@@ -688,15 +686,15 @@ namespace BraveNewWorld.PR
 
         static void Decorate(DetailsController c)
         {
-            FitBonusText(c?.view?.ParameterValueText);
+            LayoutSpellRows(c);
             if (!EsperHooks.Levels) return;
             try
             {
                 var v = c?.view;
                 var target = c?.targetCharacter;
                 if (v == null || target == null) return;
+                LayoutDescription(v);
                 Hooks.NoteOnce("key-config", KeyConfigDump);
-                SpellBank.Decorate(c);
                 var label = v.LevelUpText;
                 if (label == null) { Hooks.NoteOnce("no-label", () => "[esper menu] no level-up label; EL status not shown"); return; }
                 if (!IsOurLabel(label.text))
@@ -734,6 +732,27 @@ namespace BraveNewWorld.PR
         // sit centred on the row at the game's size; shrinking is left for a line still too wide.
         static readonly Dictionary<IntPtr, int> baseSizes = new Dictionary<IntPtr, int>();
         static readonly Dictionary<IntPtr, Rect> baseBoxes = new Dictionary<IntPtr, Rect>();   // anchored position, size
+        static void LayoutDescription(DetailsView view)
+        {
+            var text = view.DescriptionText;
+            var mp = view.fixedMpText;
+            if (text == null || mp == null) return;
+
+            // Two lines of description share the space beside the larger MP label.
+            text.fontSize = Mathf.RoundToInt(mp.fontSize * 0.8f);
+            text.resizeTextForBestFit = false;
+            text.horizontalOverflow = HorizontalWrapMode.Wrap;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
+            text.alignment = TextAnchor.UpperLeft;
+
+            // Keep the left edge fixed and reserve the MP cost column.
+            var rect = text.rectTransform;
+            float right = rect.InverseTransformPoint(LeftMiddle(mp.rectTransform)).x - text.fontSize / 2f;
+            float widthChange = right - rect.rect.xMax;
+            if (right > rect.rect.xMin && Mathf.Abs(widthChange) > 0.5f)
+                rect.offsetMax += new Vector2(widthChange, 0f);
+        }
+
         const string EquipSeparator = "   Equip: ";
 
         internal static int BaseSize(Text t) =>
@@ -757,7 +776,10 @@ namespace BraveNewWorld.PR
             return sb.ToString();
         }
 
-        static void FitBonusText(Text t)
+        static void LayoutSpellRows(DetailsController c) =>
+            FitBonusText(c?.view?.ParameterValueText, SpellBank.Decorate(c));
+
+        static void FitBonusText(Text t, Vector3? rightLimit)
         {
             if (t == null) return;
             try
@@ -769,12 +791,17 @@ namespace BraveNewWorld.PR
                 if (split > 0) t.text = text.Substring(0, split) + "\n" + text.Substring(split + 3);
                 // two lines get a box two lines high, centred on the row: Extra Options' pixel fonts best-fit
                 // into the box (an overflowing box let best fit draw them at full size, wider than the box)
-                // and 35% wider to the right, into the free space under "SP x/30" (the EL line is short)
+                // and 35% wider to the right where space permits so longer Equip bonuses can fit
                 var rt = t.rectTransform;
                 if (!baseBoxes.TryGetValue(t.Pointer, out var box))
                     baseBoxes[t.Pointer] = box = new Rect(rt.anchoredPosition, rt.rect.size);
                 bool two = t.text.IndexOf('\n') >= 0;
                 var want = two ? new Vector2(box.width * 1.35f, box.height * 2) : box.size;
+                if (rightLimit.HasValue)
+                {
+                    float roomToBalance = rt.InverseTransformPoint(rightLimit.Value).x - rt.rect.xMin;
+                    want.x = Mathf.Clamp(roomToBalance, 1f, want.x);
+                }
                 if (box.width > 0 && box.height > 0 && (rt.rect.size - want).sqrMagnitude > 0.25f)
                 {
                     rt.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, want.x);

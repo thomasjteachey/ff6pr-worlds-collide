@@ -11,6 +11,7 @@ using Last.Data.User;
 using Last.Defaine;
 using Last.Management;
 using Last.Systems;
+using PrKit.Ff6;
 using Hooks = PrKit.Hooks;
 
 namespace BraveNewWorld.PR
@@ -48,6 +49,8 @@ namespace BraveNewWorld.PR
         {
             Items = items;
             Damage = damage;
+            if (D?.CancelTurnOnCure.Length > 0)
+                StatusChanges.Observe(h, CancelTurnOnCure);
             int n = 0, of = 0;
             void P(bool ok) { of++; if (ok) n++; }
             // 1
@@ -68,6 +71,34 @@ namespace BraveNewWorld.PR
         }
 
         static BattleActData Staging() => BattlePlugManager.Instance()?.BattleActExection?.InStagingBattleActData;
+
+        static void CancelTurnOnCure(StatusChange change)
+        {
+            if (!BnwGate.Active) return;
+            var unit = change.Unit;
+            if (!BnwGate.Active || !Items || !change.Left || change.Reason != StatusReason.Cure || unit == null ||
+                Array.IndexOf(D.CancelTurnOnCure, change.Condition.Id) < 0) return;
+
+            // The game's ready-action cleanup removes the queued command and its charge and refreshes ATB.
+            var execution = BattlePlugManager.Instance()?.BattleActExection;
+            if (execution == null) return;
+            int before = QueuedTurns(execution, unit);
+            if (BattleUtility.IsActReady(unit)) BattleUtility.RemoveActReady(unit, true, false, false);
+            else if (before > 0) execution.RemoveAct(unit, true);
+            if (GameHarness.Active)
+                Plugin.L.LogInfo($"[items] {PrKit.Harness.Who(unit)} cured {(ConditionType)change.Condition.ConditionType}: " +
+                                 $"queued actions {before} -> {QueuedTurns(execution, unit)}");
+        }
+
+        static int QueuedTurns(BattleActExection execution, BattleUnitData unit)
+        {
+            int count = 0;
+            foreach (var act in execution.BattleActDataStack)
+                if (act?.AttackUnitData?.Pointer == unit.Pointer) count++;
+            foreach (var act in execution.BattleActDataStackInterrupt)
+                if (act?.AttackUnitData?.Pointer == unit.Pointer) count++;
+            return count;
+        }
 
         // --- 1. Throw: stars spread, and split --------------------------------------------------------------------
 

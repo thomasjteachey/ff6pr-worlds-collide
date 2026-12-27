@@ -62,6 +62,7 @@ namespace BraveNewWorld.PR
 #if BNW_RULES_SWITCH
             if (!hostSaved || BnwGate.Active == on) return null;
             BnwGate.Active = on;
+            BattleFormulas.RefreshMorphRules();
             if (on)
             {
                 everOn = true;
@@ -298,6 +299,7 @@ namespace BraveNewWorld.PR
                 ModSaves.Apply(harmony, "BraveNewWorld");
                 SaveRoster.Install(harmony);
                 RecoveryPoints.Apply(harmony);   // the recovery-point heal on a player step (kit FieldCellEntry)
+                MagitekMenu.Apply(harmony);      // discard native armor moves held on characters from either new or loaded games
                 SnesEquipmentMax.Apply(harmony, () => !FormulaProbe.Active);   // a host applies its own
             }
             SnesMagicCosts.Apply(harmony, BnwGate.On);
@@ -357,6 +359,7 @@ namespace BraveNewWorld.PR
             if (o.Standalone)
             {
                 Coliseum.Apply(harmony);   // BNW's Coliseum matches (the kit's SnesColiseum); a host runs its own Coliseum
+                InterceptorRecoveryView.Apply(harmony);
                 // MP damage violet, MP healing light blue in the battle numbers (the kit's SnesMpNumbers; all mods, 2026-11-28)
                 SnesMpNumbers.Apply(harmony, new SnesMpNumbersMod { Name = "Brave New World" });
             }
@@ -372,6 +375,7 @@ namespace BraveNewWorld.PR
             ReviveRules.Apply(harmony);   // BNW's revive amounts: Phoenix Down 1 HP, Phoenix Tear 3/4, Life 250-500
             ItemHealRules.Enabled = damageRules.Value;
             ItemHealRules.Apply(harmony);   // BNW's fractional healing items: Tonic 1/2, Potion / X-Potion 3/4, Ethers 3/4 MP
+            BatteryEffect.Apply(harmony);   // Mana Battery's own animation: blue orbs into the ally
             ChakraGpRules.Enabled = damageRules.Value;
             ChakraGpRules.Apply(harmony);   // Chakra restores (Stamina + Level)/2 MP; GP Rain costs Stamina x 10
             OrdinaryDamagePopups.Apply(harmony, EsperHooks.D.OrdinaryDamagePopups, BnwGate.On);
@@ -417,6 +421,8 @@ namespace BraveNewWorld.PR
             TickDeaths.Apply(harmony);   // a Poison/Sap death still runs a monster's death script (BNW's DeathCounterFix)
             ExploderRule.Enabled = damageRules.Value;
             ExploderRule.Apply(harmony);   // a party member's Exploder: 250% of the user's current HP
+            PrKit.Ff6.SnesHpAmountCap.Apply(harmony, () => BnwGate.Active && (damageRules.Value), s => Plugin.L.LogInfo("[skills] " + s));   // HP-based hits and heals: 9999 at most
+            PrKit.Ff6.SnesUndeadAbsorb.Apply(harmony, () => BnwGate.Active && (damageRules.Value), s => Plugin.L.LogInfo("[skills] " + s));   // White-D's Holy Wind heals it
             RunicRules.Enabled = damageRules.Value;
             RunicRules.Apply(harmony);   // a spell absorbed by Runic leaves Vanish on (BNW's Ignore Clear)
             MindblowRule.Enabled = damageRules.Value;
@@ -455,6 +461,7 @@ namespace BraveNewWorld.PR
         public BnwRunner(IntPtr ptr) : base(ptr) { }
         bool verified, textVerified, slotChecked, runicChecked, sketchChecked, veldtChecked, gripChecked, limitsChecked, leapChecked, coverChecked, tossChecked, coliseumChecked;
         int tries, frame;
+        bool overlaysStarted;
 
         // The Veldt's table as the game loaded it (null until the misc asset is in). The mod's
         // copy (tools/port_veldt.py) has 27 groups, 74 formations, first party 2001; vanilla's
@@ -484,6 +491,10 @@ namespace BraveNewWorld.PR
         void Update()
         {
             if (BnwHost.Standalone) PrKit.BattleLifecycle.Update();   // a host runs its own
+            // the port's pictures of SNES BG3 layers BNW added (the Ancient Castle cave's pool): this plugin has no
+            // FeatureHost, so it starts and drives the kit's RoomOverlays itself (one kit copy per process draws them)
+            if (!overlaysStarted) { overlaysStarted = true; PrKit.Events.RoomOverlays.Start(); }
+            PrKit.Events.RoomOverlays.Update();
             if (!BnwGate.Active) return;
             if (++frame % 30 == 0) EsperStore.Invalidate();
             if (frame % 120 == 0) EsperHooks.UnequipDisallowed();   // old saves: espers BNW forbids that character

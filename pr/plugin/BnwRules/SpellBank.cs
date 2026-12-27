@@ -22,16 +22,14 @@ namespace BraveNewWorld.PR
     // BNW's SP bank on the esper details screen (c3.asm Pressed_A / Blue_Bank_Txt / MPCost):
     //  * spell rows as BNW's: name, MP cost, SP cost (blank once learned), under "Learn";
     //    no progress or rate (BNW learns nothing in battle; the port sets those rates to 0);
-    //  * "SP 20/30" under the spell list;
+    //  * "SP 20/30" in the footer beside the esper bonuses;
     //  * Confirm on a spell row pays the full cost from the bank and teaches it at once
-    //    (cha-ching), or buzzes. The description box says which before the press.
+    //    (cha-ching), or buzzes.
     // EsperMenu owns the cursor; this class does the spell rows' text and the learning.
     static class SpellBank
     {
         const int Mastered = 100;  // OwnedAbility.SkillLevel of a learned spell (100%)
         static BnwData D => EsperHooks.D;
-
-        static string lastHint = "";
 
         struct Ctx
         {
@@ -132,7 +130,6 @@ namespace BraveNewWorld.PR
             try { row.SetData(x.Target, new MagicStoneAbilityData(owned, row.AbilityData?.AcquisitionValue ?? 0)); }
             catch (Exception e) { Hooks.WarnOnce("SpellBank.Refresh", e); }
             Decorate(c);
-            ApplyHint(c, index);
         }
 
         // The character learns the spell at 100% in both of the PR's copies, and can cast it. A character's abilities
@@ -335,50 +332,21 @@ namespace BraveNewWorld.PR
 
         // --- text -------------------------------------------------------------------------
 
-        // Second line of the description box on a spell row: what Confirm will do.
-        internal static void ApplyHint(DetailsController c, int index)
-        {
-            var desc = c?.view?.DescriptionText;
-            if (desc == null) return;
-            var x = Of(c);
-            var row = RowAt(c, index);
-            string hint = "";
-            if (row != null && x.Esper != null)
-                hint = EsperRules.LearnHint(D, EsperStore.Get(x.Sid), x.Sid, x.Esper, x.Esper.SpellByAbility(AbilityIdOf(row)),
-                    Known(x.Target, row), x.Target?.Name ?? "");
-            var text = PrKit.TextIcons.SourceText(desc) ?? "";
-            if (lastHint.Length > 0 && text.EndsWith("\n" + lastHint, StringComparison.Ordinal))
-                text = text.Substring(0, text.Length - lastHint.Length - 1);
-            lastHint = hint;
-            // the game's own description stays on line 1 (two-line descriptions are left alone)
-            var want = hint.Length > 0 && text.IndexOf('\n') < 0 ? text + "\n" + hint : text;
-            if (PrKit.TextIcons.SourceText(desc) != want) desc.text = want;
-        }
-
-        internal static void ClearHint(DetailsController c)
-        {
-            var desc = c?.view?.DescriptionText;
-            var text = PrKit.TextIcons.SourceText(desc);
-            if (desc != null && lastHint.Length > 0 && (text ?? "").EndsWith("\n" + lastHint, StringComparison.Ordinal))
-                desc.text = text.Substring(0, text.Length - lastHint.Length - 1);
-            lastHint = "";
-        }
-
         // BNW's spell rows (c3.asm MPCost/SPCost, "skip drawing spell progress"):
         //   Bolt ★        2 MP      1 SP        (SP cost blank once learned; the star marks it)
-        // over a "Learn" heading, and "SP 20/30" under the list. The PR's number texts keep
+        // under a "Learn" heading. The PR's number texts keep
         // the digits; the "MP"/"SP" units are small copies of a heading placed after them.
         // Cheap enough to run every few frames (the game rewrites row texts as it redraws).
-        internal static void Decorate(DetailsController c)
+        internal static Vector3? Decorate(DetailsController c)
         {
-            if (!EsperHooks.Levels) return;
+            if (!EsperHooks.Levels) return null;
             var v = c?.view;
-            if (v == null) return;
+            if (v == null) return null;
             var x = Of(c);
             var rows = EsperMenu.Rows(v);
             try
             {
-                if (x.Esper == null) { ShowBank(v, rows, null); return; }
+                if (x.Esper == null) return ShowBank(v, null);
                 Set(v.SkillLevelText, "");
                 Set(v.AcquisitionRatetext, LearnHeader);
                 foreach (var row in rows)
@@ -397,8 +365,8 @@ namespace BraveNewWorld.PR
                 }
             }
             catch (Exception e) { Hooks.WarnOnce("SpellBank.Rows", e); }
-            try { ShowBank(v, rows, x.Banks ? EsperRules.SpBankText(D, EsperStore.Get(x.Sid)) : null); }
-            catch (Exception e) { Hooks.WarnOnce("SpellBank.Bank", e); }
+            try { return ShowBank(v, rows.Count > 0 && x.Banks ? EsperRules.SpBankText(D, EsperStore.Get(x.Sid)) : null); }
+            catch (Exception e) { Hooks.WarnOnce("SpellBank.Bank", e); return null; }
         }
 
         const string LearnHeader = "Learn";
@@ -465,18 +433,18 @@ namespace BraveNewWorld.PR
             return t;
         }
 
-        // "SP 20/30" (BNW Blue_Bank_Txt: "SP" blue, the number white) in the empty row under
-        // the spells (BNW espers teach at most 3 of the 5 slots), ending where the rows' SP
-        // units end, as BNW right-aligns it under "Learn".
-        static void ShowBank(DetailsView v, List<Row> rows, string bank)
+        // Put the balance on the EL/Equip row and return the right limit for the bonus text.
+        static Vector3? ShowBank(DetailsView v, string bank)
         {
             var learn = v?.AcquisitionRatetext;
-            if (learn == null) return;
+            if (learn == null) return null;
+            var footer = v.LevelUpText;
+            var arrow = v.rightArrowAnimator;
             var holder = learn.transform.Find(BankName);
-            if (bank == null || rows.Count == 0 || rows[0].CursorParent == null)
+            if (bank == null || footer == null || arrow == null)
             {
                 if (holder != null) holder.gameObject.SetActive(false);
-                return;
+                return null;
             }
             Text label, value;
             if (holder == null)
@@ -492,28 +460,72 @@ namespace BraveNewWorld.PR
             {
                 label = holder.Find("Label")?.GetComponent<Text>();
                 value = holder.Find("Value")?.GetComponent<Text>();
-                if (label == null || value == null) return;
+                if (label == null || value == null) return null;
             }
             holder.gameObject.SetActive(true);
             Set(label, "SP");
             Set(value, bank);
 
-            // the 5th row slot: rows are evenly spaced, the first at rows[0]
-            float y0 = rows[0].CursorParent.transform.position.y;
-            float pitch = rows.Count >= 2 && rows[1].CursorParent != null
-                ? rows[1].CursorParent.transform.position.y - y0
-                : y0 - WorldMid(learn.rectTransform).y;
-            float y = y0 + 4 * pitch;
-            float right = UnitsEnd(rows) ?? WorldRight(learn.rectTransform);
-            float z = learn.transform.position.z;
-            float h = learn.rectTransform.rect.height;
-            Place(value, right, y, z, h);
-            float gap = value.fontSize * 0.4f * value.rectTransform.lossyScale.x;
-            Place(label, right - value.preferredWidth * value.rectTransform.lossyScale.x - gap, y, z, h);
+            var footerRect = footer.rectTransform;
+            var center = footerRect.TransformPoint(footerRect.rect.center);
+            float valueScale = value.rectTransform.lossyScale.x;
+            float fontWidth = value.fontSize * valueScale;
+            float gap = 0.4f * fontWidth;
+            float bob = fontWidth / Math.Max(1e-4f, Math.Abs(footerRect.lossyScale.x));   // one character, in the footer's units
+            float underArrow = footerRect.TransformPoint(new Vector3(ArrowX(footerRect, arrow, bob), footerRect.rect.center.y, 0f)).x + fontWidth;
+            float valueRight = Math.Min(underArrow, MenuRight(footerRect) - fontWidth);
+            float labelRight = valueRight - value.preferredWidth * valueScale - gap;
+            float labelLeft = labelRight - label.preferredWidth * label.rectTransform.lossyScale.x;
+            float height = learn.rectTransform.rect.height;
+            Place(label, labelRight, center.y, learn.transform.position.z, height);
+            Place(value, valueRight, center.y, learn.transform.position.z, height);
             Hooks.NoteOnce("sp-bank-layout", () =>
-                $"[spell bank] rows at y {y0:0.00} pitch {pitch:0.00}; 'SP {bank}' at y {y:0.00} ending x {right:0.00}; " +
-                $"'Learn' x {WorldLeft(learn.rectTransform):0.00}..{WorldRight(learn.rectTransform):0.00} align {learn.alignment}; " +
-                $"SP number align {rows[0].view?.AcquisitionRateText?.alignment}, MP number align {rows[0].view?.SkillLevelText?.alignment}");
+                $"[spell bank] 'SP {bank}' in the footer at y {center.y:0.00}, x {labelLeft:0.00}..{valueRight:0.00}" +
+                (valueRight < underArrow ? $" (held inside the panel; the arrow would put it at {underArrow:0.00})" : ""));
+            return new Vector3(labelLeft - 2f * gap, center.y, center.z);
+        }
+
+        // The page arrow bobs (its Animator moves it every frame), and the balance followed it:
+        // "SP 30/30" wobbled back and forth (the user's Deck, 2026-12-23). Take the arrow's x once
+        // per footer, in the footer's own space, and keep it while the arrow only bobs (moves less than
+        // `bob`). A bigger move is the arrow placed anew (Extra Options' classic styles move it after the
+        // page opens; a once-only x left "SP 30/30" half off the panel): take that x.
+        static readonly Dictionary<IntPtr, float> arrowRest = new Dictionary<IntPtr, float>();
+        static float ArrowX(RectTransform footer, Animator arrow, float bob)
+        {
+            float now = footer.InverseTransformPoint(arrow.transform.position).x;
+            if (!arrowRest.TryGetValue(footer.Pointer, out var x) || Math.Abs(now - x) > bob)
+            {
+                if (arrowRest.ContainsKey(footer.Pointer))
+                    Hooks.NoteOnce("sp-bank-arrow-moved", () => $"[spell bank] page arrow placed anew: x {x:0.0} -> {now:0.0} (bob limit {bob:0.0})");
+                arrowRest[footer.Pointer] = x = now;
+            }
+            return x;
+        }
+
+        // The right edge of the menu's frame: the outermost of the footer's parents narrower than the
+        // canvas (menu_base). In the game's own style the page arrow sits on the panel's border, so a
+        // balance hung under it was drawn past the panel (BNW main 1314f70..20e2279); held one
+        // character inside this edge it lines up with the panel's content. Extra Options' classic
+        // styles draw their own frame (wider than the game's rects) and put the arrow well inside it,
+        // where this changes nothing. The nearer parents won't do: the footer row is resized to fit
+        // around the balance, and the details panel's rect is narrower than the classic frame.
+        static float MenuRight(RectTransform footer)
+        {
+            var c = new Il2CppStructArray<Vector3>(4);
+            var canvas = footer.GetComponentInParent<Canvas>()?.rootCanvas;
+            var canvasRect = canvas != null ? canvas.transform.TryCast<RectTransform>() : null;
+            if (canvasRect == null) return float.PositiveInfinity;
+            canvasRect.GetWorldCorners(c);
+            float canvasWidth = c[2].x - c[0].x, right = float.PositiveInfinity;
+            for (var t = footer.parent; t != null && t.Pointer != canvasRect.Pointer; t = t.parent)
+            {
+                var r = t.TryCast<RectTransform>();
+                if (r == null) break;
+                r.GetWorldCorners(c);
+                if (c[2].x - c[0].x < canvasWidth - 0.01f) right = c[2].x;
+            }
+            return right;
         }
 
         static void Place(Text t, float right, float y, float z, float height)
@@ -525,35 +537,5 @@ namespace BraveNewWorld.PR
             rt.position = new Vector3(right, y, z);
         }
 
-        // Right edge of the rows' "SP" units (they all line up), or null if none shows.
-        static float? UnitsEnd(List<Row> rows)
-        {
-            foreach (var row in rows)
-            {
-                var unit = row.view?.AcquisitionRateText?.transform.Find(UnitName);
-                if (unit != null && unit.gameObject.activeSelf)
-                {
-                    var t = unit.GetComponent<Text>();
-                    return WorldLeft(t.rectTransform) + t.preferredWidth * t.rectTransform.lossyScale.x;
-                }
-            }
-            return null;
-        }
-
-        static Vector3[] Corners(RectTransform rt)
-        {
-            var c = new Il2CppStructArray<Vector3>(4);
-            rt.GetWorldCorners(c);
-            return new[] { c[0], c[1], c[2], c[3] };
-        }
-
-        static float WorldLeft(RectTransform rt) => Corners(rt)[0].x;
-        static float WorldRight(RectTransform rt) => Corners(rt)[2].x;
-
-        static Vector3 WorldMid(RectTransform rt)
-        {
-            var c = Corners(rt);
-            return (c[0] + c[2]) / 2f;
-        }
     }
 }

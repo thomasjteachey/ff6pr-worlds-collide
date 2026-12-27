@@ -15,12 +15,16 @@ namespace BraveNewWorld.PR
     {
         static Dictionary<int, int[]> table = new Dictionary<int, int[]>();
         static HashSet<int> reversible = new HashSet<int>();
+        static HashSet<int> unwagerable = new HashSet<int>();
 
         public static void Apply(HarmonyLib.Harmony h)
         {
             table = SnesColiseum.Table(EsperHooks.D?.ColiseumRows);
             if (table.Count == 0) { Plugin.L.LogWarning("[coliseum] no table in bnw_data.json: the PR's matches stay"); return; }
             reversible = new HashSet<int>(EsperHooks.D.ColiseumReversibleWagers);
+            // BNW's menu lists no item whose match pays its blank item (156 of them): without this the
+            // PR listed them all, each for that blank's PR name, Angel Wings
+            unwagerable = new HashSet<int>(EsperHooks.D.ColiseumUnwagerable ?? System.Array.Empty<int>());
             SnesColiseum.Apply(h, new SnesColiseumMod
             {
                 Name = "BNW",
@@ -29,6 +33,7 @@ namespace BraveNewWorld.PR
                 FormatPreview = Preview,
                 Match = Match,
                 RecruitWithPrize = true,
+                Wagerable = unwagerable.Count > 0 ? (System.Func<int, bool>)Wagerable : null,
             });
             SnesColiseum.RegisterHarness();
             Harness.Register("bnwwager", StageWager, "bnwwager <content id>: stage a Coliseum wager on the current test battle");
@@ -36,6 +41,7 @@ namespace BraveNewWorld.PR
 
         // A named method, not a lambda: WC's generated copy gates each callback it hands the kit.
         static int[] Match(int wager) => table.TryGetValue(wager, out var match) ? match : null;
+        static bool Wagerable(int wager) => !unwagerable.Contains(wager);
 
         static string Preview(int wager, string reward)
         {

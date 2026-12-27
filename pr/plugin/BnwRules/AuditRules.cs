@@ -94,11 +94,12 @@ namespace BraveNewWorld.PR
             P(Counters.RegisterEligibility(h, "bnw counter on miss", CounterOnMiss));
             // 5
             P(PrKit.Ff6.BattleCalcs.RegisterMultiplier(h, "bnw back-row skills", RowFactor));
+            P(PrKit.Ff6.BattleCalcs.RegisterMultiplier(h, "bnw flare star power", FlareStarFactor));
             P(PrKit.Ff6.BattleCalcs.RegisterOverride(h, "bnw x-fight critical", XFightCrit));
             // 6 (and 3's deferred Imp removal)
             P(Hooks.Patch(h, typeof(BattleProgressATBFF6), "Update", typeof(AuditRules), postfix: nameof(Frame_Postfix)));
             Plugin.L.LogInfo($"[audit] {n} of {of} hooks: Stamina-only evasion {D?.StaminaFirstAbilities.Count} abilities, fractional on bosses " +
-                             $"{D?.BossFractional.Count}, Imp casts, counters on misses, back row {D?.RespectRowAbilities.Count} skills, " +
+                             $"{D?.BossFractional.Count} (BNW bosses {D?.FractionalBosses?.Count.ToString() ?? "PR rule"}), Imp casts, counters on misses, back row {D?.RespectRowAbilities.Count} skills, " +
                              $"0 MP deaths {D?.DieAtZeroMp.Count} monsters (damage rules {damage}, turn rules {turns})");
             AuditTests.Register();
         }
@@ -174,6 +175,12 @@ namespace BraveNewWorld.PR
             try { if (StaminaMiss(__instance, __1, __2)) return; }   // Stamina first (BNW: before the hit), then the boss rule
             catch (Exception e) { Hooks.WarnOnce("AuditRules.Stamina", e); }
             if (!Damage || D == null || __instance == null || __2 == null || !D.BossFractional.TryGetValue(__2.Id, out int power)) return;
+            if (D.FractionalBosses != null)
+            {
+                try { BnwFractional(__instance, __1, __2, power); }
+                catch (Exception e) { Hooks.WarnOnce("AuditRules.Fractional", e); }
+                return;
+            }
             try
             {
                 var r = __instance.calcResult;
@@ -192,6 +199,53 @@ namespace BraveNewWorld.PR
                                                          $"BNW's normal damage at power {power} ({kind} {dmg}) instead of a miss");
             }
             catch (Exception e) { Hooks.WarnOnce("AuditRules.Fractional", e); }
+        }
+
+        internal static int FractionHits;
+        const int KoCondition = 5;   // the PR's KO (Death) condition
+
+        // BNW's own rule (bnw_data fractional_bosses): the boss bit alone decides. A BNW boss takes the spell's normal
+        // damage at its power, whether the PR missed (IsBoss / KO-resistant) or dealt the fraction (Kefka 375: PR boss 0);
+        // anyone else takes current HP x power / 16, where the PR missed for KO resistance or its own boss flag
+        // (Phalanx, Ninja, Behemoth, Lv.2-8 Mages, a Safety Bit wearer; Captain 100, Bear 333: PR boss only)
+        static void BnwFractional(BaseValueFixedHPMagicFunction f, CharacterParameterBase target, Ability ab, int power)
+        {
+            var r = f.calcResult;
+            if (r == null || target == null) return;
+            int monster = MonsterId(target);
+            if (monster != 0 && D.FractionalBosses.Contains(monster))
+            {
+                var provider = BattleControllerManagement.Instance()?.GetCurrentProvider();
+                var hit = provider?.GetMagicStatus(0, power, (MagicFunction.DamageFactor)0);
+                if (hit == null) return;
+                f.calcResult = hit;
+                BossHits++;
+                int id = ab.Id;
+                Hooks.NoteOnce("audit-boss-frac", () => $"[audit] fractional ability {id} on BNW boss {monster}: normal damage at power " +
+                                                         $"{power} ({hit.GetHitType()} {hit.GetValue(false)})");
+                return;
+            }
+            if (r.GetHitType() != HitType.Miss) return;
+            var resist = target.ConfirmedResistanceCondtionList();
+            if (!target.IsBoss() && (resist == null || !resist.ContainsKey(KoCondition))) return;   // another miss: keep it
+            int dmg = Math.Max(1, target.CurrentHP * power / 16);
+            r.SetStatus(dmg, HitType.Hit, 1, r.GetConditions(), false);
+            FractionHits++;
+            int aid = ab.Id;
+            Hooks.NoteOnce("audit-frac-ko", () => $"[audit] fractional ability {aid} on {(monster != 0 ? "monster " + monster : "a party member")} " +
+                                                  $"(not a BNW boss; the PR missed): {dmg} = HP x {power}/16");
+        }
+
+        static int MonsterId(CharacterParameterBase p)
+        {
+            if (p.TryCast<EnemyCharacterParameter>() == null) return 0;
+            var battle = BattlePlugManager.Instance();
+            if (battle == null) return 0;
+            var ptr = p.Pointer;
+            foreach (var u in battle.GetEnemyUnits())
+                if (u?.BattleUnitDataInfo?.Parameter != null && u.BattleUnitDataInfo.Parameter.Pointer == ptr)
+                    return u.GetMonster()?.Id ?? 0;
+            return 0;
         }
 
         // --- 3. Imp --------------------------------------------------------------------------------------------
@@ -373,6 +427,24 @@ namespace BraveNewWorld.PR
         }
 
         // the kit's multiplier phase on Fight results
+        // SNES special effect $2A (C2/410F): level x the spell's power / the number of targets. The PR's FLARE_STAR
+        // (UniqueUpdateParameterProvider.HitCalc) hard-codes vanilla Flare Star's 80, so BNW's Flare Star (90) and
+        // Hyperdrive (32, 2.5x too strong without this) scale by their own power.
+        const int PrFlareStarPower = 80;
+        internal static int FlareStarHits;
+
+        static double? FlareStarFactor(PrKit.Ff6.BattleCalc calc)
+        {
+            if (!BnwGate.Active) return null;
+            if (!Damage || calc.Site != PrKit.Ff6.CalcSite.UniqueProvider) return null;
+            var ab = FirstAbility(calc.Act);
+            if (ab == null || ab.ProcessProg != "FLARE_STAR") return null;
+            int power = ab.StandardValue;
+            if (power <= 0 || power == PrFlareStarPower) return null;
+            FlareStarHits++;
+            return power / (double)PrFlareStarPower;
+        }
+
         static double? RowFactor(PrKit.Ff6.BattleCalc calc)
         {
             if (!BnwGate.Active) return null;

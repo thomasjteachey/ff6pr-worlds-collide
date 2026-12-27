@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using HarmonyLib;
+using Last.Defaine;
 using Last.Entity.Field;
 using Last.Management;
 using Last.Map;
@@ -163,11 +164,15 @@ namespace BraveNewWorld.PR
         static readonly List<SpriteRenderer> redRenderers = new List<SpriteRenderer>();
         static readonly Dictionary<IntPtr, Sprite> redSprites = new Dictionary<IntPtr, Sprite>();
         static readonly HashSet<IntPtr> ours = new HashSet<IntPtr>();
+        static readonly HashSet<IntPtr> failed = new HashSet<IntPtr>();   // frames that can't be copied (not retried)
         internal static int FramesSwapped;
 
         static Sprite Red(Sprite s)
         {
-            if (redSprites.TryGetValue(s.Pointer, out var done)) return done;
+            // a copy the game destroyed (Unity null, not a C# null) is made again: until 0.26.137 the copies had no
+            // DontUnloadUnusedAsset, the battle's asset unload took the frames not on screen, and the sparkle went back
+            // to the PR's blue after every battle (the user, 2026-12-23)
+            if (redSprites.TryGetValue(s.Pointer, out var done) && (done != null || failed.Contains(s.Pointer))) return done;
             Sprite red = null;
             try
             {
@@ -201,9 +206,10 @@ namespace BraveNewWorld.PR
                 if (tr.width < 1 || tr.height < 1) throw new InvalidOperationException($"{s.name}: no area (uv {uv?.Length ?? 0}, bounds {s.bounds.size})");
                 red = Sprite.Create(tex, tr, pivot, ppu, 0, SpriteMeshType.FullRect);
                 red.name = s.name + " (BNW recovery)";
+                red.hideFlags = HideFlags.DontUnloadUnusedAsset;   // as its texture: the battle's asset unload keeps it
                 ours.Add(red.Pointer);
             }
-            catch (Exception e) { Hooks.WarnOnce("RecoveryPoints.sprite", e); }
+            catch (Exception e) { Hooks.WarnOnce("RecoveryPoints.sprite", e); failed.Add(s.Pointer); }
             redSprites[s.Pointer] = red;   // a frame that can't be copied stays as it is (not retried each frame)
             return red;
         }
@@ -234,6 +240,7 @@ namespace BraveNewWorld.PR
             redSprites.Clear();
             swappedTextures.Clear();
             ours.Clear();
+            failed.Clear();
         }
 
         // red and blue swapped in what colors the sparkle: a sprite renderer's frames (above), other renderers'
@@ -380,17 +387,16 @@ namespace BraveNewWorld.PR
             scriptSeen = null;
         }
 
-        // sc_bnw_recovery's work done in place. The script's steps (decompiled, tools/decomp/recovery_heal):
-        // RemoveCondition [0] lifts each party member's conditions one by one (OwnedCharacterClient.RemoveCondition);
-        // RecoveryHP [0,1,1] = OwnedCharacterClient.AddHp(id, max HP) after getting the fallen up; RecoveryMP =
-        // AddMp(id, max MP) (its mpCount operand picks spell charges, AddMpCount, which FF6 has none of). The
+        // The field step and sc_bnw_recovery share this heal. Madou controls the party's mounts and
+        // commands in battle and stays set through recovery in SNES BNW.
+        // Lift conditions before restoring HP and MP so fallen party members also recover. The
         // interpreter's own wrappers (External.Character) find each member in a fresh clone of every owned character
         // per call: 30-50 ms on the PC (bnw-recovery-lag), a hitch of its own, so the client is called directly. The
         // condition check RecoveryHP passes ("can this member recover") is left out, as the inns' FullRecoveryHpAndMp
         // does. Then the heal's sound (SE 934).
         static OwnedCharacterClient client;
 
-        static string Heal()
+        internal static string Heal()
         {
             var party = UserDataManager.Instance()?.GetPartyMemberData();
             if (party == null) return "no party";
@@ -405,7 +411,9 @@ namespace BraveNewWorld.PR
                 {
                     conditions.Clear();
                     var have = m.Parameter?.CurrentConditionList;
-                    if (have != null) foreach (var c in have) if (c != null) conditions.Add(c.Id);
+                    if (have != null)
+                        foreach (var c in have)
+                            if (c != null && c.ConditionType != (int)ConditionType.Madou) conditions.Add(c.Id);
                     foreach (var c in conditions) client.RemoveCondition(id, c, true);
                     // the wrappers' value 0 = the member's max (ConfirmedMaxHp / ConfirmedMaxMp), added; the client clamps
                     var p = m.Parameter;

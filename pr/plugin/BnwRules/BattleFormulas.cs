@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using BraveNewWorld.Rules;
 using HarmonyLib;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using Last.Battle;
 using Last.Data;
 using Last.Defaine;
@@ -35,7 +36,13 @@ namespace BraveNewWorld.PR
     //      - the Windslash / Aero procs x1.5 two-handed, else x0.75 (c2.asm Wpn_Chk).
     static class BattleFormulas
     {
-        internal static bool Spirit = true, Damage = true;
+        internal static bool Spirit = true;
+        static bool damage = true;
+        internal static bool Damage
+        {
+            get => damage;
+            set { damage = value; RefreshMorphRules(); }
+        }
         static readonly Random Rng = new Random();
         // for the damage log: the PR's value and the factor applied to the last result
         [ThreadStatic] internal static int LastGameValue;
@@ -55,7 +62,42 @@ namespace BraveNewWorld.PR
             // the kit's multiplier phase: one product with any other mod's factors, rounded once; overrides
             // (ItemHealRules) come after it and observers (DamageLog) see the final number
             if (!PrKit.Ff6.BattleCalcs.RegisterMultiplier(h, "bnw formulas", Factor))
+            {
                 Plugin.L.LogWarning("[formulas] the kit's battle calc hooks are missing: the game's own damage stands");
+                return;
+            }
+            if (!Damage) return;
+            gameTrance = CalcExecuteFF6.TranceConditions;
+            var other = new List<ConditionType>();
+            foreach (var type in gameTrance)
+                if (Array.IndexOf(MorphTypes, type) < 0) other.Add(type);
+            bnwTrance = new Il2CppStructArray<ConditionType>(other.ToArray());
+            RefreshMorphRules();
+        }
+
+        // PhysicalExecution and MagicExecution use this list for the native x2 BEFORE the
+        // 9999 cap. Multiplying a capped hit by 0.75 turned even 12000 damage into 7499.
+        // The story's forced Morph (PermanentTrance, Phunbaba) follows BNW's rules too: BNW
+        // has one Morph status. Restore the native table for a host's non-BNW games and the
+        // formula probe's vanilla pass.
+        static readonly ConditionType[] MorphTypes = { ConditionType.Trance, ConditionType.PermanentTrance };
+        static Il2CppStructArray<ConditionType> gameTrance, bnwTrance;
+
+        internal static bool Morphed(BattleUnitData unit)
+        {
+            var list = unit?.BattleUnitDataInfo?.GetConfirmedConditionType();
+            if (list == null) return false;
+            foreach (var type in MorphTypes)
+                if (list.Contains(type)) return true;
+            return false;
+        }
+
+        static bool Morphed(CalcControllerProvider c, CharacterParameterBase p) =>
+            p != null && Morphed(c.GetUnitData(p));
+        internal static void RefreshMorphRules()
+        {
+            if (bnwTrance != null)
+                CalcExecuteFF6.TranceConditions = Damage && BnwGate.Active ? bnwTrance : gameTrance;
         }
 
         // --- damage ------------------------------------------------------------------------
@@ -87,7 +129,7 @@ namespace BraveNewWorld.PR
             try
             {
                 if (hit != HitType.Recovery) { residualPending = false; return null; }
-                double f = MonsterResidual(c, c.ability?.StandardValue ?? 0) * StatusFactor(c, false, true);
+                double f = MonsterResidual(c, c.ability?.StandardValue ?? 0) * StatusFactor(c, true, Array.Empty<int>());
                 if (value <= 0 || value >= 9999 || Math.Abs(f - 1.0) < 1e-6) return null;
                 LastGameValue = value;
                 LastFactor = f;
@@ -284,7 +326,7 @@ namespace BraveNewWorld.PR
                 if (!physical) f *= MonsterResidual(c, spellPower);
                 // BNW caps after its variance: a value the game already capped stays capped by it
                 if (value >= 9999 && fVariance != 1.0) f /= fVariance;
-                f *= StatusFactor(c, physical, false);
+                f *= StatusFactor(c, false, physical ? Increments(c, hit) : Array.Empty<int>());
                 if (Math.Abs(f - 1.0) < 1e-6) return null;
                 LastFactor = f;
                 return f;   // the kit rounds and keeps it within 1-9999
@@ -407,18 +449,57 @@ namespace BraveNewWorld.PR
             return (255 - s) - (range >= 0 ? rng.Next(range + 1) : range);
         }
 
-        // Morph and character-on-character hits (formula probe 2026-11-05 measured the game's own:
-        // Morphed attacker x2 on everything, heals too; Morphed target: magic x0.5, physical x1;
-        // a character hitting a character x0.5, heals not). BNW (c2.asm TargetDamageMod,
-        // HandleMorph): Morphed attacker +50%; Morphed target x2*(255 - min(Stamina, 96))/256
-        // from every attack; character on character x0.25.
-        static double StatusFactor(CalcControllerProvider c, bool physical, bool heal)
+        const int JumpType = 15, JumpLandType = 16;
+
+        // The attacker's damage increments (Rules.DamageIncrements) the game has already applied to
+        // this physical hit, one factor each: Jump 1 (a spear in either hand 2, C2/1512), Throw 2
+        // (the PR's Throw formula carries vanilla's x2), Berserk 1 (PhysicalExecution x1.5), a
+        // critical 2 (x2). The target's group (Hawk Eye, Man Eater) multiplies in both games; the
+        // back-attack increment BNW removes is divided out in Adjust.
+        static int[] Increments(CalcControllerProvider c, HitType hit)
+        {
+            var steps = new List<int>(4);
+            int type = c.ability?.TypeId ?? 0;
+            if (type == JumpType || type == JumpLandType)
+                steps.Add(Spear(c.calcInfo?.userRightWeapon) || Spear(c.calcInfo?.userLeftWeapon) ? 2 : 1);
+            else if (c.calcInfo?.command != null && c.calcInfo.command.Id == ThrowCommandId)
+                steps.Add(2);
+            if (HasCondition(c, c.attack, ConditionType.Bersak)) steps.Add(1);
+            if (hit == HitType.Critical) steps.Add(2);
+            return steps.ToArray();
+        }
+
+        // the attacker's increments other than a critical ($BC when the weapon's attacker effect runs,
+        // before the critical roll, C2/33A3): Morph, Berserk, Jump, Throw
+        internal static int AttackerSteps(CalcControllerProvider c)
+        {
+            if (c == null) return 0;
+            int n = Morphed(c, c.attack) ? 1 : 0;
+            foreach (int k in Increments(c, HitType.Hit)) n += k;
+            return n;
+        }
+
+        const int ThrowCommandId = 13;
+        // the SNES's spears for Jump are items Mithril Pike..Imp Halberd (C2/1512), the PR's weapon category 6
+        const int SpearCategory = 6;
+        static bool Spear(Last.Data.Master.Weapon w) => w != null && w.CategoryType == SpearCategory;
+
+        // BNW (c2.asm TargetDamageMod, HandleMorph). The native Trance list controls both
+        // outgoing x2 and incoming magic x0.5, so apply BNW's factors directly on both sides.
+        // Morph's attack bonus is one more increment (C2/336B), summed with the attacker's other
+        // increments (a critical's x2 + Morph = x2.5, not x3); without Morph the same sum still
+        // replaces the game's product (Berserk + critical = x2.5, not x3). HandleMorph also scales
+        // heals a Morphed target receives.
+        static double StatusFactor(CalcControllerProvider c, bool heal, int[] steps)
         {
             double f = 1.0;
-            if (HasCondition(c, c.attack, ConditionType.Trance))
+            bool morphed = Morphed(c, c.attack);
+            double inc = DamageIncrements.Factor(morphed ? 1 : 0, steps);
+            if (Math.Abs(inc - 1.0) > 1e-9)
             {
-                f *= 0.75;
-                Note("morph-attacker", "Morphed attacker: x1.5 (BNW) instead of the game's x2");
+                f *= inc;
+                string what = string.Join("+", steps);
+                Note((morphed ? "morph-attacker" : "increments") + what, $"{(morphed ? "Morphed attacker, " : "")}damage increments [{what}] summed, not multiplied: x{inc:0.###} (BNW) before the damage cap");
             }
             // BNW ImpNerf (c2.asm 4759): an imped attacker's damage/healing x0.5, not with items
             if (c.item == null && HasCondition(c, c.attack, ConditionType.Kappa))
@@ -426,16 +507,16 @@ namespace BraveNewWorld.PR
                 f *= 0.5;
                 Note("imp-attacker", "Imped attacker: x0.5 (BNW)");
             }
-            if (!heal && c.targetCharaData != null && c.target != null)
+            if (c.targetCharaData != null && c.target != null)
             {
-                if (HasCondition(c, c.target, ConditionType.Trance))
+                if (Morphed(c, c.target))
                 {
-                    int sta = Math.Min(Math.Clamp(c.target.ConfirmedVitality(), 0, 255), 96);
-                    double m = 2.0 * (255 - sta) / 256;
-                    f *= physical ? m : m * 2;
-                    Note("morph-target", $"Morphed target (Stamina {sta}): x{m:0.##} (BNW)");
+                    int sta = c.target.ConfirmedVitality();
+                    double m = MorphMath.IncomingFactor(sta);
+                    f *= m;
+                    Note("morph-target" + (heal ? "-heal" : ""), $"Morphed target (Stamina {Math.Min(sta, 96)}) {(heal ? "healed" : "hit")}: x{m:0.##} (BNW)");
                 }
-                if (c.userCharaData != null)
+                if (!heal && c.userCharaData != null)
                 {
                     f *= 0.5;
                     Note("party-hit", "character hitting a character: x0.25 (BNW) instead of the game's x0.5");

@@ -126,12 +126,12 @@ namespace BraveNewWorld.PR
             var demi = Ab(62);
             var magic = Cmd(7);
             if (c == null || demi == null || magic == null) return null;
-            int hits0 = AuditRules.BossHits;
+            int hits0 = AuditRules.BossHits + AuditRules.FractionHits;
             var runs = Many(10, () => Run(c.P0, c.E0, magic, demi));
             var p = c.E0.BattleUnitDataInfo.Parameter;
             string id = $"monster {c.E0.TryCast<BattleEnemyData>()?.GetMonster()?.Id} ({p.CurrentHP} HP, boss {p.IsBoss()})";
             string got = string.Join(" ", runs.Select(x => $"{x.Type}:{x.Value}"));
-            if (AuditRules.BossHits == hits0)
+            if (AuditRules.BossHits + AuditRules.FractionHits == hits0)
                 return $"[audit] fractional-on-boss self-test skipped: {id} gets Demi's own damage ({got}), not the PR's boss miss";
             int hits = runs.Count(x => (x.Type == HitType.Hit || x.Type == HitType.Critical) && x.Value > 0);
             bool ok = hits >= 6;   // the rest: Stamina evasions (a monster's Stamina <= 32)

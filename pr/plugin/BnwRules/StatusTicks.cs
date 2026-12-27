@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BraveNewWorld.Rules;
 using HarmonyLib;
 using Last.Battle;
 using PrKit.Ff6;
@@ -67,6 +68,8 @@ namespace BraveNewWorld.PR
 
         static int VanillaVariance(int d) => d * Rng.Next(224, 256) / 256 + 1;
 
+        static bool MorphTick(BattleUnitData unit) => BattleFormulas.Damage && BattleFormulas.Morphed(unit);
+
         static int? ChooseDamage((BattleConditionFunction Condition, bool Poison) tick, int native)
         {
             if (!BnwGate.Active) return null;
@@ -79,12 +82,18 @@ namespace BraveNewWorld.PR
             {
                 var key = condition.Pointer;
                 poisonCounter.TryGetValue(key, out counter);
-                d = d * (2 + counter) / 2;
                 int next = counter == 0 ? 2 : player ? counter + 2 : counter * 2 + 1;
                 poisonCounter[key] = Math.Min(31, next);
             }
-            d = player ? d * BattleFormulas.DefensiveVariance(stamina, Rng) / 225 : VanillaVariance(d);
-            int now = Math.Max(1, d);
+            int now;
+            if (player && MorphTick(condition.BattleUnitData))
+                now = MorphMath.DamageTick(d, stamina, BattleFormulas.DefensiveVariance(stamina, Rng), counter);
+            else
+            {
+                if (poison) d = d * (2 + counter) / 2;
+                d = player ? d * BattleFormulas.DefensiveVariance(stamina, Rng) / 225 : VanillaVariance(d);
+                now = Math.Max(1, d);
+            }
             string what = poison ? "Poison" : "Sap";
             Hooks.NoteOnce("tick-" + what + (player ? "-p" : "-m"), () =>
                 $"[ticks] {what} on a {(player ? "character" : "monster")} (MaxHP {maxHp}, Stamina {stamina}, step {counter}): game {native} -> BNW {now}");
@@ -97,7 +106,7 @@ namespace BraveNewWorld.PR
             if (!Enabled || !Stats(unit, out int maxHp, out int stamina, out int level, out bool player))
                 return null;
             int sp = Math.Min(255, maxHp / 64 + stamina * level / 16 + 2);
-            int now = VanillaVariance(sp);
+            int now = player && MorphTick(unit) ? MorphMath.RegenTick(sp, stamina, Rng.Next(224, 256)) : VanillaVariance(sp);
             Hooks.NoteOnce("tick-regen" + (player ? "-p" : "-m"), () =>
                 $"[ticks] Regen (MaxHP {maxHp}, Stamina {stamina}, Lv {level}): game {native} -> BNW {now}");
             return now;

@@ -24,6 +24,71 @@ namespace BraveNewWorld.PR
             PrKit.Harness.Register("gil", Gil, "gil [amount]: the party's gil (set it to amount)");
             PrKit.Harness.Register("partypick", PartyPick, "partypick <in> <out>: the next party menu stood in for: " +
                 "character <in> (status id) takes <out>'s place; 'partypick' alone: menus opened so far");
+            PrKit.Harness.Register("operaparty", OperaParty, "operaparty [status ids]: the next opera party menu (SysCall " +
+                "パーティ編成：オペラ入場) closes with the party kept and these characters added to its empty slots; 'operaparty' again: menus stood in for");
+        }
+
+        static bool operaPatched, operaArmed;
+        static int operaPicks;
+        static int[] operaFill = new int[0];
+
+        // Zozo's sc_e_0307_1 opens the opera party menu (SystemCall.Current.OrganizeEnterOperaParty) before
+        // its unequip SysCalls; a headless run can't work that menu, so this closes it with the party unchanged.
+        static string OperaParty(string[] a)
+        {
+            if (!operaPatched)
+            {
+                var m = AccessTools.Method(typeof(Last.Interpreter.Instructions.SystemCall.Current), "OrganizeEnterOperaParty");
+                if (m == null) return "error: no SystemCall.Current.OrganizeEnterOperaParty";
+                new Harmony("bnw.scenetests.operaparty").Patch(m, prefix: new HarmonyMethod(typeof(SceneTests), nameof(Opera_Prefix)));
+                operaPatched = true;
+            }
+            var fill = new System.Collections.Generic.List<int>();
+            foreach (var x in a) { if (!int.TryParse(x, out int sid)) return "error: operaparty [status ids to add]"; fill.Add(sid); }
+            operaFill = fill.ToArray();
+            operaArmed = true;
+            return $"operaparty: next opera menu stood in for ({operaPicks} so far), adding [{string.Join(" ", operaFill)}]";
+        }
+
+        public static bool Opera_Prefix(ref int __result)
+        {
+            if (!BnwGate.Active) return true;
+            if (!PrKit.Harness.Active || !operaArmed) return true;
+            operaArmed = false;
+            operaPicks++;
+            // the menu picks the opera party; a player's picks go into the empty slots (Zozo's walk-off moves
+            // Cyan, Edgar, Sabin and Gau as NPCs, so a test adds others)
+            var added = new System.Collections.Generic.List<string>();
+            try
+            {
+                var udm = UserDataManager.Instance();
+                var list = udm?.corpsList;
+                var owned = udm?.OwnedCharacterList;
+                if (list != null && owned != null)
+                {
+                    var inParty = new System.Collections.Generic.HashSet<int>();
+                    for (int i = 0; i < list.Count; i++) if ((int)list[i].Id == 1 && list[i].CharacterId > 0) inParty.Add(list[i].CharacterId);
+                    int next = 0;
+                    for (int i = 0; i < list.Count && next < operaFill.Length; i++)
+                    {
+                        if ((int)list[i].Id != 1 || list[i].CharacterId > 0) continue;
+                        int want = operaFill[next++];
+                        foreach (var o in owned)
+                        {
+                            if (o == null || o.characterStatusId != want || !o.IsEnableCorps || inParty.Contains(o.Id)) continue;
+                            list[i].CharacterId = o.Id;
+                            inParty.Add(o.Id);
+                            added.Add($"{o.Name}({o.characterStatusId})");
+                            break;
+                        }
+                    }
+                }
+            }
+            catch (Exception e) { Plugin.L.LogWarning($"[scenes test] opera party fill: {e.Message}"); }
+            Plugin.L.LogInfo("[scenes test] opera party menu stood in for: party kept" +
+                             (added.Count > 0 ? $", empty slots filled with {string.Join(", ", added)}" : ""));
+            __result = 0;
+            return false;
         }
 
         static string Gil(string[] a)

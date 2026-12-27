@@ -4,6 +4,30 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
 
 ## Live progress (newest first)
 
+- 2026-12-27: **`-bnw` is up to date with Brave New World 0.26.140** (ef5735e; the copy was from 12-17). `wc_bnw_sync.py
+  --check` is clean again. Players of -bnw seeds get BNW's Morph, summed damage increments, the boss rule for fractional
+  spells, the 9999 cap on HP-based hits, cured Dance/Rage cancelling the queued turn, Mana Battery's own animation and the
+  readable esper menu; new seeds also get BNW's current data (Magitek, the last battle's AI, monster bits, texts).
+  - **The gate had a hole:** the sync never looked at `BnwHost.cs`, so an on/off predicate BNW hands a kit module there
+    (`SnesHpAmountCap`, `SnesUndeadAbsorb`) ran in normal seeds too. `gate_host` puts the gate into each, and the sync stops
+    on a callback it can't gate or a kit module installed as a whole that nobody switches (SWITCHED: `EffectLooks`, which
+    `WcBnwRules.Switch` turns on and off with the rules).
+  - **The -bnw data is made, not in git, and each release used to carry over the last one's** (`BepInEx/WorldsCollide/bnw`,
+    built 12-17). After a sync, make it again from a BNW release as installed, into the workshop's `pr/build/wc-bnw/bnw`.
+    package_mod.py doesn't pack it: the release's own packaging step puts it in the zip, from there and not from the last
+    zip. New rules with the old data run on their fallbacks (`test_wc_bnw_random.Overlay` fails on such a folder: run it
+    with WC_BNW_DIR on the one about to ship):
+
+        python tools/wc_bnw_overlay.py build <BNW's Magicite/BraveNewWorld> <BNW's bnw_data.json> build/wc-bnw/bnw
+        python tools/wc_bnw_overlay.py monsters <vanilla ROM> <BNW ROM> build/wc-bnw/bnw
+
+  - **Only new rows in tables no seed puts back** (`battle_effect_asset`, `monster_flag_group`): BNW's go in past
+    EFFECT_OFFSET / FLAG_GROUP_OFFSET, so a normal seed played next in the same session finds the game's own.
+  - **Four fights keep the seed's AI** (`STAGED`): BNW ends Ultros on Esper Mountain by Sketch alone, once Relm has come, and
+    WC takes her arrival out, so its script could leave a fight without an end. The others are formations WC doesn't have.
+  - Tests: test_wc_bnw_random (`Overlay`, `SyncHost`, `SyncCopy`); in game WcTest `bnw_rules` (the new rules on, off, on
+    again), `rules_off` (a normal seed has none of them), `bnw_tower`; harness `wcseed <seed> <preset> -bnw` makes a seed with
+    extra flags, so one session can go from a normal seed to a -bnw one and back.
 - 2026-12-26: **Four places checked for the right world.** Against SNES WC's source and ROM and in the game:
   - **The auction (`auction_house.py`), fixed:** the World of Ruin's Jidoor (map 288) has its own copies of sc_e_0422/0423, byte
     for byte the World of Balance's; only map 111's were changed, so the ruined world's house said "Today's auction is over."

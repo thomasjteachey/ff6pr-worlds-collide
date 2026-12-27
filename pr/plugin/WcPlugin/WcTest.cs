@@ -2586,6 +2586,7 @@ namespace WorldsCollide.PR
                 return StatusTimersPlan();
 if (name == "enemy_ai") return Plan_enemy_ai(name);
             if (name == "bnw_rules") return Plan_bnw_rules(name);
+            if (name == "rules_off") return Plan_rules_off(name);
             if (name == "bnw_tower") return Plan_bnw_tower(name);
             if (name == "entry_exit_probe") return Plan_entry_exit_probe(name);
             if (name == "enemy_ai_sweep" || name.StartsWith("enemy_ai_sweep@")) return Plan_enemy_ai_sweep(name);
@@ -3854,9 +3855,10 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                 return err == null ? $"wcseed: dropped; active {WcSeeds.Active?.Id ?? "none"}" : "error: " + err;
             }
             if (!OnTitle()) return "error: wcseed makes a seed on the title screen";
-            string preset = string.Join(" ", a.Skip(1)), flags = "";
+            string preset = string.Join(" ", a.Skip(1).TakeWhile(x => !x.StartsWith("-"))), flags = "";
             if (preset != "" && !WcScreen.Defs.Presets.TryGetValue(preset, out flags))
                 return $"error: no preset '{preset}' ({string.Join(", ", WcScreen.Defs.Presets.Keys)})";
+            flags = string.Join(" ", new[] { flags }.Concat(a.Skip(1).SkipWhile(x => !x.StartsWith("-")))).Trim();
             if (harnessSeed == null) harnessPrev = WcSeeds.Active?.Id;
             harnessSeed = WcSeeds.NewId(a[0]) + "-test";
             var start = WcGenerator.Start(a[0], flags, WcSeeds.DirFor(harnessSeed));
