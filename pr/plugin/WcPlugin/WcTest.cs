@@ -2599,6 +2599,8 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
             if (name == "kt_skip") return Plan_kt_skip(name);
             if (name == "fade_selftest") return Plan_fade_selftest(name);
             var seed = WcSeeds.Active;
+            bool ruinAuction = name == "auction_1_wor" || name == "auction_2_wor";   // the World of Ruin's house
+            if (ruinAuction) name = name.Substring(0, name.Length - 4);
             var (module, rn) = SubChecks.TryGetValue(name, out var sub) ? sub : (name, 0);
             if (!seed.Checks.TryGetValue(module, out var c)) { Check(false, $"the seed has no check {module}"); return null; }
             if (req.TryGetValue("reward", out var forced))   // test only: "character 9", "esper 76", "item 12"
@@ -2825,16 +2827,17 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
             }
             if (name == "auction_1" || name == "auction_2")
             {
-                // Jidoor's auction (map 111): the sale is random (1 in 5 in the WoB), so open the
-                // auction again (ScenarioFlag1 203 open, map-local 1 = one sale per visit), with
-                // gil to win the bidding, until our sale comes up
+                // Jidoor's auction (map 111; the World of Ruin's 288): the sale is random (1 in 5 in the
+                // WoB, 1 in 6 in the WoR), so open the auction again (map-local 1 = one sale per visit),
+                // with gil to win the bidding, until our sale comes up. ScenarioFlag1 203 (vanilla's
+                // "open") stays as WC leaves it, clear: this test set it until 2026-12-26 and passed
+                // while the World of Ruin's house was closed
                 int auctionTries = 0;
                 Func<bool> again = null;
                 again = () =>
                 {
                     if (auctionTries > 0 && F4(flag) == 1) return ExpectNow(true);
                     if (++auctionTries > 40) { Check(false, $"{name}: the sale didn't come up in 40 auctions"); return true; }
-                    DataStorage.Instance.Set(DataStorage.Category.kScenarioFlag1, 203, 1);
                     DataStorage.Instance.Set(DataStorage.Category.kMapLocalVariable, 1, 0);
                     var udm = UserDataManager.Instance();
                     if (udm.OwendGil < 30000) new OwnedItemClient().AddGil(30000 - udm.OwendGil);
@@ -2842,7 +2845,8 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                     plan.Insert(0, (0f, Run("sc_e_0422")));
                     return true;
                 };
-                return new List<(float, Func<bool>)> { (0, Warp(111, 1)), (2, again) };
+                Func<bool> world = () => { WcPractice.SetRuin(ruinAuction); return true; };
+                return new List<(float, Func<bool>)> { (0, world), (0, Warp(ruinAuction ? 288 : 111, 1)), (2, again) };
             }
             if (Dragons.TryGetValue(name, out var dragonFlag))
             {
