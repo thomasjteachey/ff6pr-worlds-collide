@@ -15,6 +15,8 @@ names, or one with Harmony's injected arguments) and of every callback handed to
 neutral answer (a prefix lets the game's method run, a policy abstains with null, an observer does nothing). A
 registration the tool doesn't know, a callback it can't gate, or a `+=` on a kit event it doesn't know stops the sync:
 classify it here (REGISTRIES, UNGATED, EVENTS) so a new BNW rule never runs ungated in WC's other games.
+BnwHost.cs, which wires the rules up, gets no method gates; there the gate goes into each on/off predicate handed to a
+kit module (`() => damageRules.Value` -> `() => BnwGate.Active && (damageRules.Value)`), outside the Standalone parts.
 
 pr/plugin/BnwRules/SOURCE.json records BNW's commit and each written file's SHA-256 (line endings ignored).
 --verify needs no BNW checkout (WC's own CI: .github/workflows/bnw-rules.yml): it fails when a file was edited by
@@ -37,8 +39,10 @@ REPO = "thomasjteachey/ff6pr-brave-new-world"
 CLONE_NAME = "ff6pr-brave-new-world"
 SRC_PLUGIN, SRC_RULES = "pr/plugin/BnwPlugin", "pr/plugin/Rules"
 SKIP = {"Plugin.cs"}
-NO_GATE = {"BnwGate.cs", "BnwHost.cs"}   # the switch itself, and the host's entry (it runs whether the rules are on or not)
+HOST = "BnwHost.cs"          # wires the rules up: gate_host
+NO_GATE = {"BnwGate.cs", HOST}   # the switch itself, and the host's entry (it runs whether the rules are on or not)
 GATE = "BnwGate.Active"
+GATED = re.compile(rf"\b{GATE[:-6]}(Active|On)\b")
 
 # The kit's policy registries: Class.Method -> the registration's callbacks are BNW rules. A method group or a lambda
 # that calls one BNW method is gated in that method.
@@ -65,6 +69,13 @@ UNGATED = {
 UNGATED_SUFFIX = (".RegisterHarness",)
 # kit events BNW may subscribe to with `+=`: bookkeeping only (a rule goes through a registry)
 EVENTS = {"BattleLifecycle.Entered", "BattleLifecycle.FormationReady", "BattleLifecycle.Exited"}
+# kit modules switched as a whole instead of by a callback: who turns them off when the rules are off
+SWITCH = "WcPlugin/WcBnwRules.cs"
+SWITCHED = {
+    "EffectLooks.Install": SWITCH,   # Mana Battery's look (WcBnwRules.Update: EffectLooks.Use)
+    "SnesStatusClock.Use": HOST,     # BnwHost.SetActive
+}
+UNCOVERED = "the gate can't cover every rule:\n  "
 # files of tests and probes: their inline lambdas run only in BNW's harness runs
 TEST_FILES = re.compile(r"(Tests?|Probe|Harness|AiFights|DreamTest)\.cs$")
 
@@ -75,6 +86,8 @@ DECL = re.compile(r"^(?P<ind>[ \t]*)(?P<mods>(?:(?:public|internal|private|prote
                   r"(?P<mods2>(?:(?:public|internal|private|protected|unsafe)\s+)*)"
                   r"(?P<ret>[A-Za-z_][A-Za-z_0-9<>\[\],.?]*(?:\s*\?)?|\([^()]*\)\??)\s+(?P<name>[A-Za-z_][A-Za-z_0-9]*)\s*\(", re.M)
 CALL = re.compile(r"\b((?:[A-Za-z_][A-Za-z_0-9]*\.)*)([A-Z][A-Za-z0-9_]*)\.((?:Register|Observe)[A-Za-z]*|Apply)\s*\(")
+SWITCH_CALL = re.compile(r"\b([A-Z][A-Za-z0-9_]*)\.(Install|Use)\s*\(")
+STANDALONE_IF = re.compile(r"\bif\s*\(\s*(?:\w+\.)?Standalone\s*\)\s*")
 EVENT_ADD = re.compile(r"\b(?:[A-Za-z_][A-Za-z_0-9]*\.)*([A-Z][A-Za-z0-9_]*)\.([A-Z][A-Za-z0-9_]*)\s*\+=\s*"
                        r"(?:\(?\s*[A-Za-z_][A-Za-z_0-9, ]*\)?\s*=>|[A-Z][A-Za-z_0-9.]*\s*;)")
 
@@ -207,14 +220,14 @@ def callbacks(files):
             if key in UNGATED or key.endswith(UNGATED_SUFFIX):
                 continue
             line = t[t.rfind("\n", 0, m.start()) + 1:t.find("\n", m.start())]
-            if "BnwHost.Standalone" in line:
+            if ".Standalone" in line:
                 continue   # BNW's own game only: a host installs its own (and asks BNW's policy while the rules are on)
             if meth == "Apply" and key not in REGISTRIES:
                 # a kit module's Apply with a delegate: a rule the gate can't reach (give the module an on predicate)
                 if any("=>" in a or re.fullmatch(r"[A-Z][A-Za-z0-9_]*", a) and a not in ("Config",) for a in fns):
                     if not re.match(r"(Snes|Equip|Battle|Status|Leap|Flag|Float|Ordinary|Cursed|Airborne|Auto|Throw|Grid|Ability)", cls):
                         continue   # BNW's own classes (CoverRules.Apply(h) ...) take no delegates the kit calls
-                    if all(re.search(r"BnwGate\.(Active|On)", a) or not ("=>" in a or a[:1].isupper()) for a in fns):
+                    if all(GATED.search(a) or not ("=>" in a or a[:1].isupper()) for a in fns):
                         continue
                     problems.append(f"{rel}: {key}(... {', '.join(fns)}) hands the kit a delegate: gate it in BNW's source "
                                     f"(BnwGate.On / BnwGate.Active) or list {key} in REGISTRIES")
@@ -305,6 +318,63 @@ def gate_text(t, patch, calls, rel):
     return "".join(out), done, odd
 
 
+def standalone_spans(t):
+    """[(start, end)] of the statements under `if (o.Standalone)`: BNW's own game only, never a host's (t: no comments)"""
+    out = []
+    for m in STANDALONE_IF.finditer(t):
+        end = match_paren(t, m.end(), "{", "}") if t.startswith("{", m.end()) else t.find(";", m.end()) + 1
+        if end > m.end():
+            out.append((m.start(), end))
+    return out
+
+
+def gate_host(text, rel):
+    """BnwHost.cs with the gate in every on/off predicate (`() => ...`) it hands a kit module. Raises on a callback that
+    is neither a predicate nor a log line."""
+    t = strip_comments(text)   # same length: the positions are the text's
+    own = standalone_spans(t)
+    edits, odd = [], []
+    for m in CALL.finditer(t):
+        if any(a <= m.start() < b for a, b in own):
+            continue
+        po = m.end() - 1
+        pe = match_paren(t, po)
+        if pe < 0:
+            continue
+        at = po + 1
+        for arg in split_args(t[po + 1:pe - 1]):
+            start = t.index(arg, at)
+            at = start + len(arg)
+            if "=>" not in arg or GATED.search(arg):
+                continue
+            on = re.fullmatch(r"((?:[a-z]\w*\s*:\s*)?\(\s*\)\s*=>\s*)([^{].*)", arg, re.S)
+            if on:
+                edits.append((start, at, f"{on.group(1)}{GATE} && ({on.group(2)})"))
+            elif not re.fullmatch(r"\w+\s*=>\s*(?:Plugin\.)?L\.Log\w+\(.*\)", arg, re.S):
+                odd.append(f"{rel}: {m.group(2)}.{m.group(3)} gets {arg[:60]}: no on/off predicate to gate")
+    if odd:
+        raise SyncError(UNCOVERED + "\n  ".join(odd))
+    for start, end, new in sorted(edits, reverse=True):
+        text = text[:start] + new + text[end:]
+    return text
+
+
+def check_switched(files):
+    """raises on a kit module installed as a whole (X.Install / X.Use) that nobody is known to switch off"""
+    classes = {n for text in files.values() for n in re.findall(r"\bclass\s+([A-Z][A-Za-z0-9_]*)", text)}
+    odd = []
+    for rel, text in files.items():
+        t = strip_comments(text)
+        own = standalone_spans(t)
+        for m in SWITCH_CALL.finditer(t):
+            key = f"{m.group(1)}.{m.group(2)}"
+            if m.group(1) in classes or key in SWITCHED or any(a <= m.start() < b for a, b in own):
+                continue
+            odd.append(f"{rel}: {key} has no on/off predicate: switch it with the rules and list it in SWITCHED")
+    if odd:
+        raise SyncError(UNCOVERED + "\n  ".join(odd))
+
+
 # ---------------------------------------------------------------- the copy
 
 def read_bnw(bnw_dir=None, clone=None, ref="origin/main"):
@@ -354,11 +424,12 @@ def build_copy(src):
             home = [rel] if n in declared[rel] else [r for r in src if n in declared[r] and r not in NO_GATE]
             for h in home or [rel]:
                 calls[h].add(n)
+    check_switched(src)
     out, odd = {}, []
     missing = []
     for rel, text in sorted(src.items()):
         if rel in NO_GATE:
-            out[rel] = text
+            out[rel] = gate_host(text, rel) if rel == HOST else text
             continue
         new, done, bad = gate_text(text, patch[rel], calls[rel], rel)
         out[rel] = new
@@ -367,7 +438,7 @@ def build_copy(src):
     if missing:
         odd.append(f"kit callbacks with no static method to gate: {missing}")
     if odd:
-        raise SyncError("the gate can't cover every BNW rule:\n  " + "\n  ".join(odd))
+        raise SyncError(UNCOVERED + "\n  ".join(odd))
     return out
 
 
@@ -389,7 +460,7 @@ README = """# BNW's rules runtime (generated)
 
 Brave New World's own source (github.com/thomasjteachey/ff6pr-brave-new-world, `pr/plugin/BnwPlugin` but `Plugin.cs`,
 and `pr/plugin/Rules`) at the commit in `SOURCE.json`, with a `BnwGate.Active` check at the top of every hook and kit
-callback. WC compiles it with `BNW_RULES_SWITCH` for its -bnw flag (Use BNW rules); `WcPlugin/WcBnwRules.cs` calls
+callback, and in the on/off predicates `BnwHost.cs` hands the kit. WC compiles it with `BNW_RULES_SWITCH` for its -bnw flag (Use BNW rules); `WcPlugin/WcBnwRules.cs` calls
 `BnwHost.Install` and turns the rules on per seed.
 
 Never edit these files. Change BNW's repository, merge there, then run `python pr/tools/wc_bnw_sync.py` here.
