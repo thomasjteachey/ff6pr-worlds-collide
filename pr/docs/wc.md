@@ -4,6 +4,21 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
 
 ## Live progress (newest first)
 
+- 2026-12-26: **Four places checked for the right world.** Against SNES WC's source and ROM and in the game:
+  - **The auction (`auction_house.py`), fixed:** the World of Ruin's Jidoor (map 288) has its own copies of sc_e_0422/0423, byte
+    for byte the World of Balance's; only map 111's were changed, so the ruined world's house said "Today's auction is over."
+    for good and sold neither reward. `auction_houses` changes both. `test_every_rooms_copy_of_a_changed_script_is_changed`
+    holds every script to that; WcTest `auction_1_wor` / `auction_2_wor` (the plans no longer set ScenarioFlag1 203).
+  - **Mt. Zozo (`mt_zozo.py`), fixed:** WC sells the Rust-Rid in the World of Ruin only, with `-cg` once Cyan is found, and
+    stands the drunk before the rusted door in the World of Balance. The port tested neither. `mt_zozo_way_in`: the seller's
+    "This place is dangerous!" in the World of Balance, the door rusted shut there (also for a save that has opened it).
+  - **The map menu's Figaro Castle, fixed:** WC's three one-time repairs were ScenarioFlag4 132-134, the game's own map points
+    (gps_point.csv's map_flag 900-902: Narshe, Figaro Castle in its own desert, in Kohlingen's), so beating Vargas named the
+    castle at Kohlingen. They are 87-89 now. The two worlds also share one pair of flags for two castles, which vanilla's
+    collapse scene (never played here) resets: `castle_map_points` sets them on each world map's load from where that world's
+    castle is, once the party has been to it (90).
+  - **Gau's Father's House (`gau_father_house.py`), right as it is:** SNES WC changes map 0x73 (World of Balance) only; the
+    World of Ruin's house is another map (0x83, the PR's Map_20470) with just the old man in it.
 - 2026-12-17: **One Combat Rules page for `-bnw` and `-prc`** (the user: "bnw and pixel remaster combat are mutually
   exclusive and should be on the same page"). wc_flags_export.PORT_SECTIONS is one section, "Combat Rules", with one
   choice row (Brave New World / Pixel Remaster); its Off reads "SNES (Worlds Collide)" (WcScreen.ChoiceOff). The

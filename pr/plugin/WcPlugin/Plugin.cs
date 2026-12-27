@@ -107,6 +107,7 @@ namespace WorldsCollide.PR
             Features.Add(new SingleGamepad());
             Features.ApplyAll();
             PrKit.Ff6.HarnessBattle.Register();   // the kit's battle commands (units, unithp, cond, act, endfight), as BC and TED have
+            PrKit.Ff6.HarnessStory.Register(harmony);   // and its story commands (story flags, answer, fieldnpc, fieldcell); its hook goes in on a harness run only
             WcInput.Patch(harmony);
             InputDiag.Patch(harmony);
             Lap("input");
