@@ -4,13 +4,6 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
 
 ## Live progress (newest first)
 
-- 2026-12-27: **`-bnw`: the espers' physical bonus and the left hand's strikes, fixed as in BNW** (BNW 01f9224; found on the user's Deck in
-  BNW, same lines here). A `-bnw` seed's espers are copies of BNW's with their equip bonuses, so both faults were in WC too:
-  - An esper's +25% physical (Alexandr's in BNW, any esper's in a seed) reached the game as x0.25: its wearer did a quarter of
-    the damage. Now x1.25 (laptop, seed bnwtest1, where Ifrit has it: 62 -> 77 a hit).
-  - With two weapons, the left hand struck with the right hand's weapon effects and Battle Power. Now each has its own.
-  - The +25% magic was right. These are rules of the plugin, not of the seed: seeds made before play right too.
-  - `BnwRules` is synced from BNW 01f9224: the BNW commit of the last sync (094e44d) and this fix, nothing else.
 - 2026-12-27: **Zozo Tower is the World of Balance's only**, as in SNES WC. Its `event/mt_zozo.py` (entrance_event_mod) moves
   the drunk on Zozo's entrance: before the rusted door in the World of Balance, on (38, 58) in the World of Ruin, the one cell
   the pub's door (38, 57) is reached from. The port had only the first half, so its tower could be climbed in both worlds.
@@ -27,6 +20,13 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
     10 of 10. The old build walks into the pub in the World of Ruin; now ten seconds of walking at the door, and two from
     either side, end at the drunk. The door in the World of Balance (after a trip to the other world too), the seller and the
     clock's room are open, an old save in the pub walks out past the drunk, and one at the tower's top gets the reward.
+- 2026-12-27: **`-bnw`: the espers' physical bonus and the left hand's strikes, fixed as in BNW** (BNW 01f9224; found on the user's Deck in
+  BNW, same lines here). A `-bnw` seed's espers are copies of BNW's with their equip bonuses, so both faults were in WC too:
+  - An esper's +25% physical (Alexandr's in BNW, any esper's in a seed) reached the game as x0.25: its wearer did a quarter of
+    the damage. Now x1.25 (laptop, seed bnwtest1, where Ifrit has it: 62 -> 77 a hit).
+  - With two weapons, the left hand struck with the right hand's weapon effects and Battle Power. Now each has its own.
+  - The +25% magic was right. These are rules of the plugin, not of the seed: seeds made before play right too.
+  - `BnwRules` is synced from BNW 01f9224: the BNW commit of the last sync (094e44d) and this fix, nothing else.
 - 2026-12-26: **Four places checked for the right world.** Against SNES WC's source and ROM and in the game:
   - **The auction (`auction_house.py`), fixed:** the World of Ruin's Jidoor (map 288) has its own copies of sc_e_0422/0423, byte
     for byte the World of Balance's; only map 111's were changed, so the ruined world's house said "Today's auction is over."
