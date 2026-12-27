@@ -4,6 +4,12 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
 
 ## Live progress (newest first)
 
+- 2026-12-27: **The Coliseum's menu as in SNES WC** (issue 109). With `-crm` the wager list has one item to bet a line and its
+  prize beside it (`menus/coliseum.py`), a prize `-crvr` hides as question marks. It replaces the description's "Prize:" line of
+  2026-12-17. With or without `-crm`, a bet is final, as on the SNES: the fighter screen, where the opponent shows, has no way
+  back (C3/AE0F reads only the A button), and the party can't run from the match, which in the remaster keeps the wager. The
+  remaster's own "bet this?" question comes before the opponent is shown and can still be declined. All of it is the kit's
+  (`SnesColiseumMod.PrizeColumn`, `FinalWager`, `CanRun`; kit `pr/docs/hooks.md`, "FF6 Coliseum").
 - 2026-12-27: **Zozo Tower is the World of Balance's only**, as in SNES WC. Its `event/mt_zozo.py` (entrance_event_mod) moves
   the drunk on Zozo's entrance: before the rusted door in the World of Balance, on (38, 58) in the World of Ruin, the one cell
   the pub's door (38, 57) is reached from. The port had only the first half, so its tower could be climbed in both worlds.

@@ -4432,20 +4432,11 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                                 }
                                 Check(n > 0 && ours == n, $"coliseum: {ours} of {n} wagers answered from the seed");
                                 Check(n > 0 && same >= n - 2, $"coliseum: the game's own {same} of {n} match the vanilla table (ids line up; the PR has its own special matches)");
-                                // -crm: the wager's description names its prize, "???" exactly where the game's own screen hides it
-                                bool crm = seed.Flags.Split(' ').Contains("-crm");
-                                int shown = 0, agree = 0;
-                                foreach (var kv in seed.Coliseum)
-                                {
-                                    var line = WcColiseum.Preview(kv.Key, "X");
-                                    if (line != null) shown++;
-                                    bool hidden = data.IsRewardNameUnknown(kv.Key);
-                                    string want = !crm ? null : kv.Value[3] <= 0 ? "Prize: None" : hidden ? "Prize: ???" : "Prize: X";
-                                    if (line == want) agree++;
-                                    else Plugin.L.LogWarning($"[wc test] coliseum preview at wager {kv.Key}: \"{line}\", want \"{want}\" (hidden {hidden})");
-                                }
-                                Check(agree == seed.Coliseum.Count, $"coliseum: the description's prize line right for {agree} of {seed.Coliseum.Count} wagers (-crm {(crm ? "on" : "off")}, {shown} shown)");
-                                Check(SnesColiseum.Hooked == 5, $"coliseum: {SnesColiseum.Hooked} of 5 hooks installed (the description's prize line among them)");
+                                // -crvr hides a prize exactly where the seed says so: the wager list's prize column and the fighter
+                                // screen both show the game's own answer (the menus themselves: batch wc-coliseum-menu.json)
+                                int hides = seed.Coliseum.Count(kv => data.IsRewardNameUnknown(kv.Key) == (kv.Value[4] != 0));
+                                Check(hides == seed.Coliseum.Count, $"coliseum: {hides} of {seed.Coliseum.Count} prizes shown or hidden as in the seed (-crm {(WcColiseum.RewardsMenu ? "on" : "off")})");
+                                Check(SnesColiseum.Hooked == SnesColiseum.Wanted, $"coliseum: {SnesColiseum.Hooked} of {SnesColiseum.Wanted} hooks installed");
                                 if (req.GetValueOrDefault("esper_equip", "0") == "1")
                                     CheckRestrictedEsper(seed, udm.GetPartyMemberData().ToArray().FirstOrDefault());
                                 Finish();

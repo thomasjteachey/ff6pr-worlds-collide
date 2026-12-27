@@ -13,24 +13,26 @@ namespace WorldsCollide.PR
         internal static string Last => SnesColiseum.Last;
         internal static string LastDrop => SnesColiseum.LastDrop;
 
-        public static void Patch(Harmony harmony) => SnesColiseum.Apply(harmony, new SnesColiseumMod
+        public static void Patch(Harmony harmony)
         {
-            Name = "wc",
-            On = () => Plugin.WcMode,
-            Match = wager => WcSeeds.Active != null && WcSeeds.Active.Coliseum.TryGetValue(wager, out var match)
-                ? match : null,
-            OverridePrizeDrop = true,
-            FormatPreview = Preview,
-        });
-
-        // -crm (Coliseum Rewards Menu): the wager list names each wager's prize, as BNW's does, in the
-        // description line; a prize -crvr hides shows as question marks, as in WC.
-        internal static string Preview(int wager, string reward)
-        {
-            var s = WcSeeds.Active;
-            if (s == null || !s.Flags.Split(' ').Contains("-crm") || !s.Coliseum.TryGetValue(wager, out var match)) return null;
-            if (match[3] <= 0) return "Prize: None";
-            return match[4] != 0 ? "Prize: ???" : $"Prize: {reward}";
+            SnesColiseum.RegisterHarness();
+            SnesColiseum.Apply(harmony, new SnesColiseumMod
+            {
+                Name = "wc",
+                On = () => Plugin.WcMode,
+                Match = wager => WcSeeds.Active != null && WcSeeds.Active.Coliseum.TryGetValue(wager, out var match)
+                    ? match : null,
+                OverridePrizeDrop = true,
+                PrizeColumn = () => RewardsMenu,
+                // as on the SNES, with or without -crm: a bet item is bet (no way back from the fighter screen,
+                // where the opponent shows, and no running from the match to keep the item)
+                FinalWager = true,
+                CanRun = () => false,
+            });
         }
+
+        // -crm (Coliseum Rewards Menu): wagers on the left, each one's prize on the right; a prize -crvr hides
+        // shows as question marks (menus/coliseum.py)
+        internal static bool RewardsMenu => WcSeeds.Active is { } seed && seed.Flags.Split(' ').Contains("-crm");
     }
 }
