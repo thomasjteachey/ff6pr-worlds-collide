@@ -3,6 +3,7 @@
     <PrGame>ff6</PrGame>
     <AssemblyName>WorldsCollide.PR</AssemblyName>
     <PrKitSeeds>true</PrKitSeeds>   <!-- the kit's seed system (PrKit/Seeds): flags, generator, seed library -->
+    <PrKitMultiworld>true</PrKitMultiworld>   <!-- the kit's Archipelago client, room links and session (PrKit/Multiworld) -->
     <!-- BNW's rules for -bnw (Use BNW rules): ..\BnwRules, each hook on only while BnwGate.Active -->
     <DefineConstants>$(DefineConstants);BNW_RULES_SWITCH</DefineConstants>
   </PropertyGroup>

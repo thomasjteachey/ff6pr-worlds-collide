@@ -6,10 +6,12 @@ using System.Net;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
-using WorldsCollide.PR;
+using PrKit.Multiworld;
 
 static partial class Program
 {
+    static readonly ApGame WcRoom = new ApGame("Final Fantasy 6 Worlds Collide", "Worlds Collide", new ApGame.PatchFile(".apff6wc", "gen_data.json"));
+
     static void ApRoomChecks()
     {
         const string roomId = "0123456789ABCDEFGHIJKL";
@@ -24,13 +26,13 @@ static partial class Program
 
         string html = $@"<table id='slots-table'>
             <tr><td>1</td><td><a href='archipelago://PRPlayer@archipelago.gg'>PRPlayer</a></td>
-                <td>{ApWebRoom.Game}</td><td><a href='/dl_patch/{roomId}/472'>Download Patch File...</a></td></tr>
+                <td>{WcRoom.Name}</td><td><a href='/dl_patch/{roomId}/472'>Download Patch File...</a></td></tr>
             <tr><td>2</td><td>Starcraft Player</td><td>Starcraft 2</td><td>No file to download.</td></tr>
-            <tr><td>3</td><td>Celes &amp; Terra</td><td>{ApWebRoom.Game}</td>
+            <tr><td>3</td><td>Celes &amp; Terra</td><td>{WcRoom.Name}</td>
                 <td><a href='/slot_file/{roomId}/3'>Download</a></td></tr>
-            <tr><td>4</td><td>Other room</td><td>{ApWebRoom.Game}</td>
+            <tr><td>4</td><td>Other room</td><td>{WcRoom.Name}</td>
                 <td><a href='/dl_patch/ABCDEFGHIJKLMNOPQRSTUV/473'>Download</a></td></tr>
-            <tr><td>5</td><td>External</td><td>{ApWebRoom.Game}</td>
+            <tr><td>5</td><td>External</td><td>{WcRoom.Name}</td>
                 <td><a href='https://example.com/dl_patch/{roomId}/474'>Download</a></td></tr></table>";
 
         using var patchStream = new MemoryStream();
@@ -53,7 +55,7 @@ static partial class Program
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
         }));
 
-        var discovered = ApWebRoom.Open(room, http).GetAwaiter().GetResult();
+        var discovered = ApWebRoom.Open(room, WcRoom, http).GetAwaiter().GetResult();
         Check(discovered.Players.Select(p => p.Name).SequenceEqual(new[] { "PRPlayer", "Celes & Terra" }),
             "ap room: find only the linked WC slots and decode their names");
         var folder = Path.Combine(Path.GetTempPath(), "wc-room-test-" + Guid.NewGuid().ToString("N"));
@@ -74,7 +76,7 @@ static partial class Program
             var liveRoom = Environment.GetEnvironmentVariable("WC_AP_TEST_ROOM_URL");
             if (!string.IsNullOrEmpty(liveRoom))
             {
-                var live = ApWebRoom.Open(ApWebRoom.RoomUri(liveRoom)).GetAwaiter().GetResult();
+                var live = ApWebRoom.Open(ApWebRoom.RoomUri(liveRoom), WcRoom).GetAwaiter().GetResult();
                 var download = live.Fetch(live.Players.Single(), folder).GetAwaiter().GetResult();
                 Console.WriteLine($"archipelago room download verified: {download.Player.Name} on {download.Port}");
             }
