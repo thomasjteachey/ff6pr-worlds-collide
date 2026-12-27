@@ -206,6 +206,91 @@ class WcScripts(unittest.TestCase):
     def script(self, name):
         return load(self.built.get(name.lower()) or S.path(name))
 
+    # places whose room isn't at the marked entrance: (check, its point) -> why the mark is there
+    PLACE_REASONS = {
+        ("baren_falls", "baren_falls"): "the falls end at the riverside; the way in is the cave above them",
+        ("serpent_trench", "serpent_trench"): "the ride ends at Nikeah; it starts at Crescent Mountain",
+        ("sealed_gate", "sealed_gate"): "the gate's scene has a room of its own, without an area",
+        ("veldt", "veldt"): "any battle on the Veldt; the game's own point for it",
+        ("veldt", "wor_veldt"): "any battle on the Veldt; the game's own point for it",
+        ("ancient_castle", "wor_figaro_cave"): "Figaro Castle takes the party there, and is reached through the cave first",
+        ("ancient_castle_dragon", "wor_figaro_cave"): "as the Ancient Castle",
+    }
+
+    def test_every_check_has_a_place_on_the_world_map(self):
+        """The marks on the minimap (tools/wc_places.py): each check of WC's Track menu is at one of the game's own map
+        points, or on an airship with the reason why it has no place of its own."""
+        import wc_places as W
+        self.assertEqual(set(W.PLACES), set(E.CHECK_FLAGS), "a check without a place, or a place without a check")
+        used = {p["point"] for ps in W.PLACES.values() for p in ps if "point" in p}
+        self.assertEqual(used, set(W.POINTS), "map points no check uses, or a check at an unknown point")
+        table = W.points()
+        for check, places in W.PLACES.items():
+            self.assertTrue(places, check)
+            for p, r in zip(places, W.resolve(check, table)):
+                if "ship" in p:
+                    self.assertTrue(p["why"], f"{check}: no place on the map and no reason")
+                    self.assertEqual((r["world"], r["ship"]), (1, 4) if p["ship"] == W.BLACKJACK else (2, 5), check)
+                else:
+                    self.assertTrue(0 < r["x"] < 800 and 0 < r["y"] < 800, (check, r))
+                    self.assertEqual(r["world"], 2 if p["point"].startswith("wor_") else 1, (check, p["point"]))
+        no_place = {c for c, ps in W.PLACES.items() if any("ship" in p for p in ps)}
+        self.assertEqual(no_place, {"doom_gaze", "floating_continent", "floating_continent_2", "floating_continent_3"})
+        wc = os.path.join(PR, "..", "mods", "worlds-collide")
+        if os.path.exists(os.path.join(wc, "constants")):
+            for c in E.track_list(wc):
+                self.assertTrue(c["places"], f"{c['name']}: nothing to mark")
+
+    def test_each_check_is_at_one_place_per_world(self):
+        """Whatever the story's state, a check has at most one mark in a world, and one somewhere."""
+        import itertools
+        import wc_places as W
+        for check, places in W.PLACES.items():
+            flags = sorted({w[:2] for p in places for w in p["when"]})
+            for values in itertools.product((0, 1), repeat=len(flags)):
+                st = dict(zip(flags, values))
+                now = [p for p in places if all(st[w[:2]] == w[2] for w in p["when"])]
+                worlds = [p.get("world") or (2 if p["point"].startswith("wor_") else 1) for p in now]
+                self.assertEqual(len(worlds), len(set(worlds)), (check, st, now))
+                # the end of the Lone Wolf's chase the party chose gave its reward there and then
+                chosen = {"lone_wolf": W.TOOK_MOG, "lone_wolf_2": W.TOOK_HAIRPIN}.get(check)
+                if not (chosen and st[chosen[:2]] == chosen[2]):
+                    self.assertTrue(worlds, (check, st))
+
+    def test_check_places_are_where_their_rewards_are(self):
+        """Each check's place against the scripts: the rooms whose script turns the check's done flag on belong to an area
+        with a map point at the marked spot, in the marked world (or PLACE_REASONS says why not)."""
+        import csv as _csv
+        import wc_places as W
+        table = W.points()
+        spots = collections.defaultdict(set)                # area -> its points' (world, x, y)
+        for world, x, y, area in table.values():
+            spots[area].add((world, x, y))
+        rooms = collections.defaultdict(set)                # room -> its areas
+        with open(os.path.join(S.P.MASTER, "map.csv"), encoding="utf-8-sig", newline="") as f:
+            for r in _csv.DictReader(f):
+                rooms[r["map_name"]].add(int(r["area_id"]))
+        check_of = {v: k for k, v in E.CHECK_FLAGS.items()}
+        given = collections.defaultdict(set)
+        for f in glob.glob(os.path.join(self.tmp, "**", "*.json"), recursive=True):
+            for m in load(f).get("Mnemonics", []):
+                o = m["operands"]
+                if m["mnemonic"] == "SetFlag" and o["sValues"][0] == "ScenarioFlag4" and o["iValues"][0] in check_of:
+                    given[check_of[o["iValues"][0]]].add(os.path.basename(os.path.dirname(f)))
+        self.assertEqual(set(given), set(E.CHECK_FLAGS), "checks no script gives")
+        reasons = dict(self.PLACE_REASONS)
+        for check, places in W.PLACES.items():
+            here = {s for room in given[check] for a in rooms[room] for s in spots[a]}
+            for p in places:
+                if "ship" in p:
+                    continue
+                spot = table[W.POINTS[p["point"]][0]][:3]
+                if spot in here:
+                    self.assertNotIn((check, p["point"]), reasons, "a reason that isn't needed")
+                else:
+                    self.assertTrue(reasons.pop((check, p["point"]), None), (check, p["point"], sorted(given[check])))
+        self.assertEqual(reasons, {})
+
     def test_no_wc_change_skips_an_undo_of_lasting_state(self):
         """tools/wc_state_audit.py (a streamer's run, 2026-12-17: the party left Cyan's dream still on
         Magitek armor and Mobliz soft-locked): no WC change may leave a vehicle, field condition, party
