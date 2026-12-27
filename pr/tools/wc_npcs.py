@@ -78,7 +78,12 @@ def wor_throne_layer(doc):
 # the WoB check layer. A seed that re-skins that copy must start from the same source too.
 KOHLINGEN_WOB = f"map_20131/{_M}/Map_20131/Map_20131_1/ev_e_0285.json"
 KOHLINGEN_WOR = f"map_20381/{_M}/Map_20381/Map_20381_1/ev_e_0681.json"
-BASES = {KOHLINGEN_WOR: KOHLINGEN_WOB, WOR_THRONE: WOB_THRONE}
+# The drunk before Zozo's pub in the World of Ruin (wc_events.zozo_drunk_files): a layer of his own, from the street's where
+# vanilla's lies.
+ZOZO_STREET = f"map_30510/{_M}/Map_30510/Map_30510"
+ZOZO_PUB_DRUNK = f"{ZOZO_STREET}/ev_wc_zozo_drunk.json"
+# a layer WC adds or replaces -> the game's file the player's setup makes it from (wc_gamedata.make_recipe)
+BASES = {KOHLINGEN_WOR: KOHLINGEN_WOB, WOR_THRONE: WOB_THRONE, ZOZO_PUB_DRUNK: f"{ZOZO_STREET}/entity_default.json"}
 
 # the PR's map art (mapobject ids): a PR character's NPC sprite, and WC's other sprites
 CHARACTER_NPC = {**{c: 119 + c for c in range(1, 15)}, 15: 136, 16: 140, 17: 139, 31: 141, 33: 138}
