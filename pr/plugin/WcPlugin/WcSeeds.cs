@@ -101,6 +101,7 @@ namespace WorldsCollide.PR
 
         // what the player has done with a seed, kept when its saves or the seed are deleted
         internal static SeedRuns Runs => Lib.Runs;
+        internal static SeedLibrary Library => Lib;
         internal static int SaveCount(Seed s) => Lib.SaveCount(s);
 
         internal static int Keep { get => Lib.Keep; set => Lib.Keep = value; }
@@ -425,6 +426,7 @@ namespace WorldsCollide.PR
                 "(as each frame and GUI pass does) and log the milliseconds per build and the seeds listed");
             Harness.Register("wcseed", WcTest.SeedCommand, "wcseed [<seed> [preset]|drop]: on the title screen, make and apply a seed (about 15 s; " +
                 "wait with: until wcseed: active .*-test 150 check wcseed), then newgame starts it; drop: delete it and put the active seed back; no argument: the active seed");
+            WcScreen.RegisterRunHarness();
             Harness.Register("wcmorph", WcEvents.MorphCommand, "wcmorph <character> [morph points]: deal a character Morph " +
                 "(command 9, as a seed does), set its morph points, and give the Trance command (8) as the field does");
         }
