@@ -46,7 +46,6 @@ namespace BraveNewWorld.PR
         const int HalfMpAbility = 291;      // equip ability of the "MP cost / 2" relics (function 62)
         const int OfferingAbility = 253;    // BNW weapon property "Offering" (weapon byte 12 bit 0)
         const int GripAbility = 251;        // the two-handed grip (vanilla's Gauntlet; BNW weapon byte 12 bit 3)
-        const float RelicBoost = 0.25f;     // +25% from a physical or magic relic
         static bool constantsSet;
 
         public static void Apply(Harmony h)
@@ -429,10 +428,6 @@ namespace BraveNewWorld.PR
 
         // --- +25% physical / magic -----------------------------------------------------------
 
-        // The game's value is a multiplier (1 = none) or an added fraction (0 = none); learn
-        // which from what it returns, and add one relic's worth.
-        static float WithOneBoost(float value) => value >= 0.999f ? Math.Max(value, 1f + RelicBoost) : Math.Max(value, RelicBoost);
-
         static Esper EquippedEsper(OwnedCharacterData c) => c == null ? null : D?.EsperByContent(c.MagicStoneId);
 
         public static void Physical_Postfix(CalcExecuteCorrection.PhysicalType physicalType, OwnedCharacterData ownedCharacterData, ref float __result)
@@ -462,7 +457,12 @@ namespace BraveNewWorld.PR
                     Hooks.NoteOnce("phys-bnw-" + physicalType, () => $"[relics] BNW {physicalType}: {was} -> {now} for {ownedCharacterData.Name}");
                 if (physicalType != CalcExecuteCorrection.PhysicalType.BasketsOfGiants) return;
                 var esper = EquippedEsper(ownedCharacterData);
-                if (esper != null && esper.Equip.PhysicalPct > 0) __result = WithOneBoost(__result);
+                if (esper != null && esper.Equip.PhysicalPct > 0)
+                {
+                    float game = __result, boosted = BattleMath.WithRelicBoost(game);
+                    __result = boosted;
+                    Hooks.NoteOnce("phys-esper", () => $"[relics] {esper.Name}'s physical bonus: correction {game} -> {boosted} for {ownedCharacterData.Name}");
+                }
             }
             catch (Exception e) { Hooks.WarnOnce("RelicRules.Physical", e); }
         }
@@ -529,7 +529,7 @@ namespace BraveNewWorld.PR
                 var esper = EquippedEsper(ownedCharacterData);
                 if (esper != null && esper.Equip.MagicPct > 0 && equipNum == 0)
                 {
-                    __result = WithOneBoost(__result);
+                    __result = BattleMath.WithRelicBoost(__result);
                     equipNum = 1;
                 }
             }

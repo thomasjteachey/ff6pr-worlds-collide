@@ -39,7 +39,7 @@ namespace BraveNewWorld.PR
     static class WeaponEffects
     {
         internal static bool Enabled = true;
-        const string Cleave = "SWORD_THAT_CUTS_IRON";
+        internal const string Cleave = "SWORD_THAT_CUTS_IRON";
         const int AttackType = 4, JumpType = 15, JumpLandingType = 16, MugType = 608;
         const int UndeadSpecies = 1, AtmaWeapon = 30;
         static readonly HashSet<int> StrikeTypes = new HashSet<int> { AttackType, JumpType, JumpLandingType, MugType };
@@ -90,7 +90,7 @@ namespace BraveNewWorld.PR
             type = 0;
             var c = calc.Provider;
             if (!Enabled || calc.Site != PrKit.Ff6.CalcSite.Fight || c == null) return null;
-            var weapon = c.GetCalcInfo()?.userWeapon;
+            var weapon = BattleFormulas.StrikingWeapon(c);
             type = c.ability?.TypeId ?? 0;
             return weapon;
         }
