@@ -392,8 +392,8 @@ Started 2026-11-06:
   or music needed.
 - Done (the user chose to ship the data, 2026-11-06): the generator ships `data/wc_base.bin`
   (`tools/wc_basedata.py`: those tables, plus the names WC and the porter use and the enemy AI
-  scripts, so WC's AI changes run as they are and port_ai compiles them as before; 94,656 bytes,
-  44 KB compressed, made from the ROM on the dev PC). `tools/wc_seed.py` runs ROM-free wherever
+  scripts, so WC's AI changes run as they are and port_ai compiles them as before; 96,576 bytes,
+  45 KB compressed, made from the ROM on the dev PC). `tools/wc_seed.py` runs ROM-free wherever
   there's no ROM (FF6_WC_ROMFREE=1/0 forces it): WC's input from that file in memory, its
   output compressed in the work folder (`ff6snes.rom_bytes`), never an .sfc; the porter's
   "vanilla" side is the same input. `tools/wc_parity.py` makes a seed both ways and compares the
