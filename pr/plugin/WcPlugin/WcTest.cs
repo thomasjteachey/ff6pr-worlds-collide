@@ -1591,7 +1591,7 @@ namespace WorldsCollide.PR
         // two weapons, the Atma Weapon in either hand: only its own strikes are doubled. The act is staged, as in a real
         // turn, because the game reads the hand from it; userWeapon is the right hand's for both strikes, as the game leaves it
         static void AtmaHands(string tag, BattlePlugManager battle, Last.Systems.CalcControllerProvider provider,
-            Last.Battle.BattleUnitData player, Last.Battle.BattleUnitData enemy, Weapon atma, Ability attack)
+            BattlePlayerData player, BattleEnemyData enemy, Weapon atma, Ability attack)
         {
             var mm = MasterManager.Instance;
             var other = mm.GetData<Weapon>(2);   // the Dirk
@@ -1609,7 +1609,7 @@ namespace WorldsCollide.PR
                     {
                         var abilities = new Il2CppSystem.Collections.Generic.List<Ability>();
                         abilities.Add(attack);
-                        var targets = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<Last.Battle.BattleUnitData>(new[] { enemy });
+                        var targets = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<Last.Battle.BattleUnitData>(new Last.Battle.BattleUnitData[] { enemy });
                         executor.OverrideInStagingBattleActData(new Last.Battle.BattleActData(player, targets, fight, abilities,
                             Last.Battle.BattleActData.ActType.Normal, (Last.Battle.BattleActData.TargetType)0, arm,
                             (Last.Battle.BattleActData.ActAbilityType)0, 1, false));
