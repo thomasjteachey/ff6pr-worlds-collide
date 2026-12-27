@@ -237,6 +237,7 @@ namespace WorldsCollide.PR
                 if (!WcBnwRules.On) WcEnemyAi.Update(); t = WcPerf.Lap(11, "enemy-ai", t);   // -bnw: BnwRunner runs the AI clock
                 SnesStatusTicks.Track();
                 SnesAutobattle.Watch();
+                SnesColiseum.Update();   // no running from a Coliseum match
                 SnesMpNumbers.Update();
                 if (WcTestState.Running) WcTest.Update(); WcPerf.Lap(7, "test", t);
                 LiveData.UpdateSelfTest();
