@@ -1584,7 +1584,70 @@ namespace WorldsCollide.PR
             bool doubled = WcChallenges.LastAtmaValue > 0 && WcChallenges.LastAtmaDoubled == Math.Min(9999, WcChallenges.LastAtmaValue * 2 - 1);
             Check(off > 0 && (capped ? doubled : on > off * 1.6 && on < off * 2.4),
                   $"{tag}: Atma Weapon attack averages {off:0.0} without, {on:0.0} with ({(off > 0 ? on / off : 0):0.00}x); {WcChallenges.LastAtma}");
+            AtmaHands(tag, battle, provider, player, enemy, atma, attack);
             return false;
+        }
+
+        // two weapons, the Atma Weapon in either hand: only its own strikes are doubled. The act is staged, as in a real
+        // turn, because the game reads the hand from it; userWeapon is the right hand's for both strikes, as the game leaves it
+        static void AtmaHands(string tag, BattlePlugManager battle, Last.Systems.CalcControllerProvider provider,
+            Last.Battle.BattleUnitData player, Last.Battle.BattleUnitData enemy, Weapon atma, Ability attack)
+        {
+            var mm = MasterManager.Instance;
+            var other = mm.GetData<Weapon>(2);   // the Dirk
+            var fight = mm.GetData<Command>(1);
+            var executor = battle.BattleActExection;
+            if (other == null || fight == null || executor == null) { Check(false, tag + ": no second weapon / executor"); return; }
+            var staged = executor.InStagingBattleActData;   // put back after: the battle may be in the middle of an act
+            var seen = new List<string>();
+            bool ok = true;
+            try
+            {
+                WcChallenges.SawOverride = true;
+                foreach (bool atmaLeft in new[] { false, true })
+                    foreach (var arm in new[] { Last.Battle.BattleActData.ArmType.Right, Last.Battle.BattleActData.ArmType.Left })
+                    {
+                        var abilities = new Il2CppSystem.Collections.Generic.List<Ability>();
+                        abilities.Add(attack);
+                        var targets = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<Last.Battle.BattleUnitData>(new[] { enemy });
+                        executor.OverrideInStagingBattleActData(new Last.Battle.BattleActData(player, targets, fight, abilities,
+                            Last.Battle.BattleActData.ActType.Normal, (Last.Battle.BattleActData.TargetType)0, arm,
+                            (Last.Battle.BattleActData.ActAbilityType)0, 1, false));
+                        int hits = 0, doubled = 0;
+                        for (int i = 0; i < 12; i++)
+                        {
+                            var info = new Last.Systems.CalcInfo();
+                            info.command = fight;
+                            info.isDominantArm = true;
+                            info.targetSum = 1;
+                            info.baseHitRate = 255;
+                            info.userRightWeapon = atmaLeft ? other : atma;
+                            info.userLeftWeapon = atmaLeft ? atma : other;
+                            info.userWeapon = info.userRightWeapon;
+                            info.userCharaData = player.ownedCharacterData;
+                            info.targetMonster = enemy.GetMonster();
+                            provider.SetCalcInfo(info);
+                            var f = Last.Battle.Function.ParameterActFunctionManagment.GetFunctionBaseCalc(
+                                (Last.Defaine.Master.FunctionType)2, 0, 0, 0, Last.Battle.BattleActData.TargetType.SingleEnemy);
+                            if (f == null) break;
+                            WcChallenges.LastAtmaValue = 0;
+                            f.MainCalc(player.BattleUnitDataInfo.Parameter, enemy.BattleUnitDataInfo.Parameter, attack, null);
+                            var r = f.GetCalcResult();
+                            if (r == null || r.GetHitType() != Last.Systems.HitType.Hit) continue;
+                            hits++;
+                            if (WcChallenges.LastAtmaValue > 0) doubled++;
+                        }
+                        bool own = atmaLeft == (arm == Last.Battle.BattleActData.ArmType.Left);
+                        ok &= hits > 0 && doubled == (own ? hits : 0);
+                        seen.Add($"Atma {(atmaLeft ? "left" : "right")}, {arm} strikes {doubled}/{hits} doubled");
+                    }
+            }
+            finally
+            {
+                WcChallenges.SawOverride = null;
+                executor.OverrideInStagingBattleActData(staged);
+            }
+            Check(ok, $"{tag}: each hand strikes with its own weapon: {string.Join("; ", seen)}");
         }
 
         static List<Learning> LearningRows()
