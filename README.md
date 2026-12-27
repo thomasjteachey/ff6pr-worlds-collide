@@ -47,6 +47,13 @@ LiveSplit's TCP server on (right-click > Control > Start TCP Server) the mod sta
 timer at a New Game, splits for you, stops it when final Kefka falls and sets its Game Time to
 the load-free time.
 
+Race a friend's run: finish a seed and send your friend the file from `BepInEx/WorldsCollide/races`
+(`worlds-collide_<seed>_<time>.run.json`: the seed and your times, no rewards). They make the same seed
+with the same flags, put the file in their own `races` folder (or leave it in Downloads or on the
+Desktop), and pick it in Track > **Race a friend**. From then on the timer in the corner shows how far
+ahead or behind they are at each split, and the summary compares the whole run. Both times are
+load-free. A file from another seed, other flags or another hash is refused with the reason.
+
 More for runners: an autotracker (`BepInEx/WorldsCollide/tracker.json`, and with `[Tracker]
 Server` on, `http://127.0.0.1:16840/tracker.json` plus an OBS overlay page at `/`) with the
 seed, time, checks, characters, espers and objectives; an end-of-run summary (Track > Summary:
@@ -56,6 +63,14 @@ reset (hold L1+R1+Start+Select, or F8, for half a second: back to the title); a 
 and of the week on the Seed page (`daily-YYYY-MM-DD` / `weekly-YYYY-Www` with a fixed preset,
 so anyone can race them and compare the hash); and a practice mode (Track > Practice: warps,
 World of Ruin, checks done / not done, boss refights; it marks the run as practice).
+
+Checks on the map: turn on **Track > Checks > Show checks on the map** to get a yellow dot on the
+world map, on the minimap and on the map menu, at each place with a check you can do now. It follows
+the Track menu's own rules: with character gating, a character's checks get dots once you find that
+character. A town or dungeon has one dot, which goes when its last open check is done, and each world
+shows its own. Checks you do from an airship (Search The Skies, the Floating Continent) are marked on
+that airship while it's parked. Off by default, remembered between games, and no part of the seed or
+its hash.
 
 Archipelago (multiworld): create your YAML for **Final Fantasy 6 Worlds Collide** with
 Treasuresanity off. For an archipelago.gg room, open **Worlds Collide → Seed → Archipelago

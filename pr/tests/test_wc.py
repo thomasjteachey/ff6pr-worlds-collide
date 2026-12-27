@@ -206,6 +206,97 @@ class WcScripts(unittest.TestCase):
     def script(self, name):
         return load(self.built.get(name.lower()) or S.path(name))
 
+    def room_script(self, room, name):
+        """One room's own copy of a script several rooms have."""
+        f = next(f for f in S.all_paths(name) if os.path.basename(os.path.dirname(f)) == room)
+        built = os.path.join(self.tmp, os.path.relpath(f, S.P.VANILLA))
+        return load(built if os.path.exists(built) else f)
+
+    # places whose room isn't at the marked entrance: (check, its point) -> why the mark is there
+    PLACE_REASONS = {
+        ("baren_falls", "baren_falls"): "the falls end at the riverside; the way in is the cave above them",
+        ("serpent_trench", "serpent_trench"): "the ride ends at Nikeah; it starts at Crescent Mountain",
+        ("sealed_gate", "sealed_gate"): "the gate's scene has a room of its own, without an area",
+        ("veldt", "veldt"): "any battle on the Veldt; the game's own point for it",
+        ("veldt", "wor_veldt"): "any battle on the Veldt; the game's own point for it",
+        ("ancient_castle", "wor_figaro_cave"): "Figaro Castle takes the party there, and is reached through the cave first",
+        ("ancient_castle_dragon", "wor_figaro_cave"): "as the Ancient Castle",
+    }
+
+    def test_every_check_has_a_place_on_the_world_map(self):
+        """The marks on the minimap (tools/wc_places.py): each check of WC's Track menu is at one of the game's own map
+        points, or on an airship with the reason why it has no place of its own."""
+        import wc_places as W
+        self.assertEqual(set(W.PLACES), set(E.CHECK_FLAGS), "a check without a place, or a place without a check")
+        used = {p["point"] for ps in W.PLACES.values() for p in ps if "point" in p}
+        self.assertEqual(used, set(W.POINTS), "map points no check uses, or a check at an unknown point")
+        table = W.points()
+        for check, places in W.PLACES.items():
+            self.assertTrue(places, check)
+            for p, r in zip(places, W.resolve(check, table)):
+                if "ship" in p:
+                    self.assertTrue(p["why"], f"{check}: no place on the map and no reason")
+                    self.assertEqual((r["world"], r["ship"]), (1, 4) if p["ship"] == W.BLACKJACK else (2, 5), check)
+                else:
+                    self.assertTrue(0 < r["x"] < 800 and 0 < r["y"] < 800, (check, r))
+                    self.assertEqual(r["world"], 2 if p["point"].startswith("wor_") else 1, (check, p["point"]))
+        no_place = {c for c, ps in W.PLACES.items() if any("ship" in p for p in ps)}
+        self.assertEqual(no_place, {"doom_gaze", "floating_continent", "floating_continent_2", "floating_continent_3"})
+        wc = os.path.join(PR, "..", "mods", "worlds-collide")
+        if os.path.exists(os.path.join(wc, "constants")):
+            for c in E.track_list(wc):
+                self.assertTrue(c["places"], f"{c['name']}: nothing to mark")
+
+    def test_each_check_is_at_one_place_per_world(self):
+        """Whatever the story's state, a check has at most one mark in a world, and one somewhere."""
+        import itertools
+        import wc_places as W
+        for check, places in W.PLACES.items():
+            flags = sorted({w[:2] for p in places for w in p["when"]})
+            for values in itertools.product((0, 1), repeat=len(flags)):
+                st = dict(zip(flags, values))
+                now = [p for p in places if all(st[w[:2]] == w[2] for w in p["when"])]
+                worlds = [p.get("world") or (2 if p["point"].startswith("wor_") else 1) for p in now]
+                self.assertEqual(len(worlds), len(set(worlds)), (check, st, now))
+                # the end of the Lone Wolf's chase the party chose gave its reward there and then
+                chosen = {"lone_wolf": W.TOOK_MOG, "lone_wolf_2": W.TOOK_HAIRPIN}.get(check)
+                if not (chosen and st[chosen[:2]] == chosen[2]):
+                    self.assertTrue(worlds, (check, st))
+
+    def test_check_places_are_where_their_rewards_are(self):
+        """Each check's place against the scripts: the rooms whose script turns the check's done flag on belong to an area
+        with a map point at the marked spot, in the marked world (or PLACE_REASONS says why not)."""
+        import csv as _csv
+        import wc_places as W
+        table = W.points()
+        spots = collections.defaultdict(set)                # area -> its points' (world, x, y)
+        for world, x, y, area in table.values():
+            spots[area].add((world, x, y))
+        rooms = collections.defaultdict(set)                # room -> its areas
+        with open(os.path.join(S.P.MASTER, "map.csv"), encoding="utf-8-sig", newline="") as f:
+            for r in _csv.DictReader(f):
+                rooms[r["map_name"]].add(int(r["area_id"]))
+        check_of = {v: k for k, v in E.CHECK_FLAGS.items()}
+        given = collections.defaultdict(set)
+        for f in glob.glob(os.path.join(self.tmp, "**", "*.json"), recursive=True):
+            for m in load(f).get("Mnemonics", []):
+                o = m["operands"]
+                if m["mnemonic"] == "SetFlag" and o["sValues"][0] == "ScenarioFlag4" and o["iValues"][0] in check_of:
+                    given[check_of[o["iValues"][0]]].add(os.path.basename(os.path.dirname(f)))
+        self.assertEqual(set(given), set(E.CHECK_FLAGS), "checks no script gives")
+        reasons = dict(self.PLACE_REASONS)
+        for check, places in W.PLACES.items():
+            here = {s for room in given[check] for a in rooms[room] for s in spots[a]}
+            for p in places:
+                if "ship" in p:
+                    continue
+                spot = table[W.POINTS[p["point"]][0]][:3]
+                if spot in here:
+                    self.assertNotIn((check, p["point"]), reasons, "a reason that isn't needed")
+                else:
+                    self.assertTrue(reasons.pop((check, p["point"]), None), (check, p["point"], sorted(given[check])))
+        self.assertEqual(reasons, {})
+
     def test_no_wc_change_skips_an_undo_of_lasting_state(self):
         """tools/wc_state_audit.py (a streamer's run, 2026-12-17: the party left Cyan's dream still on
         Magitek armor and Mobliz soft-locked): no WC change may leave a vehicle, field condition, party
@@ -969,6 +1060,115 @@ class WcScripts(unittest.TestCase):
                 self.assertEqual(len(repeat.did("RecoveryHP")), 1)
                 self.assertFalse(Run(self.script("sc_e_0539_1"), st, black=True).did("SysCall", "WC:reward burning_house 0"))
 
+    def test_mt_zozo_opens_in_the_world_of_ruin_only(self):
+        """WC event/mt_zozo.py: the seller says "This place is dangerous!" in the World of Balance (mod_rust_rid_salesman),
+        where the drunk stands in the way of Mt. Zozo's door too (entrance_event_mod); in the World of Ruin he sells the
+        Rust-Rid once, with -cg only after Cyan is found."""
+        rust_rid, gone = ("ScenarioFlag2", 105), ("ScenarioFlag2", 106)
+        danger, about, shut, dissolves = "N008_C00_383_04_01", "E0731_00_383_a_01", "N999_C28_383_09_01", "E0732_00_383_a_01"
+
+        def seller(st, open_=True):
+            r = Run(self.script("sc_npc_30510_1"), st, syscalls={"WC:gate mt_zozo": gate(open_)})
+            return [t[3][0] for t in r.did("Msg")], r.end
+
+        def door(st):
+            r = Run(self.script("sc_e_0732"), st)
+            return [t[3][0] for t in r.did("Msg")]
+
+        def shown(st):
+            return [e for e in self.sets("sc_map_30510", st) if e.startswith("ev_e_0732")]
+        for cyan in (False, True):
+            st, _ = self.new_game()
+            self.assertEqual(seller(st, cyan), ([danger], ("Exit",)), f"the World of Balance, Cyan found: {cyan}")
+        for bought, opened in ((0, 0), (1, 0), (1, 1)):            # a save from before 2026-12-26 may have both
+            st, _ = self.new_game()
+            st.set(*rust_rid, bought)
+            st.set(*gone, opened)
+            self.assertEqual((shown(st), door(st)), (["ev_e_0732"], [shut]), f"shut (Rust-Rid {bought}, used {opened})")
+            self.assertEqual(st.flag(gone), opened)
+            st.set(*COLLAPSED, 1)
+            self.assertEqual(shown(st), ["ev_e_0732_1" if opened else "ev_e_0732"], "the World of Ruin: as the party left it")
+        st, _ = self.new_game()
+        st.set(*COLLAPSED, 1)
+        self.assertEqual(seller(st, False), ([about], ("Exit",)), "Cyan not found: the line about Mt. Zozo, no sale")
+        self.assertEqual(seller(st), ([], ("ChangeScript", "sc_e_0731")), "the sale")
+        self.assertEqual(door(st), [shut], "not without the Rust-Rid")
+        st.set(*rust_rid, 1)
+        self.assertEqual(seller(st), ([about], ("Exit",)), "sold once")
+        self.assertEqual((door(st), st.flag(gone), shown(st)), ([dissolves], 1, ["ev_e_0732_1"]))
+        # the vanilla game: the seller by his own flag, the door by the Rust-Rid, in either world
+        st = State()
+        self.assertEqual(seller(st), ([danger], ("Exit",)))
+        st.set("ScenarioFlag2", 103, 1)
+        self.assertEqual(seller(st), ([], ("ChangeScript", "sc_e_0731")))
+        st.set(*rust_rid, 1)
+        self.assertEqual((door(st), shown(st)), ([dissolves], ["ev_e_0732_1"]))
+
+    # ScenarioFlag4 132 up are the game's own: the map's points (gps_point.csv) and the dungeons' (their own scenes' flags,
+    # which WC's shortened versions set in their place)
+    OWN_MAP_FLAGS = {"sc_map_10010": {133, 134}, "sc_map_10020": {133, 134, 206}}   # castle_map_points
+
+    def test_no_wc_flag_is_one_of_the_map_menus(self):
+        """WC's repairs of old saves were ScenarioFlag4 132-134 until 2026-12-26: Narshe, and Figaro Castle on each side of
+        the desert, so the map menu named the castle at Kohlingen once Vargas was beaten."""
+        used = {n: v for n, v in vars(E).items() if n.isupper() and isinstance(v, int)
+                and re.match(r"(LETE|COLLAPSING|MT_KOLTS|FIGARO_CASTLE).*_(REPAIRED|SEEN)$|FIGARO_CAVE_INSIDE|SCRATCH|ARRIVE|PICK_PARTY|REWARD_LINE", n)}
+        self.assertGreaterEqual(len(used), 8, used)
+        taken = set(used.values()) | set(E.CHECK_FLAGS.values())
+        self.assertLess(max(taken), 132)
+        self.assertEqual(len(taken), len(used) + len(E.CHECK_FLAGS), "two uses of one flag")
+
+        def points(sc):
+            out = set()
+            for m in sc["Mnemonics"]:
+                o = m["operands"]
+                if m["mnemonic"] in ("SetFlag", "ResetFlag") and o["sValues"][0] == "ScenarioFlag4" and 132 <= o["iValues"][0]:
+                    out.add(o["iValues"][0])
+            return out
+        for name, f in self.built.items():
+            vanilla = set().union(*[points(load(v)) for v in S.all_paths(name)]) if S.all_paths(name) else set()
+            self.assertLessEqual((points(load(f)) - vanilla) & {132, 133, 134, 206}, self.OWN_MAP_FLAGS.get(name, set()), name)
+
+    def test_map_menu_names_figaro_castle_where_it_is(self):
+        """The castle's map points (133 its own desert, 134 Kohlingen's; one pair for both worlds) follow this world's castle."""
+        east, west, cave = ("ScenarioFlag4", 133), ("ScenarioFlag4", 134), ("ScenarioFlag4", 206)
+        moved, up, moved_wor = ("ScenarioFlag1", 142), ("ScenarioFlag2", 80), ("ScenarioFlag2", 81)
+
+        def world(st, ruin):
+            Run(self.script("sc_map_10020" if ruin else "sc_map_10010"), st)
+            return st.flag(east), st.flag(west)
+        st, _ = self.new_game()
+        self.assertEqual(world(st, False), (0, 0), "a new game hasn't been there")
+        for check in ("mt_kolts", "lete_river", "collapsing_house"):
+            st.set(E.WC_FLAGS, E.CHECK_FLAGS[check], 1)
+        st.set("ScenarioFlag1", 41, 1)
+        st.set("ScenarioFlag2", 56, 1)
+        Run(self.script("sc_map_30360"), st)             # the old saves' one reload of Mt. Kolts and of Tzen
+        Run(self.script("sc_map_20330"), st)
+        self.assertEqual((world(st, False), st.flag(E.NARSHE_KNOWN)), ((0, 0), 0), "the repairs name nothing")
+        Run(self.script("sc_map_20050"), st)
+        self.assertEqual(world(st, False), (1, 0), "been there")
+        Run(self.script("sc_e_0278_2"), st)              # the castle goes to Kohlingen
+        self.assertEqual(world(st, False), (0, 1))
+        self.assertEqual(world(st, True), (0, 0), "the World of Ruin's is still in the sand")
+        self.assertEqual(world(st, False), (0, 1), "and this one still at Kohlingen")
+        Run(self.script("sc_e_0673_2"), st)              # out of the sand
+        st.set(*cave, 1)                                 # (the World of Balance's trip sets it)
+        self.assertEqual((world(st, True), st.flag(cave)), ((1, 0), 0))
+        self.assertEqual(world(st, False), (0, 1))
+        Run(self.script("sc_e_0279_2"), st)              # back to its own desert
+        Run(self.script("sc_e_0674_2"), st)              # the ruined world's to Kohlingen
+        self.assertEqual((world(st, False), world(st, True)), ((1, 0), (0, 1)))
+        self.assertEqual((st.flag(moved), st.flag(up), st.flag(moved_wor)), (0, 1, 1))
+        # an older save: Vargas beaten, so 134, with the castle in its own desert
+        st, _ = self.new_game()
+        st.set(*west, 1)
+        self.assertEqual(world(st, False), (1, 0))
+        # vanilla's flags are left alone outside a WC game
+        st = State()
+        st.set(*west, 1)
+        self.assertEqual((world(st, False), world(st, True)), ((0, 1), (0, 1)))
+
     def test_mt_zozo_bird_drops_the_reward(self):
         # WC event/mt_zozo.py esper_item_mod: the cliff scene without Cyan, the bird flies off,
         # the reward waits on the cliff (the user, 2026-12-17). Here the sparkle (vanilla's key
@@ -1362,16 +1562,65 @@ class WcScripts(unittest.TestCase):
     def test_auction_is_open_without_the_vanilla_cranes_story_flag(self):
         """WC removes the auction's post-Magitek-Factory requirement. A fresh WC state keeps
         ScenarioFlag1 203 clear, but must reach the auction greeting rather than its closed line;
-        the map-local flag still closes a second auction during the same visit."""
-        st, _ = self.new_game()
-        self.assertEqual(st.get("ScenarioFlag1", 203), 0)
-        sc = self.script("sc_e_0422")
-        first = Run(sc, st, answers=[1])
-        self.assertIn("E0422_99_111_a_01", [t[3][0] for t in first.did("Msg")])
-        self.assertNotIn("N014_C00_111_01_01", [t[3][0] for t in first.did("Msg")])
-        st.set("MapLocalVariable", 1, 1)
-        second = Run(sc, st)
-        self.assertEqual([t[3][0] for t in second.did("Msg")], ["N014_C00_111_01_01"])
+        the map-local flag still closes a second auction during the same visit. In both worlds'
+        Jidoor (maps 111 and 288): the World of Ruin's house was closed until 2026-12-26."""
+        for room, ruin in (("Map_20151_6", 0), ("Map_20431_6", 1)):
+            with self.subTest(room=room):
+                st, _ = self.new_game()
+                st.set(*COLLAPSED, ruin)
+                st.set("MapLocalVariable", 2, 1)       # the random pick: the Golem's sale
+                self.assertEqual(st.get("ScenarioFlag1", 203), 0)
+                sc = self.room_script(room, "sc_e_0422")
+                first = Run(sc, st, answers=[1])
+                self.assertIn("E0422_99_111_a_01", [t[3][0] for t in first.did("Msg")])
+                self.assertNotIn("N014_C00_111_01_01", [t[3][0] for t in first.did("Msg")])
+                st.set("MapLocalVariable", 1, 1)
+                second = Run(sc, st)
+                self.assertEqual([t[3][0] for t in second.did("Msg")], ["N014_C00_111_01_01"])
+
+    def test_both_worlds_auctions_sell_the_seeds_rewards(self):
+        """WC (event/auction_house.py) writes both rewards into the World of Balance's sales and the World of Ruin's
+        (esper1_mod / item1_mod, esper2_mod / item2_mod). A reward bought in one world is gone from the other's."""
+        def bought(room, script, st):
+            r = Run(self.room_script(room, script), st)          # the first answer every time: bid
+            return [t[3][0] for t in r.did("SysCall") if t[3][0].startswith("WC:reward")], r
+        sales = (("sc_e_0422", "WC:reward auction_house 1", "auction_2"), ("sc_e_0423", "WC:reward auction_house 0", "auction_1"))
+        rooms = ("Map_20151_6", "Map_20431_6")
+        for script, reward, check in sales:
+            for room, other in (rooms, rooms[::-1]):
+                with self.subTest(room=room, script=script):
+                    st, _ = self.new_game()
+                    st.set(*COLLAPSED, 1 if room == "Map_20431_6" else 0)
+                    st.set("MapLocalVariable", 2, 1 if script == "sc_e_0422" else 2)
+                    st.set("MapLocalVariable", 0, 1)             # RemoveGil: paid
+                    got, r = bought(room, script, st)
+                    self.assertEqual(got, [reward])
+                    self.assertEqual(r.did("GetItem"), [], "not vanilla's esper")
+                    self.assertEqual(st.get(E.WC_FLAGS, E.CHECK_FLAGS[check]), 1)
+                    st.set("MapLocalVariable", 1, 0)             # another visit
+                    st.set(*COLLAPSED, 1 if other == "Map_20431_6" else 0)
+                    sold = "ScenarioFlag1", {"sc_e_0422": 204, "sc_e_0423": 205}[script]
+                    self.assertEqual(st.get(*sold), 1, "the sale's own flag: the start draws again")
+
+    # rooms whose own copy of a changed script stays vanilla on purpose: (script, room) -> why
+    VANILLA_COPIES = {
+        ("sc_e_0968", "Map_30870"): "Kefka's Tower outside: the drop WC blocks is in map 556 (kt_demon_drop)",
+    }
+
+    def test_every_rooms_copy_of_a_changed_script_is_changed(self):
+        """A script the PR has once per room or world (byte for byte the same) is changed in all of them, or
+        VANILLA_COPIES says why not: S.load(name) alone changes the first one (the World of Ruin's auction)."""
+        left = {}
+        for name, _ in self.built.items():
+            files = S.all_paths(name)
+            if len(files) < 2:
+                continue
+            built = [os.path.exists(os.path.join(self.tmp, os.path.relpath(f, S.P.VANILLA))) for f in files]
+            changed = [load(f) for f, b in zip(files, built) if b]
+            for f, b in zip(files, built):
+                if not b and load(f) in changed:
+                    left[(name, os.path.basename(os.path.dirname(f)))] = f
+        self.assertEqual(set(left), set(self.VANILLA_COPIES), "changed in one room only")
 
     def test_check_scenes_show_no_story_text(self):
         """Every scene that gates or rewards a check, and the scenes it moves on to (ChangeMap /
@@ -1515,6 +1764,7 @@ class WcScripts(unittest.TestCase):
         self.assertIn([E.BLACKJACK, E.WOB_MAP, *E.LETE_WASHUP, 1, 3], vehicles)
         self.assertEqual(finished.get("TreasureFlag4", 135), 1, "the Blackjack is boardable")
         self.assertEqual(washed_up.end, ("ChangeMap", E.WOB_MAP, 35, ""))
+        self.assertEqual(Run(self.script("sc_map_10010"), finished).did("SetVehicle"), [], "nothing to repair after it")
 
         # An already-completed save is repaired once when the WoB world map initializes.  It
         # must not keep teleporting the Blackjack after the player has flown it elsewhere.
@@ -1527,6 +1777,12 @@ class WcScripts(unittest.TestCase):
         self.assertEqual(old_save.get(E.WC_FLAGS, E.LETE_AIRSHIP_REPAIRED), 1)
         self.assertEqual(old_save.get("TreasureFlag4", 135), 1)
         self.assertEqual(Run(world, old_save).did("SetVehicle"), [], "the repair runs only once")
+        self.assertEqual(old_save.flag(E.NARSHE_KNOWN), 0, "and doesn't name Narshe on the map")
+        # a save repaired before 2026-12-26 has the old flag, Narshe's map point: its airship stays where it is
+        repaired_before, _ = self.new_game()
+        repaired_before.set(E.WC_FLAGS, E.CHECK_FLAGS["lete_river"], 1)
+        repaired_before.set(*E.NARSHE_KNOWN, 1)
+        self.assertEqual(Run(world, repaired_before).did("SetVehicle"), [])
 
     def test_daryl_tomb_entrance_uses_recruited_setzer_not_active_party(self):
         # WC event/daryl_tomb.py gates on Setzer's recruited bit and changes both entrance
@@ -3263,6 +3519,24 @@ class WcPort(unittest.TestCase):
             self.assertEqual(cost, buy // 2, (r["group_id"], r["content_id"], buy, r["coefficient"]))
             self.assertGreaterEqual(cost, 0)
 
+    def test_no_weapon_has_the_remasters_gear_parry(self):
+        """The PR's EquipmentEvasion (condition type 629) cancels 25% of the physical attacks that already hit, an ally's
+        Healing Rod too. SNES WC has no such roll: Main Gauche, Swordbreaker, Falchion and Murasame have their Evade."""
+        import port_effects
+        import port_resist
+        import prdata as P
+        tables = {n: P.Table(n) for n in ("weapon", "armor", "monster")}
+        port_effects.EffectPorter(self.van, self.wc, tables, lambda *a: None).port()
+        port_resist.ResistPorter(self.van, self.wc, tables, lambda *a: None).port()
+        parry = {i for i, r in P.Table("condition").rows.items() if r["condition_type"] == "629"}
+        self.assertTrue(parry)
+        groups = {}
+        for r in tables["condition_group"].rows.values():
+            groups.setdefault(r["group_id"], set()).add(int(r["condition_id"]))
+        for table in ("weapon", "armor"):
+            for i, r in tables[table].rows.items():
+                self.assertFalse(groups.get(r["wear_condition_group_id"], set()) & parry, (table, i))
+        self.assertEqual([tables["weapon"][i]["evasion_rate"] for i in (4, 9, 23, 49)], ["10", "30", "10", "10"])
 
     def test_ability_scaling_placeholders_are_picked_in_battle(self):
         """WC's ability scaling (-ase, in the preset): each placeholder in WC's scripts compiles to
@@ -3583,7 +3857,7 @@ class WcStatusTickModel(unittest.TestCase):
     def test_random_start_and_stop(self):
         # LDX #$12 / JSR $4B5A (random byte) / STA $3AF0,X
         self.assertEqual(self.code(0xC22457, 8), "a212205a4b9df03a")
-        self.assertIn("new SnesStatusClock(rng.Next(256))", self.hooks)
+        self.assertIn("new SnesStatusClock(rng.Next(256)", self.hooks)
         # LDA $3AF1,X / BEQ / DEC $3AF1,X / BNE out: a stopped fighter's step does nothing else
         self.assertEqual(self.code(0xC25AA3, 14), "bdf13af009def13ad03ca9018055")
         self.assertIn("if (StopLeft > 0)", self.src)

@@ -63,6 +63,7 @@ namespace WorldsCollide.PR
             WcNewGameSettings.Init(Config);   // [NewGame], also rows on the WC screen
             WcTimer.Init(Config);   // the run timer and LiveSplit ([Timer], [LiveSplit])
             WcTracker.Init(Config); // the autotracker's file and web server ([Tracker])
+            WcCheckMarks.Init(Config);   // the open checks on the world map ([Track])
             WcSoftReset.Init(Config);
             WcRaceSeeds.Init(Config);
             WcArchipelago.Init(Config);   // multiworld games ([Archipelago])
@@ -106,6 +107,7 @@ namespace WorldsCollide.PR
             Features.Add(new SingleGamepad());
             Features.ApplyAll();
             PrKit.Ff6.HarnessBattle.Register();   // the kit's battle commands (units, unithp, cond, act, endfight), as BC and TED have
+            PrKit.Ff6.HarnessStory.Register(harmony);   // and its story commands (story flags, answer, fieldnpc, fieldcell); its hook goes in on a harness run only
             WcInput.Patch(harmony);
             InputDiag.Patch(harmony);
             Lap("input");
@@ -227,6 +229,7 @@ namespace WorldsCollide.PR
                 WcArchipelago.Update(onTitle);
                 WcPractice.Update();
                 WcRecruits.Update();
+                MinimapMarks.Tick();
                 if (WcScreenState.Active) WcScreen.Poll(); t = WcPerf.Lap(3, "screen-poll", t);
                 WcObjectives.Poll(); t = WcPerf.Lap(4, "poll", t);
                 if (WcScreenState.Active) WcScreen.Update(); t = WcPerf.Lap(5, "screen", t);

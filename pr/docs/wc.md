@@ -4,10 +4,32 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
 
 ## Live progress (newest first)
 
+- 2026-12-26: **Four places checked for the right world.** Against SNES WC's source and ROM and in the game:
+  - **The auction (`auction_house.py`), fixed:** the World of Ruin's Jidoor (map 288) has its own copies of sc_e_0422/0423, byte
+    for byte the World of Balance's; only map 111's were changed, so the ruined world's house said "Today's auction is over."
+    for good and sold neither reward. `auction_houses` changes both. `test_every_rooms_copy_of_a_changed_script_is_changed`
+    holds every script to that; WcTest `auction_1_wor` / `auction_2_wor` (the plans no longer set ScenarioFlag1 203).
+  - **Mt. Zozo (`mt_zozo.py`), fixed:** WC sells the Rust-Rid in the World of Ruin only, with `-cg` once Cyan is found, and
+    stands the drunk before the rusted door in the World of Balance. The port tested neither. `mt_zozo_way_in`: the seller's
+    "This place is dangerous!" in the World of Balance, the door rusted shut there (also for a save that has opened it).
+  - **The map menu's Figaro Castle, fixed:** WC's three one-time repairs were ScenarioFlag4 132-134, the game's own map points
+    (gps_point.csv's map_flag 900-902: Narshe, Figaro Castle in its own desert, in Kohlingen's), so beating Vargas named the
+    castle at Kohlingen. They are 87-89 now. The two worlds also share one pair of flags for two castles, which vanilla's
+    collapse scene (never played here) resets: `castle_map_points` sets them on each world map's load from where that world's
+    castle is, once the party has been to it (90).
+  - **Gau's Father's House (`gau_father_house.py`), right as it is:** SNES WC changes map 0x73 (World of Balance) only; the
+    World of Ruin's house is another map (0x83, the PR's Map_20470) with just the old man in it.
 - 2026-12-17: **One Combat Rules page for `-bnw` and `-prc`** (the user: "bnw and pixel remaster combat are mutually
   exclusive and should be on the same page"). wc_flags_export.PORT_SECTIONS is one section, "Combat Rules", with one
   choice row (Brave New World / Pixel Remaster); its Off reads "SNES (Worlds Collide)" (WcScreen.ChoiceOff). The
   flags and seeds are unchanged: a pasted `-bnw -prc` still loads (BNW wins, as before) until the row is changed.
+- 2026-12-26: **The run tools are the kit's, and a friend's run can be raced.** RunClock, LiveSplitClient, TrackerServer and
+  the game side of the timer, tracker, soft reset, practice mode and Track pages moved to the kit (`PrKit/Seeds`: `RunTimer`,
+  `RunTracker`, `SoftReset`, `RunPractice`, `RunPages`; kit `pr/docs/hooks.md`, "Seed runs"). `WcTimer`, `WcTracker`,
+  `WcSoftReset` and `WcRunPages` keep only what is WC's: what counts, the ending's call, the JSON's lists, the warps, the preset.
+  Settings, files and texts are as they were; a soft reset now also ends the scene or battle it cuts short, which could keep
+  the next New Game's opening from running (seen in Career Day). New: Track > Race a friend (kit `RunRace`), the gap beside the corner's clock,
+  a finished run saved to `BepInEx/WorldsCollide/races`. In game: WcTest check `race`, batch `wc-run-tools.json`.
 - 2026-12-17: **Coliseum prize in the wager's description** (the user: "can we see rewards in the actual description
   like bnw"). With `-crm`, moving the cursor over a wager puts "Prize: <item>" above its description, as BNW does
   (the kit's `SnesColiseumMod.FormatPreview`); a prize `-crvr` hides reads "Prize: ???", a wager with none "Prize:
@@ -201,11 +223,12 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
   replaced from the placements by the apworld's location_equivalences (WC event -> AP names by reward index; the port's
   45 reward events and their counts match it exactly), someone else's item = `["ap", 0]`, plus an `archipelago` section
   in wc_seed.json (slot, server, location -> module/index, our local items, every placeable name -> reward). A
-  Treasuresanity patch (chest ids as keys) is refused with a message. Game side: `ApClient.cs` (game-free:
+  Treasuresanity patch (chest ids as keys) is refused with a message. Game side: the kit's `PrKit/Multiworld`
+  (since 2026-12-26; Career Day uses it too): `ApClient.cs` (game-free:
   ClientWebSocket, RoomInfo -> GetDataPackage of every game in the room -> Connect -> Connected / ReceivedItems (index 0
   = all, a gap -> Sync) / RoomUpdate / LocationInfo / PrintJSON; checks kept until the server lists them, the goal
-  resent, reconnects 5..30 s, a refusal stops; `host` alone tries wss then ws, local addresses ws first) and
-  `WcArchipelago.cs`: Seed page rows (patch file from BepInEx/WorldsCollide/archipelago, Downloads, Desktop; Generate
+  resent, reconnects 5..30 s, a refusal stops; `host` alone tries wss then ws, local addresses ws first) `ApSession.cs` (checks kept in a file, items in order, the goal) and `ApWebRoom.cs` (room links); and
+  `WcArchipelago.cs`, what Worlds Collide knows of them: Seed page rows (patch file from BepInEx/WorldsCollide/archipelago, Downloads, Desktop; Generate
   from the patch; server, port, slot, password (not saved); Connect/Disconnect with its status), config
   `[Archipelago] Host/Port/Slot/AutoConnect` (connects by itself once per seed when its game is loaded); a check =
   `WcEvents.Reward` -> its AP location (offline ones in the seed's `archipelago_checks.json`, tests `-test`); an "ap"
@@ -369,8 +392,8 @@ Started 2026-11-06:
   or music needed.
 - Done (the user chose to ship the data, 2026-11-06): the generator ships `data/wc_base.bin`
   (`tools/wc_basedata.py`: those tables, plus the names WC and the porter use and the enemy AI
-  scripts, so WC's AI changes run as they are and port_ai compiles them as before; 94,656 bytes,
-  44 KB compressed, made from the ROM on the dev PC). `tools/wc_seed.py` runs ROM-free wherever
+  scripts, so WC's AI changes run as they are and port_ai compiles them as before; 96,576 bytes,
+  45 KB compressed, made from the ROM on the dev PC). `tools/wc_seed.py` runs ROM-free wherever
   there's no ROM (FF6_WC_ROMFREE=1/0 forces it): WC's input from that file in memory, its
   output compressed in the work folder (`ff6snes.rom_bytes`), never an .sfc; the porter's
   "vanilla" side is the same input. `tools/wc_parity.py` makes a seed both ways and compares the
@@ -509,6 +532,13 @@ items as they land; P0 first (they affect every or most seeds).
 - [x] -npctips, Y NPC (-y*): left out by choice (cosmetic; off the options screen, 2026-11-06)
 - N/A in the PR (no work): -cpal, -cspp (SNES palettes), -emi (PR has it), -rr (deprecated), SNES bug fixes -fe/-fvd/-fs/-fedc/-fr/-fj/-fc (PR's own engine)
 - -wmhc (high contrast world minimap): ported (WcMinimap = the kit's HighContrastMinimap: the minimap opaque, colours stretched, party point larger; opaque since 0.6.59)
+- [x] Checks on the map (the user, 2026-12-26; our own, not WC's): a dot per place with an open check on the world map's minimap
+  and map menu, Track menu > Checks, `[Track] ChecksOnMap`, off by default. The drawing is the kit's `MinimapMarks` (no hooks, no
+  polling while it's off); `WcCheckMarks.cs` picks the open checks by the Track menu's rules (done flag, `-cg` + recruited). Places:
+  `tools/wc_places.py` names one of the game's own map points per check (gps_point.csv), with story flags where the place moves
+  (Figaro Castle, the Lone Wolf) and the airship for the four checks without an entrance; `write_track` puts the positions into
+  baseline/wc_track.json (`places`). A new check needs a row there: `test_every_check_has_a_place_on_the_world_map` fails without
+  one, `test_check_places_are_where_their_rewards_are` holds it to the room whose script gives the reward. In game: harness `wcmarks`.
 
 ## Worlds Collide port design (user, 2026-11-05)
 

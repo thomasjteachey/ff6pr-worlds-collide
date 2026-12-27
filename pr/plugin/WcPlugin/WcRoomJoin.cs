@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using PrKit;
+using PrKit.Multiworld;
 
 namespace WorldsCollide.PR
 {
@@ -57,7 +58,7 @@ namespace WorldsCollide.PR
                 var uri = ApWebRoom.RoomUri(link);
                 WcArchipelago.RememberRoomLink(uri);
                 roomToChoose = null;
-                roomLookup = ApWebRoom.Open(uri);
+                roomLookup = ApWebRoom.Open(uri, WcArchipelago.Room);
             }
             catch (Exception error) { RoomJoinError(error); }
         }

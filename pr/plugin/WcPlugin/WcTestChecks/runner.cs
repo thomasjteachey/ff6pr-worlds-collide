@@ -4,6 +4,8 @@
 //   summary    the run's record (starting party, a check, a battle and a KO), the finish, the Summary page,
 //              Copy for Discord's text, the spoiler log hidden during the run and shown after it
 //   softreset  the combo held in a battle: back to the title, the run still running
+//   race       a friend's run file: found, one of another seed and a broken one refused; behind and ahead at a split, in
+//              the corner, the Race page, the tracker and the summary; this run saved as a file a friend can race
 //   daily      the seed of the day's text and flags; made twice, the same hash
 //   practice   practice mode marks the run, a warp and a boss refight once the field is free, a check
 //              marked done / not done, no best time
@@ -15,6 +17,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using PrKit.Seeds;
 
 namespace WorldsCollide.PR
 {
@@ -154,6 +157,77 @@ namespace WorldsCollide.PR
                 (2, () =>
                 {
                     Check(WcTimer.Clock.Running && WcSoftReset.Resets == 1, $"softreset: the run carries on over the title ({RunClock.Format(WcTimer.Clock.Seconds)})");
+                    return true;
+                }),
+            };
+        }
+
+        static List<(float, Func<bool>)> Plan_race(string name)
+        {
+            var run = WcTimer.Run;
+            var dir = Path.Combine(WcDataDir.Root, "races-test");
+            WcTrack.TrackCheck marked = null;
+            RunFile Friend(double first, double second, double final)
+            {
+                var s = WcSeeds.Active;
+                var f = new RunFile { Mod = run.ModId, ModVersion = "0.0.1", Seed = s.SeedText, Flags = s.Flags, Hash = s.Hash, Final = final };
+                f.Items.Add(new RunFile.Item { Kind = "check", Key = "Somewhere else", Time = first });
+                f.Items.Add(new RunFile.Item { Kind = "check", Key = "And another", Time = second });
+                return f;
+            }
+            return new List<(float, Func<bool>)>
+            {
+                (0, () =>
+                {
+                    run.TestRacesDir = dir; run.TestShow = true; run.TestSplits = "Checks";
+                    Directory.CreateDirectory(dir);
+                    var good = Friend(0.5, 5000, 9000);
+                    File.WriteAllText(Path.Combine(dir, "Dana.run.json"), good.Write());
+                    var other = Friend(0.5, 5000, 9000); other.Seed = "another-seed";
+                    File.WriteAllText(Path.Combine(dir, "Other.run.json"), other.Write());
+                    File.WriteAllText(Path.Combine(dir, "Broken.run.json"), good.Write().Substring(0, 200));
+                    var found = run.FindRuns();
+                    string Why(string label) => found.FirstOrDefault(f => f.Label == label)?.Error ?? "";
+                    Check(found.Count == 3 && Why("Dana") == "" && Why("Other").Contains("another seed: another-seed") && Why("Broken").Contains("isn't a run file"),
+                          "race: three files, two refused: " + string.Join("; ", found.Select(f => $"{f.Label}: {f.Error ?? "ok"}")));
+                    Check(run.SetRace(other) != null && run.Race == null, "race: another seed's run can't be picked");
+                    Check(run.SetRace(found.First(f => f.Label == "Dana").Run, "Dana") == null && run.Racing, "race: racing Dana");
+                    var corner = run.CornerRace();
+                    Check(corner is (string t, int sign) && t.EndsWith(" behind") && sign > 0, $"race: behind once their first split's time has passed: {corner}");
+                    marked = OpenCheck();
+                    Last.Interpreter.DataStorage.Instance.Set(Last.Interpreter.DataStorage.Category.kScenarioFlag4, marked.Flag, 1);
+                    return true;
+                }),
+                Until(0, 4, () => WcTimer.Clock.HasSplit("check:" + marked.Name), () => $"race: a split at {marked?.Name}"),
+                (0, () =>
+                {
+                    // the same split against a slower friend: ahead
+                    double at = WcTimer.Clock.Splits.Last().Time;
+                    Check(run.SetRace(Friend(at + 90, 5000, 9000), "Dana") == null, "race: a slower friend");
+                    var corner = run.CornerRace();
+                    Check(corner is (string t, int sign) && t == "1:30.0 ahead" && sign < 0, $"race: ahead at the split: {corner}");
+                    var page = WcScreen.RaceText();
+                    Plugin.L.LogInfo("[wc test] race page: " + page);
+                    Check(page.Contains("Racing Dana") && page.Contains("Now: 1:30.0 ahead") && page.Contains("Their split 2: at 1:23:20.00"), "race: the page");
+                    WcTracker.TestServer = true;
+                    return true;
+                }),
+                Until(1, 10, () => WcTracker.Json.Contains("\"race\"") && WcTracker.Json.Contains("1:30.0 ahead"), () => "race: the gap in the tracker", () =>
+                {
+                    WcTracker.TestStop();
+                    WcTimer.TestFinish();
+                }),
+                (1, () =>
+                {
+                    var text = WcTimer.SummaryText();
+                    Plugin.L.LogInfo("[wc test] race summary:\n" + text);
+                    Check(text.Contains("Race against Dana (2:30:00.00): won, ") && text.Contains("Splits against Dana") && text.Contains("1:30.0 ahead"), "race: the summary");
+                    var mine = RunFile.ReadFile(run.SaveRun() ?? "", out var error);
+                    Check(mine != null && run.Refuse(mine) == null && mine.Items.Any(i => i.Key == marked.Name) && !WcTimer.Clock.Practice,
+                          $"race: this run saved for a friend: {error ?? $"{mine?.Items.Count} events, {RunClock.Format(mine?.Final ?? 0)}"}");
+                    foreach (var f in Directory.GetFiles(dir, "*" + RunFile.Extension)) File.Delete(f);
+                    Directory.Delete(dir);
+                    run.SetRace(null); run.TestRacesDir = null; run.TestShow = false; run.TestSplits = null;
                     return true;
                 }),
             };

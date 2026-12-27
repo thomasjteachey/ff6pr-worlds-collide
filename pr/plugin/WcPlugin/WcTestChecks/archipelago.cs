@@ -17,6 +17,7 @@ using System.IO;
 using System.Linq;
 using Last.Data;
 using Last.Management;
+using PrKit.Multiworld;
 
 namespace WorldsCollide.PR
 {
@@ -70,6 +71,7 @@ namespace WorldsCollide.PR
         static List<(float, Func<bool>)> Plan_archipelago(string name)
         {
             Process server = null;
+            ApTestServer own = null;         // apserver=FILE: the kit's server on that room, for a computer without Archipelago
             ApClient finder = null;
             int port = 38800 + Environment.ProcessId % 90;
             string work = Path.Combine(Path.GetTempPath(), "wc-ap-game-" + Environment.ProcessId);
@@ -78,11 +80,20 @@ namespace WorldsCollide.PR
             Dictionary<int, int> itemsBefore = null;
             var c = (Func<ApClient>)(() => WcArchipelago.Client);
 
+            void Join()
+            {
+                WcArchipelago.SetForTest("localhost", port, "", "");
+                WcArchipelago.Connect();
+                finder = new ApClient { Game = "ChecksFinder", Host = "localhost", Port = port, Slot = "Finder", Log = l => Plugin.L.LogInfo("[wc test] finder " + l) };
+                finder.Start();
+            }
+
             void Cleanup()
             {
                 WcArchipelago.Disconnect();
                 finder?.Stop();
                 try { server?.Kill(true); server?.WaitForExit(5000); } catch (Exception) { }
+                own?.Stop();
                 WcArchipelago.ForgetTestFiles();
                 try { Directory.Delete(work, true); } catch (Exception) { }
             }
@@ -99,6 +110,13 @@ namespace WorldsCollide.PR
                     zoneseek = s.Items["ZoneSeek"].Id;
                     Check(lr.Kind == "ap" && wk.Kind == "esper" && wk.Id == zoneseek, $"archipelago: Lete River {lr.Kind}, Whelk {wk.Kind} {wk.Id} (ZoneSeek {zoneseek})");
                     // the server on the fixture multiworld
+                    if (req.TryGetValue("apserver", out var room))
+                    {
+                        own = ApTestServer.OfRoom(File.ReadAllText(ApTestPath(room)));
+                        own.Start(port);
+                        Join();
+                        return true;
+                    }
                     var exe = Environment.GetEnvironmentVariable("AP_SERVER") ?? @"C:\ProgramData\Archipelago\ArchipelagoServer.exe";
                     var multi = ApTestPath(req.GetValueOrDefault("apmulti", "tests/archipelago/AP_13515657874892102023.archipelago"));
                     Check(File.Exists(exe) && File.Exists(multi), $"archipelago: server {exe}, multiworld {multi}");
@@ -116,10 +134,7 @@ namespace WorldsCollide.PR
                     server.ErrorDataReceived += (_, e) => { };
                     server.BeginOutputReadLine();
                     server.BeginErrorReadLine();
-                    WcArchipelago.SetForTest("localhost", port, "", "");
-                    WcArchipelago.Connect();
-                    finder = new ApClient { Game = "ChecksFinder", Host = "localhost", Port = port, Slot = "Finder", Log = l => Plugin.L.LogInfo("[wc test] finder " + l) };
-                    finder.Start();
+                    Join();
                     return true;
                 }),
                 Until(1, 90, () => c()?.State == "connected" && finder.State == "connected" && c().HasData,
