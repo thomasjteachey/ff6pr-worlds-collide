@@ -52,7 +52,7 @@ namespace BraveNewWorld.PR
                 var info = c.calcInfo;
                 var ability = c.ability;
                 var res = result.TryCast<CalcResult>();
-                var weapon = info?.userWeapon;
+                var weapon = BattleFormulas.StrikingWeapon(c);
                 string Row(CharacterParameterBase p) => p == null ? ",,,,,,," :
                     $"{p.ConfirmedLevel()},{p.ConfirmedPower()},{p.ConfirmedMagic()},{p.ConfirmedVitality()},{p.ConfirmedAttack()}";
                 string Target(CharacterParameterBase p) => p == null ? ",,,," :
