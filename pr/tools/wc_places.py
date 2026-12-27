@@ -29,7 +29,8 @@ POINTS = {
     "wor_tzen": (58, 48), "wor_mobliz": (60, 77), "wor_figaro_castle": (65, 11), "wor_figaro_castle_kohlingen": (66, 11),
     "wor_kohlingen": (67, 33), "wor_opera_house": (74, 39), "wor_narshe": (75, 7), "wor_doma": (76, 18),
     "wor_figaro_cave": (78, 10), "wor_daryl_tomb": (80, 47), "wor_zozo": (81, 38),
-    "wor_mt_zozo": (82, 31), "wor_veldt_cave": (83, 57), "wor_owzer_mansion": (84, 36), "wor_umaro_cave": (87, 46),
+    "wor_jidoor": (73, 35), "wor_mt_zozo": (82, 31), "wor_veldt_cave": (83, 57), "wor_owzer_mansion": (84, 36),
+    "wor_umaro_cave": (87, 46),
     "wor_phoenix_cave": (91, 50), "wor_fanatics_tower": (92, 59), "wor_zone_eater": (93, 45), "wor_ebots_rock": (94, 67),
     "wor_ancient_castle": (97, 68), "wor_ancient_castle_kohlingen": (98, 68), "wor_kefka_tower": (99, 42),
     "wor_veldt": (100, 76),
@@ -81,8 +82,6 @@ PLACES = {
     "baren_falls": [at("baren_falls")],
     "serpent_trench": [at("serpent_trench")],
     "gau_father_house": [at("gau_father_house")],
-    "auction_1": [at("jidoor")],
-    "auction_2": [at("jidoor")],
     "opera_house_wob": [at("opera_house")],
     "magitek_factory": [at("magitek_factory")],
     "magitek_factory_2": [at("magitek_factory")],
@@ -95,6 +94,8 @@ PLACES = {
     "floating_continent_3": [aboard(BLACKJACK, FLOATING)],
     # both worlds
     "tzen": [at("tzen"), at("wor_tzen")],
+    "auction_1": [at("jidoor"), at("wor_jidoor")],
+    "auction_2": [at("jidoor"), at("wor_jidoor")],
     "kohlingen": [at("kohlingen"), at("wor_kohlingen")],
     "zozo": [at("zozo"), at("wor_zozo")],
     "veldt": [at("veldt"), at("wor_veldt")],            # any battle on the Veldt: the game's own point for it
