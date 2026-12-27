@@ -4,6 +4,12 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
 
 ## Live progress (newest first)
 
+- 2026-12-27: **`-bnw`: Alexandr's bonus and the left hand's strikes, fixed as in BNW** (BNW 5d0fd03; found on the user's Deck in
+  BNW, same lines here). A `-bnw` seed's espers are copies of BNW's with their equip bonuses, so both faults were in WC too:
+  - An esper's +25% physical (Alexandr) reached the game as x0.25: its wearer did a quarter of the damage. Now x1.25.
+  - With two weapons, the left hand struck with the right hand's weapon effects and Battle Power. Now each has its own.
+  - The +25% magic (Ragnarok) was right. It is a rule of the plugin, not of the seed: seeds made before play right too.
+  - `BnwRules` is synced from BNW 5d0fd03: the BNW commit of the last sync (094e44d) and this fix, nothing else.
 - 2026-12-27: **Zozo Tower is the World of Balance's only**, as in SNES WC. Its `event/mt_zozo.py` (entrance_event_mod) moves
   the drunk on Zozo's entrance: before the rusted door in the World of Balance, on (38, 58) in the World of Ruin, the one cell
   the pub's door (38, 57) is reached from. The port had only the first half, so its tower could be climbed in both worlds.
