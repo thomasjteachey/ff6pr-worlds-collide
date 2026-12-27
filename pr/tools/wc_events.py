@@ -42,7 +42,7 @@ Changes so far (WC's own flags: ScenarioFlag4 0-131, unused by vanilla scripts; 
    until Doom Gaze's check is done. The airships' unequip NPCs also change the party (WC's
    "Change party members.") and, with -eu, unequip Umaro too.
  * Tritoch (WC event/tritoch.py, sc_e_0780_1): the seed's reward after the battle.
- * Zozo (WC event/zozo.py, sc_map_30511_12 / sc_e_0303): only Ramuh at the top (gate Terra); his
+ * Zozo (WC event/zozo.py, sc_map_30511_12 / sc_e_0303): only Ramuh at the top (gate Terra; the World of Balance only); his
    scene gives the seed's reward. (WC also randomizes the clock puzzle: not ported, the PR's clock
    and its hints stay vanilla, so they still agree.)
  * Story scenes outside the checks (story_scenes, NO_SCENE_LAYERS): not placed or skipped where
@@ -5457,13 +5457,54 @@ def zone_eater():
                        hide=(1,))
 
 
+ZOZO_STREET = "map_30510/Assets/GameAssets/Serial/Res/Map/Map_30510/Map_30510"
+ZOZO_DRUNK = 98                                     # vanilla's, lying by the pub (its map script's down_npc_02)
+ZOZO_PUB_DRUNK, ZOZO_PUB_DRUNK_ENTITY, ZOZO_PUB_DRUNK_CELL = "ev_wc_zozo_drunk", 474, (38, 58)
+
+
+def zozo_drunk_files(out_root):
+    """The drunk before Zozo's pub in the World of Ruin (mt_zozo_way_in): SNES WC's entrance_event_mod puts him on (38, 58),
+    the one cell the pub's door (38, 57) is reached from. A layer of its own: a townsman the party can push steps out of its
+    way ("pushed", as vanilla's drunk has it), so this one can't be pushed, as the PR's own guards can't."""
+    layers = {}
+    for f in os.listdir(os.path.join(P.VANILLA, *ZOZO_STREET.split("/"))):
+        if f.endswith(".json") and (f.startswith("ev_") or f == "entity_default.json"):
+            layers[f[:-5]] = S.load_path(os.path.join(P.VANILLA, *ZOZO_STREET.split("/"), f))
+    objects = [(o, {p["name"]: p["value"] for p in o.get("properties", [])})
+               for doc in layers.values() for g in doc["layers"] for o in g.get("objects") or []]
+    (drunk, props), = [(o, pp) for o, pp in objects if pp.get("entity_id") == ZOZO_DRUNK]
+    assert props["message_key"] == "N008_C00_383_02_01" and props["pushed"] and (drunk["x"], drunk["y"]) == (41 * 16, 59 * 16), \
+        "Zozo's drunk changed"
+    assert ZOZO_PUB_DRUNK_ENTITY not in {pp.get("entity_id") for _, pp in objects}, "Zozo's entity ids changed"
+    drunk = copy.deepcopy(drunk)
+    x, y = ZOZO_PUB_DRUNK_CELL
+    drunk.update(id=max(o["id"] for o, _ in objects) + 1, x=16 * x, y=16 * (y + 1))     # bottom-anchored
+    for prop in drunk["properties"]:
+        if prop["name"] == "entity_id":
+            prop["value"] = ZOZO_PUB_DRUNK_ENTITY
+        elif prop["name"] == "pushed":
+            prop["value"] = False
+    doc = layers["ev_e_0732"]                       # the shape of one of the street's own layers
+    ground, = doc["layers"]
+    doc["name"], ground["objects"] = ZOZO_PUB_DRUNK, [drunk]
+    rel = f"{ZOZO_STREET}/{ZOZO_PUB_DRUNK}.json"
+    dest = os.path.join(out_root, *rel.split("/"))
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    with open(dest, "w", encoding="utf-8") as f:
+        json.dump(doc, f, ensure_ascii=False, separators=(",", ":"))
+    S.list_in_map(out_root, "map_30510", "Map_30510", "Map_30510", entities=[ZOZO_PUB_DRUNK])
+    return [rel, "map_30510/Assets/GameAssets/Serial/Res/Map/Map_30510/package.json"]
+
+
 def mt_zozo_way_in():
-    """Zozo's way to Mt. Zozo (WC event/mt_zozo.py mod_rust_rid_salesman, entrance_event_mod; map 383, one map for both
-    worlds): the World of Ruin's only.
+    """Zozo's ways to Mt. Zozo and to Zozo Tower (WC event/mt_zozo.py mod_rust_rid_salesman, entrance_event_mod; map 383, one
+    map for both worlds): the first is the World of Ruin's only, the second the World of Balance's.
     * The Rust-Rid's seller (sc_npc_30510_1, WC's 0xDD:0x19): in the World of Balance "This place is dangerous!" and no
       sale. In the World of Ruin the sale, or with -cg and Cyan not found yet (as once it's bought) the line about Mt. Zozo.
     * The rusted door (ev_e_0732, sc_e_0732): SNES WC stands the drunk in the way to it in the World of Balance. Here
-      the door is rusted shut there, for a save that has the Rust-Rid or opened the door already too."""
+      the door is rusted shut there, for a save that has the Rust-Rid or opened the door already too.
+    * The pub's door, the one way up to the tower: in the World of Ruin SNES WC's drunk lies right before it (zozo_drunk_files;
+      vanilla's, a few steps away, is hidden meanwhile)."""
     out = []
     sc = S.load("sc_npc_30510_1")
     ms = sc["Mnemonics"]
@@ -5484,11 +5525,18 @@ def mt_zozo_way_in():
     ms = sc["Mnemonics"]
     assert ms[4]["operands"]["iValues"][:3] == [106, 1, 7] and ms[5]["operands"]["sValues"][0] == "ev_e_0732" and \
         ms[8]["operands"]["sValues"][0] == "ev_e_0732_1", "Zozo's rusted door changed"
+    assert ms[34]["operands"]["iValues"][:3] == [2, ZOZO_DRUNK, 51] and ms[52]["operands"]["sValues"][0] == "Fall", \
+        "Zozo's drunk doesn't lie down"
+    lie = S.copy_ops(sc, 52, 53)
     S.hook(sc, 4, "wc_mt_zozo", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
-        if_flag(*COLLAPSED, 1, "@vanilla"),
+        if_flag(*COLLAPSED, 1, "@ruin"),
         S.op("Jump", i=[4]),                        # shut
-    ])
+        S.label("ruin"),
+        S.op("SetEntities", s=[ZOZO_PUB_DRUNK]),
+        S.op("Call", i=["@drunk"]),
+        S.op("Jump", i=["@vanilla"]),
+    ] + puppets("drunk", (ZOZO_DRUNK, ZOZO_PUB_DRUNK_ENTITY), lambda k: lie if k else [S.op("Hide", kind=2)]))
     out.append((sc, S.path("sc_map_30510")))
 
     sc = S.load("sc_e_0732")
@@ -5996,6 +6044,7 @@ def build(out_root):
     written += [r for r in burning_house_wake_files(out_root) if r not in written]
     written += [r for r in wor_throne_files(out_root) if r not in written]
     written += [r for r in fanatics_tower_trigger_files(out_root) if r not in written]
+    written += [r for r in zozo_drunk_files(out_root) if r not in written]
     S.require_continuations(out_root, S.field_scripts(out_root, written))
     return written
 

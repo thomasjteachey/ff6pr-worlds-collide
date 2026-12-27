@@ -1104,6 +1104,121 @@ class WcScripts(unittest.TestCase):
         st.set(*rust_rid, 1)
         self.assertEqual((door(st), shown(st)), ([dissolves], ["ev_e_0732_1"]))
 
+    def test_the_players_setup_can_make_every_file_the_mod_adds(self):
+        """The player's zip has none of the game's files: one the game lacks has to be the same as another file (a room's
+        copy of a script) or name the game's file it's made from (wc_npcs.BASES); else the bundle isn't built
+        (wc_gamedata.make_recipe)."""
+        import wc_npcs
+
+        def data(path):
+            with open(path, "rb") as f:
+                return f.read()
+        game = lambda rel: os.path.join(S.P.VANILLA, *rel.split("/"))
+        rels = [os.path.relpath(p, self.tmp).replace("\\", "/") for p in glob.glob(os.path.join(self.tmp, "**", "*.json"), recursive=True)]
+        added = [r for r in rels if "/" in r and "/keys/" not in r and not os.path.exists(game(r))
+                 and not r.endswith(f"/{E.BURNING_HOUSE_WAKE_SCRIPT}.json")]                        # (all ours: shipped as it is)
+        self.assertIn(wc_npcs.ZOZO_PUB_DRUNK, added)
+        for rel in added:
+            if rel in wc_npcs.BASES:
+                self.assertTrue(os.path.exists(game(wc_npcs.BASES[rel])), rel)
+                continue
+            name = rel.rsplit("/", 1)[1]
+            twins = [os.path.join(self.tmp, *r.split("/")) for r in rels if r.endswith("/" + name) and r not in added]
+            twins += [] if twins else S.all_paths(name[:-5])
+            self.assertIn(data(os.path.join(self.tmp, *rel.split("/"))), [data(t) for t in twins], rel)
+
+    ZOZO_ROOMS = range(383, 396)      # the street, then its rooms (Map_30511_1-12): 389 the pub, 395 the tower's top
+
+    def zozo_walk(self, closed=()):
+        """The Zozo rooms the way in from the world map leads to, with the street's `closed` cells shut: each room's own
+        collision (either floor where both can be stood on: at least every way there is), its doors, the window jumps."""
+        import csv as _csv
+        with open(os.path.join(S.P.MASTER, "map.csv"), encoding="utf-8-sig", newline="") as f:
+            names = {int(r["id"]): r["map_name"] for r in _csv.DictReader(f)}
+        rooms = {}
+        for i in self.ZOZO_ROOMS:
+            group = "_".join(names[i].split("_")[:2])
+            here = os.path.join(S.P.VANILLA, group.lower(), "Assets", "GameAssets", "Serial", "Res", "Map", group, names[i])
+            floors = [{(k % g["width"], k // g["width"]) for k, v in enumerate(g["data"]) if v != 1}
+                      for g in load(os.path.join(here, "collision.json"))["layers"]]
+            points, doors, jumps = {}, {}, set()
+            for o in (o for g in load(os.path.join(here, "entity_default.json"))["layers"] for o in g.get("objects") or []):
+                pp = {x["name"]: x["value"] for x in o["properties"]}
+                cell = (int(o["x"] // 16), int(o["y"] // 16) - 1)                 # bottom-anchored
+                if o["name"] == "PointIn":
+                    points[pp["object_id"]] = cell
+                elif o["name"] == "GotoMap":
+                    doors[cell] = (pp["map_id"], pp["point_id"])
+                elif pp.get("script_id") in range(319, 327):                      # sc_e_0291-0298: from window to window
+                    jumps.add(cell)
+            rooms[i] = floors, points, doors, jumps
+        self.assertEqual(len(rooms[383][3]), 8, "the window jumps")
+        seen, todo = set(), [(383, *rooms[383][1][1], 0)]
+        while todo:
+            room, x, y, floor = at = todo.pop()
+            floors, points, doors, jumps = rooms[room]
+            if at in seen or (room == 383 and (x, y) in closed):
+                continue
+            if (x, y) in doors:
+                seen.add(at)
+                to, point = doors[x, y]
+                if to in rooms:
+                    todo += [(to, *rooms[to][1][point], k) for k in range(len(rooms[to][0]))]
+                continue
+            if (x, y) not in floors[floor] and (x, y) not in points.values():
+                continue
+            seen.add(at)
+            todo += [(room, x, y, k) for k, cells in enumerate(floors) if (x, y) in cells]
+            todo += [(room, x + dx, y + dy, floor) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))]
+            if (x, y) in jumps:
+                todo += [(room, jx + side, jy, k) for jx, jy in jumps if jy == y for side in (-1, 1) for k in range(len(floors))]
+        return {at[0] for at in seen}
+
+    def test_zozo_tower_is_shut_in_the_world_of_ruin(self):
+        """WC event/mt_zozo.py entrance_event_mod: in the World of Ruin the drunk lies on (38, 58), before the pub's door, the
+        only way up to Zozo Tower. In SNES WC's own game (every cell walked in an emulator, 2026-12-27) the party then gets
+        into five rooms' maps only, 384-388, the clock's (386) among them; with him moved away, all the way to the top."""
+        import wc_places as W
+        streets, clock, tower = set(range(383, 389)), 386, 395
+        self.assertEqual(self.zozo_walk(), set(self.ZOZO_ROOMS), "the World of Balance: every room")
+        shut = self.zozo_walk({E.ZOZO_PUB_DRUNK_CELL})
+        self.assertEqual(shut, streets, "the World of Ruin: as on the SNES")
+        self.assertIn(clock, shut)
+        self.assertNotIn(tower, shut)
+
+        def street(st):
+            """(is WC's drunk there, is vanilla's hidden, is WC's lying down)"""
+            r = Run(self.script("sc_map_30510"), st)
+            does = [(iv[1], r.ms[iv[2] + 1]) for _, _, iv, _ in r.did("SetPuppet")]
+            lies = [i for i, m in does if m["mnemonic"] == "CueAnim" and m["operands"]["sValues"][0] == "Fall"]
+            return (E.ZOZO_PUB_DRUNK in [t[3][0] for t in r.did("SetEntities")],
+                    any(i == E.ZOZO_DRUNK and m["mnemonic"] == "Hide" for i, m in does), E.ZOZO_PUB_DRUNK_ENTITY in lies)
+        for dadaluma in (0, 1):                                 # (the street's script ends early until he's beaten)
+            for door in (0, 1):
+                for wc in (True, False):
+                    st = self.new_game()[0] if wc else State()
+                    st.set("ScenarioFlag1", 148, dadaluma)
+                    st.set("ScenarioFlag2", 106, door)
+                    self.assertEqual(street(st), (False,) * 3, ("the World of Balance", dadaluma, door, wc))
+                    st.set(*COLLAPSED, 1)
+                    self.assertEqual(street(st), (wc,) * 3, ("the World of Ruin", dadaluma, door, wc))
+        self.assertEqual([p["point"] for p in W.PLACES["zozo"]], ["zozo"], "marked in the World of Balance only")
+
+        # his layer: vanilla's drunk on that cell, whom the party can't push out of the way, known to the map
+        here = os.path.join(self.tmp, *E.ZOZO_STREET.split("/"))
+        man, = (o for g in load(os.path.join(here, E.ZOZO_PUB_DRUNK + ".json"))["layers"] for o in g["objects"])
+        objects = [o for f in glob.glob(os.path.join(S.P.VANILLA, *E.ZOZO_STREET.split("/"), "e*.json"))
+                   for g in load(f)["layers"] for o in g.get("objects") or []]
+        props = lambda o: {x["name"]: x["value"] for x in o["properties"]}
+        vanilla, = (o for o in objects if props(o).get("entity_id") == E.ZOZO_DRUNK)
+        self.assertEqual((man["x"] / 16, man["y"] / 16 - 1), E.ZOZO_PUB_DRUNK_CELL)
+        self.assertEqual({k: v for k, v in props(man).items() if props(vanilla)[k] != v},
+                         {"pushed": False, "entity_id": E.ZOZO_PUB_DRUNK_ENTITY})
+        self.assertNotIn(E.ZOZO_PUB_DRUNK_ENTITY, {props(o).get("entity_id") for o in objects})
+        self.assertNotIn(man["id"], {o["id"] for o in objects})
+        room, = load(os.path.join(os.path.dirname(here), "package.json"))["map"]
+        self.assertIn({"name": E.ZOZO_PUB_DRUNK, "asset": f"Map_30510/{E.ZOZO_PUB_DRUNK}"}, room["entity"])
+
     # ScenarioFlag4 132 up are the game's own: the map's points (gps_point.csv) and the dungeons' (their own scenes' flags,
     # which WC's shortened versions set in their place)
     OWN_MAP_FLAGS = {"sc_map_10010": {133, 134}, "sc_map_10020": {133, 134, 206}}   # castle_map_points
