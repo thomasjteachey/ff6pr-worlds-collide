@@ -6,6 +6,7 @@ using System.Text.Json;
 using BepInEx.Configuration;
 using Last.Interpreter;
 using Last.Management;
+using PrKit.Multiworld;
 using UnityEngine;
 
 namespace WorldsCollide.PR
@@ -13,7 +14,8 @@ namespace WorldsCollide.PR
     // Archipelago (multiworld) games of Worlds Collide. The FF6 WC apworld is used as it is: the host makes the
     // multiworld, the player gets their .apff6wc patch (the room page / the host's zip) and puts it in
     // BepInEx/WorldsCollide/archipelago (or Downloads). "Generate from patch" on the WC screen makes the seed
-    // from the patch's flags and placements (tools/wc_ap.py); "Connect" joins the server (ApClient).
+    // from the patch's flags and placements (tools/wc_ap.py); "Connect" joins the server. The client, the room page
+    // and the session's rules are the kit's (PrKit/Multiworld); here is what this game knows.
     //  checks: each check reward given (WcEvents.Reward) is its AP location (the seed's archipelago.locations)
     //          -> LocationChecks; rewards that are someone else's item are ["ap", 0] in the seed and show
     //          what they were (LocationScouts at connect), as the SNES ROM shows "ArchplgoItem"
@@ -26,7 +28,8 @@ namespace WorldsCollide.PR
     // and go out on connecting. Test runs never write the player's settings ([Archipelago] in the config).
     static class WcArchipelago
     {
-        internal const string Game = ApWebRoom.Game;
+        internal const string Game = "Final Fantasy 6 Worlds Collide";
+        internal static readonly ApGame Room = new ApGame(Game, "Worlds Collide", new ApGame.PatchFile(".apff6wc", "gen_data.json"));
         internal const int CountFlag = 115, CountBits = 12;    // ScenarioFlag4 115..126 (free in WC's 0-131)
         const int MoogleOffered = 130;                          // ScenarioFlag4 (tools/wc_events.py MOOGLE_OFFERED)
 
@@ -35,18 +38,12 @@ namespace WorldsCollide.PR
         static ConfigEntry<bool> autoCfg;
         internal static string Host = "localhost", Slot = "", Password = "";
         internal static int Port = 38281;
-        internal static bool AutoConnect = true;
+        static readonly Session session = new Session();
+        static bool onTitle;
 
-        internal static ApClient Client;
-        static string clientSeed;               // the seed the client is for
-        static int seenGeneration;
-        static bool reconcileChecks;
-        static readonly HashSet<string> pendingNames = new HashSet<string>();   // AP location names checked here
-        static float freeSince = -1, nextTry;
-        internal static string LastReceived = "", LastSent = "";
-        internal static int AppliedThisRun;     // tests
-        internal static bool Wanted;            // the player asked to be connected (Connect / auto at load)
-        static string autoSeed;                 // the seed auto-connect has run for
+        internal static ApClient Client => session.Client;
+        internal static string LastReceived => session.LastReceived;
+        internal static string LastSent => session.LastSent;
 
         public static void Init(ConfigFile cfg)
         {
@@ -55,13 +52,13 @@ namespace WorldsCollide.PR
             slotCfg = cfg.Bind("Archipelago", "Slot", "", "Your slot name (empty: the patch's).");
             lastRoomLinkCfg = cfg.Bind("Archipelago", "LastRoomLink", "", "The last room URL entered in Join from room link.");
             autoCfg = cfg.Bind("Archipelago", "AutoConnect", true, "Connect by itself when a game of an Archipelago seed is loaded.");
-            Host = hostCfg.Value; Port = portCfg.Value; Slot = slotCfg.Value; AutoConnect = autoCfg.Value;
+            Host = hostCfg.Value; Port = portCfg.Value; Slot = slotCfg.Value; session.AutoConnect = autoCfg.Value;
         }
 
         static void SaveSettings()
         {
             if (WcTestState.Running || hostCfg == null) return;   // test runs never write the player's files
-            hostCfg.Value = Host; portCfg.Value = Port; slotCfg.Value = Slot; autoCfg.Value = AutoConnect;
+            hostCfg.Value = Host; portCfg.Value = Port; slotCfg.Value = Slot; autoCfg.Value = session.AutoConnect;
         }
 
         internal static string LastRoomLink => lastRoomLinkCfg?.Value ?? "";
@@ -118,9 +115,7 @@ namespace WorldsCollide.PR
         internal static void Connect()
         {
             if (!Active) { WcScreen.Toast("Archipelago: make or pick an Archipelago seed first."); return; }
-            Wanted = true;
-            autoSeed = WcSeeds.Active.Id;   // once per seed by itself: Disconnect stays disconnected
-            Restart();
+            session.Connect();
         }
 
         internal static void ConnectHosted(ApWebRoom.Download patch)
@@ -132,110 +127,55 @@ namespace WorldsCollide.PR
             Connect();
         }
 
-        internal static void Disconnect()
-        {
-            Wanted = false;
-            Client?.Stop();
-            Client = null;
-            clientSeed = null;
-        }
+        internal static void Disconnect() => session.Disconnect();
 
-        static void Restart()
-        {
-            Client?.Stop();
-            var s = WcSeeds.Active;
-            Client = new ApClient
-            {
-                Game = Game, Host = Host, Port = Port, Slot = SlotName, Password = Password,
-                Log = line => Plugin.L.LogInfo(line),
-            };
-            clientSeed = s?.Id;
-            seenGeneration = 0;
-            reconcileChecks = false;
-            LoadPending();
-            Client.Start();
-            nextTry = Time.realtimeSinceStartup + 5;
-        }
+        internal static string Status() => Active ? session.Status() : "not an Archipelago seed";
 
-        internal static string Status()
-        {
-            if (!Active) return "not an Archipelago seed";
-            var c = Client;
-            if (c == null) return Wanted ? "starting" : "not connected";
-            switch (c.State)
-            {
-                case "connected":
-                    return $"connected as {c.Slot} ({c.Url.Replace("ws://", "").Replace("wss://", "")}): " +
-                           $"{c.Checked.Count} sent, {c.MissingCount} to go, {c.ReceivedCount} items received" +
-                           (c.PendingCount > 0 ? $", {c.PendingCount} waiting" : "");
-                case "refused": return "refused: " + c.LastError;
-                case "retrying": return "reconnecting" + (c.LastError != "" ? $" ({c.LastError})" : "");
-                default: return c.State;
-            }
-        }
-
-        // --- per frame --------------------------------------------------------------------------------
-
-        public static void Update(bool onTitle)
+        internal static void Update(bool title)
         {
             try
             {
-                if (!Active)
-                {
-                    if (Client != null) Disconnect();
-                    return;
-                }
-                if (Client != null && clientSeed != WcSeeds.Active?.Id) Disconnect();
-                // a game of the seed is loaded: connect by itself (once; a refusal waits for the player)
-                if (Client == null && !onTitle && AutoConnect && autoSeed != WcSeeds.Active.Id && SlotName != "" &&
-                    WcEvents.Flag(DataStorage.Category.kScenarioFlag4, WcEvents.WcGameFlag) == 1)
-                    Connect();
-                var c = Client;
-                if (c == null) return;
-                foreach (var m in c.TakeMessages()) LastMessage = m;
-                if (c.State != "connected") return;
-                if (seenGeneration != c.Generation)
-                {
-                    seenGeneration = c.Generation;
-                    OnConnected(c);
-                }
-                if (!onTitle)
-                {
-                    if (reconcileChecks && Free()) ReconcileChecks(c);
-                    ApplyItems(c);
-                }
+                onTitle = title;
+                session.Update(Time.realtimeSinceStartup);
             }
             catch (Exception e) { WcRunner.WarnOnce("archipelago", e); }
         }
 
-        internal static string LastMessage = "";
-
-        static void OnConnected(ApClient c)
+        // what the kit's session (PrKit/Multiworld/ApSession.cs) needs to know of this game
+        sealed class Session : ApSession
         {
-            var s = Seed;
-            // everything checked here that the server hasn't got (offline checks, a check whose send failed)
-            var ids = pendingNames.Select(c.LocationId).Where(i => i >= 0).ToList();
-            c.Check(ids);
-            // A title-screen connection can still have the previous game's flags in memory.
-            reconcileChecks = true;
-            c.Scout(s.Locations.Keys.Where(n => !s.Local.ContainsKey(n)).Select(c.LocationId));
-            if (GoalDone()) c.Goal();
-            Plugin.L.LogInfo($"[ap] connected: {ids.Count} checks resent, {c.ReceivedCount} items on the server for us");
-        }
-
-        static void ReconcileChecks(ApClient c)
-        {
-            var ids = new List<long>();
-            var s = Seed;
-            foreach (var tc in WcTrack.Checks.Where(WcTrack.Done))
+            protected override string Seed => Active ? WcSeeds.Active.Id : null;
+            protected override string SlotName => WcArchipelago.SlotName;
+            protected override string PendingFile => WcSeeds.Active?.Dir is { } dir ? PendingPath(dir) : null;
+            protected override bool Playing => !onTitle && WcEvents.Flag(DataStorage.Category.kScenarioFlag4, WcEvents.WcGameFlag) == 1;
+            protected override bool CanReceive => !WcScreen.Open && WcTimer.MainState() == "Player" && !WcEvents.EventBusy() &&
+                                                  WcEvents.Flag(DataStorage.Category.kScenarioFlag4, MoogleOffered) != 1;
+            protected override int Applied { get => AppliedCount; set => AppliedCount = value; }
+            protected override ApClient NewClient() => new ApClient
             {
-                var sc = WcSeeds.Active.Checks.Values.FirstOrDefault(k => k.Event == tc.Name);
-                if (sc == null) continue;
-                var names = s.Locations.Where(kv => kv.Value.Module == sc.Module).Select(kv => kv.Key).ToList();
-                if (names.Count == 1) ids.Add(c.LocationId(names[0]));
+                Game = Game, Host = Host, Port = Port, Slot = SlotName, Password = Password,
+                Log = line => Plugin.L.LogInfo(line),
+            };
+            protected override long LocationId(ApClient c, string name) => c.LocationId(name);
+            protected override string Give(ApClient c, ApClient.NetItem i) => Apply(c, i);
+            protected override void Show(string text) => WcScreen.Toast(text);
+            protected override void Log(string line) => Plugin.L.LogInfo(line);
+            protected override void Warn(string what, Exception e) => WcRunner.WarnOnce("ap " + what, e);
+            protected override IEnumerable<string> ToScout() =>
+                WcArchipelago.Seed is { } s ? s.Locations.Keys.Where(n => !s.Local.ContainsKey(n)) : Array.Empty<string>();
+
+            // the checks the loaded save has done, by their events (one with several rewards can't be told apart)
+            protected override IEnumerable<string> DoneInSave()
+            {
+                var s = WcArchipelago.Seed;
+                foreach (var tc in WcTrack.Checks.Where(WcTrack.Done))
+                {
+                    var sc = WcSeeds.Active.Checks.Values.FirstOrDefault(k => k.Event == tc.Name);
+                    if (sc == null) continue;
+                    var names = s.Locations.Where(kv => kv.Value.Module == sc.Module).Select(kv => kv.Key).ToList();
+                    if (names.Count == 1) yield return names[0];
+                }
             }
-            c.Check(ids);
-            reconcileChecks = false;
         }
 
         // --- checks -----------------------------------------------------------------------------------
@@ -243,17 +183,9 @@ namespace WorldsCollide.PR
         // WcEvents.Reward gave check `module`'s n-th reward
         internal static void Rewarded(WcSeeds.Check check, int n)
         {
-            var s = Seed;
-            if (!Active || s == null || check == null) return;
-            var name = s.Locations.FirstOrDefault(kv => kv.Value.Module == check.Module && kv.Value.N == n).Key;
-            if (name == null) return;
-            pendingNames.Add(name);
-            SavePending();
-            LastSent = name;
-            var c = Client;
-            long id = c?.LocationId(name) ?? -1;
-            if (c != null && id >= 0) c.Check(new[] { id });
-            Plugin.L.LogInfo($"[ap] checked {name} (id {id}){(c?.State == "connected" ? "" : ": sent when connected")}");
+            if (!Active || check == null) return;
+            var name = Seed.Locations.FirstOrDefault(kv => kv.Value.Module == check.Module && kv.Value.N == n).Key;
+            if (name != null) session.Checked(name);
         }
 
         // the reward line for someone else's item at our check
@@ -275,32 +207,6 @@ namespace WorldsCollide.PR
         }
 
         static string PendingPath(string dir) => Path.Combine(dir, WcTestState.Running ? "archipelago_checks-test.json" : "archipelago_checks.json");
-
-        static void LoadPending()
-        {
-            pendingNames.Clear();
-            var dir = WcSeeds.Active?.Dir;
-            if (dir == null) return;
-            try
-            {
-                var p = PendingPath(dir);
-                if (File.Exists(p)) foreach (var x in JsonSerializer.Deserialize<List<string>>(File.ReadAllText(p))) pendingNames.Add(x);
-            }
-            catch (Exception e) { WcRunner.WarnOnce("ap-pending-load", e); }
-        }
-
-        static void SavePending()
-        {
-            var dir = WcSeeds.Active?.Dir;
-            if (dir == null) return;
-            try
-            {
-                var p = PendingPath(dir);
-                File.WriteAllText(p + ".tmp", JsonSerializer.Serialize(pendingNames.OrderBy(x => x).ToList()));
-                if (File.Exists(p)) File.Replace(p + ".tmp", p, null); else File.Move(p + ".tmp", p);
-            }
-            catch (Exception e) { WcRunner.WarnOnce("ap-pending-save", e); }
-        }
 
         internal static void ForgetTestFiles()
         {
@@ -327,38 +233,8 @@ namespace WorldsCollide.PR
             }
         }
 
-        static bool Free()
-        {
-            bool free = !WcScreen.Open && WcTimer.MainState() == "Player" && !WcEvents.EventBusy() &&
-                        WcEvents.Flag(DataStorage.Category.kScenarioFlag4, MoogleOffered) != 1 &&
-                        WcEvents.Flag(DataStorage.Category.kScenarioFlag4, WcEvents.WcGameFlag) == 1;
-            float now = Time.realtimeSinceStartup;
-            if (!free) { freeSince = -1; return false; }
-            if (freeSince < 0) freeSince = now;
-            return now - freeSince >= 0.5f;
-        }
-
-        static void ApplyItems(ApClient c)
-        {
-            int applied = AppliedCount;
-            if (applied >= c.ReceivedCount || !Free()) return;
-            var items = c.Received;
-            var given = new List<string>();
-            // a few a frame (each can be a join)
-            for (int k = 0; k < 4 && applied < items.Count; k++, applied++)
-            {
-                var i = items[applied];
-                var line = Apply(c, i);
-                if (line != null) given.Add(line);
-                AppliedThisRun++;
-            }
-            AppliedCount = applied;
-            if (given.Count > 0)
-            {
-                LastReceived = given.Last();
-                WcScreen.Toast(string.Join("\n", given.Take(3)) + (given.Count > 3 ? $"\n...and {given.Count - 3} more" : ""));
-            }
-        }
+        // An item of our own that our own check gave here (WcEvents.Reward adds it); a character or an esper joins once anyway.
+        internal static bool GivenByCheck(ApClient.NetItem i, int mySlot, string kind) => kind == "item" && ApClient.FoundHere(i, mySlot);
 
         // gives one received item; the line to show, or null when nothing was given
         static string Apply(ApClient c, ApClient.NetItem i)
@@ -370,7 +246,7 @@ namespace WorldsCollide.PR
                 Plugin.L.LogInfo($"[ap] received {name}: nothing to give in this game");
                 return null;
             }
-            if (ApClient.GivenByCheck(i, c.MySlot, r.Kind)) return null;   // our own check gave it here
+            if (GivenByCheck(i, c.MySlot, r.Kind)) return null;
             var from = i.Player == c.MySlot ? "" : $" from {c.PlayerOf(i.Player).Alias}";
             if (r.Kind == "character")
             {
@@ -396,23 +272,15 @@ namespace WorldsCollide.PR
 
         // --- the goal ---------------------------------------------------------------------------------
 
-        static bool goalDone;
-        static string goalSeed;
-        static bool GoalDone() => goalDone && goalSeed == WcSeeds.Active?.Id;
-
         // the ending began: final Kefka is down (WcEvents.SystemCall_Prefix)
         internal static void Goal()
         {
             if (!Active || WcPractice.On) return;
-            goalDone = true;
-            goalSeed = WcSeeds.Active?.Id;
-            Client?.Goal();
+            session.Goal();
             Plugin.L.LogInfo("[ap] goal: final Kefka is down");
         }
 
-        internal static string Report() =>
-            $"active {Active}, status {Status()}, applied {AppliedCount}, this run {AppliedThisRun}, pending {pendingNames.Count}, " +
-            $"last sent '{LastSent}', last received '{LastReceived}', goal {GoalDone()}, sent {Client?.GoalSent}";
+        internal static string Report() => $"active {Active}, {session.Report()}";
 
         internal static void SetForTest(string host, int port, string slot, string password)
         {

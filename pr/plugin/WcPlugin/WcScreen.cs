@@ -815,9 +815,12 @@ namespace WorldsCollide.PR
             sEdit = Style(24, Color.white);
             sEditBox = Window(new Color(0.06f, 0.08f, 0.26f, 1f), new Color(0.02f, 0.03f, 0.14f, 1f), edge, 0.8f);
             sCorner = Style(24, Color.white, TextAnchor.MiddleRight);
+            sAhead = Style(20, new Color(0.55f, 1f, 0.55f), TextAnchor.MiddleRight);
+            sBehind = Style(20, new Color(1f, 0.6f, 0.55f), TextAnchor.MiddleRight);
+            sEven = Style(20, Color.white, TextAnchor.MiddleRight);
         }
 
-        static GUIStyle sCorner;
+        static GUIStyle sCorner, sAhead, sBehind, sEven;
         static float cornerFontTry;
 
         // the run timer in the corner (WcTimer, [Timer] Show) needs this screen's drawing on
@@ -888,8 +891,9 @@ namespace WorldsCollide.PR
             if (!Open && Time.unscaledTime < toastUntil && toast != "")
             {
                 FindFont();
-                GUI.Box(R((w - 900) / 2, 30, 900, 48), C(""), sPanel);
-                Label((w - 900) / 2 + 20, 30, 860, 48, toast, Style2(sValue));
+                float y = WcTimer.CornerText() != null ? 58 : 30;    // clear of the clock and the gap beside it
+                GUI.Box(R((w - 900) / 2, y, 900, 48), C(""), sPanel);
+                Label((w - 900) / 2 + 20, y, 860, 48, toast, Style2(sValue));
             }
             if (!Open)
             {
@@ -899,6 +903,11 @@ namespace WorldsCollide.PR
                     if (!fontFound && Time.unscaledTime >= cornerFontTry) { cornerFontTry = Time.unscaledTime + 2; FindFont(); Styles(); }
                     GUI.Box(R(w - 250, 10, 236, 40), C(""), sPanel);
                     Label(w - 244, 10, 218, 40, corner, sCorner);
+                    if (WcTimer.Run.CornerRace() is (string gap, int sign))   // racing a friend's run: ahead or behind, clear of the minimap
+                    {
+                        GUI.Box(R(w - 490, 10, 236, 40), C(""), sPanel);
+                        Label(w - 484, 10, 218, 40, gap, sign < 0 ? sAhead : sign > 0 ? sBehind : sEven);
+                    }
                 }
             }
             if (!Open) return;

@@ -3634,6 +3634,24 @@ class WcPort(unittest.TestCase):
             self.assertEqual(cost, buy // 2, (r["group_id"], r["content_id"], buy, r["coefficient"]))
             self.assertGreaterEqual(cost, 0)
 
+    def test_no_weapon_has_the_remasters_gear_parry(self):
+        """The PR's EquipmentEvasion (condition type 629) cancels 25% of the physical attacks that already hit, an ally's
+        Healing Rod too. SNES WC has no such roll: Main Gauche, Swordbreaker, Falchion and Murasame have their Evade."""
+        import port_effects
+        import port_resist
+        import prdata as P
+        tables = {n: P.Table(n) for n in ("weapon", "armor", "monster")}
+        port_effects.EffectPorter(self.van, self.wc, tables, lambda *a: None).port()
+        port_resist.ResistPorter(self.van, self.wc, tables, lambda *a: None).port()
+        parry = {i for i, r in P.Table("condition").rows.items() if r["condition_type"] == "629"}
+        self.assertTrue(parry)
+        groups = {}
+        for r in tables["condition_group"].rows.values():
+            groups.setdefault(r["group_id"], set()).add(int(r["condition_id"]))
+        for table in ("weapon", "armor"):
+            for i, r in tables[table].rows.items():
+                self.assertFalse(groups.get(r["wear_condition_group_id"], set()) & parry, (table, i))
+        self.assertEqual([tables["weapon"][i]["evasion_rate"] for i in (4, 9, 23, 49)], ["10", "30", "10", "10"])
 
     def test_ability_scaling_placeholders_are_picked_in_battle(self):
         """WC's ability scaling (-ase, in the preset): each placeholder in WC's scripts compiles to
@@ -3954,7 +3972,7 @@ class WcStatusTickModel(unittest.TestCase):
     def test_random_start_and_stop(self):
         # LDX #$12 / JSR $4B5A (random byte) / STA $3AF0,X
         self.assertEqual(self.code(0xC22457, 8), "a212205a4b9df03a")
-        self.assertIn("new SnesStatusClock(rng.Next(256))", self.hooks)
+        self.assertIn("new SnesStatusClock(rng.Next(256)", self.hooks)
         # LDA $3AF1,X / BEQ / DEC $3AF1,X / BNE out: a stopped fighter's step does nothing else
         self.assertEqual(self.code(0xC25AA3, 14), "bdf13af009def13ad03ca9018055")
         self.assertIn("if (StopLeft > 0)", self.src)

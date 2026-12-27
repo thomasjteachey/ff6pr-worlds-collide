@@ -8,9 +8,10 @@ using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 using WorldsCollide.PR;
-using Clock = WorldsCollide.PR.RunClock;
+using PrKit.Seeds;
+using Clock = PrKit.Seeds.RunClock;
 
-// The run timer (WcPlugin/RunClock.cs) and the LiveSplit client (WcPlugin/LiveSplitClient.cs),
+// The run timer and the LiveSplit client (the kit's PrKit/Seeds/RunClock.cs and LiveSplitClient.cs),
 // the latter against a stand-in for LiveSplit's TCP server.
 static partial class Program
 {
@@ -145,7 +146,7 @@ static partial class Program
               RaceSeeds.Weekly(new DateTime(2027, 1, 1, 0, 0, 0, DateTimeKind.Utc)) == "weekly-2026-W53" &&
               RaceSeeds.Weekly(new DateTime(2024, 12, 30, 0, 0, 0, DateTimeKind.Utc)) == "weekly-2025-W01", "race: ISO weeks");
         // the tracker's server
-        var srv = new TrackerServer();
+        var srv = new TrackerServer { Overlay = TrackerServer.OverlayPage(WcRunText.OverlayTitle, WcRunText.OverlayCounts) };
         Check(srv.Start(0) && srv.Port > 0, "tracker: server on a free port " + srv.Port);
         srv.Json = "{\"seed\":\"abc\"}";
         string Get(string method, string path)
