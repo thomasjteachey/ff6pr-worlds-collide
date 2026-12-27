@@ -2574,6 +2574,7 @@ namespace WorldsCollide.PR
             if (name == "tracker") return Plan_tracker(name);
             if (name == "summary") return Plan_summary(name);
             if (name == "softreset") return Plan_softreset(name);
+            if (name == "race") return Plan_race(name);
             if (name == "daily") return Plan_daily(name);
             if (name == "practice") return Plan_practice(name);
             if (name == "archipelago") return Plan_archipelago(name);
