@@ -125,6 +125,7 @@
   "scenes/scene/Map_20400:touch:sc_e_0954": "untriaged: listed by the first audit run, 2026-12-23",
   "scenes/scene/Map_20411_4:examine:sc_e_0727": "untriaged: listed by the first audit run, 2026-12-23",
   "scenes/scene/Map_20411_4:talk:sc_e_0726": "untriaged: listed by the first audit run, 2026-12-23",
+  "scenes/scene/Map_20431_6:talk:sc_e_0422": "meant: the World of Ruin's auction sells the seed's rewards too, as SNES WC's (event/auction_house.py); the same scene as the World of Balance's copy, Map_20151_6 (2026-12-26)",
   "scenes/scene/Map_20461_4:shop:sc_sty_20461_4": "untriaged: listed by the first audit run, 2026-12-23",
   "scenes/scene/Map_30410:examine:sc_e_0111": "untriaged: listed by the first audit run, 2026-12-23",
   "scenes/scene/Map_30410:talk:sc_e_0124": "untriaged: listed by the first audit run, 2026-12-23",
