@@ -1,6 +1,6 @@
 {
  "source": "github.com/thomasjteachey/ff6pr-brave-new-world",
- "commit": "9a7f85a1ef33435a1861d0b6cb60bebfcba8e1bd",
+ "commit": "01f92243af4edf8b5e6cb039684464377a550516",
  "from": [
   "pr/plugin/BnwPlugin (all but Plugin.cs)",
   "pr/plugin/Rules -> Rules/"
@@ -34,7 +34,7 @@
   "DialogText.cs": "bfdc2e9fcf436c8e45915778af41ec765f4c33b3a26311fff3a7735150668333",
   "DreamTest.cs": "3cb52b3ce52e9d2a8832803ae015fd6b16d6745828ae6ef690da62b3cfab337a",
   "EngineRules.cs": "bf3817b5efa8d4e739b016fc15d2f8675f094147488be50e515d35d755fd9aba",
-  "EngineTests.cs": "c43674ce22381f8bb79659f60b28495d42dd023f7891ddad1a6b3870efc06e9a",
+  "EngineTests.cs": "a3704b0c9b539933401800742fec419ee450165adae574f21d15616722b8da6c",
   "EsperHooks.cs": "77a69270dd18bd6f2b0abcd5bec9453096256e0f325a791a38c45e88241018e2",
   "EsperLevelDisplay.cs": "34403f1129e73d552f6e4420f040e2be52ce4979aaecff603f5bf78584edb8d6",
   "EsperList.cs": "30a0e04ea18c0eb70b5bd0b5b67c6ad1e5d8d9c3bcce004fb7311abac3528fb5",

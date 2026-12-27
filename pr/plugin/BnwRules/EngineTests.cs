@@ -537,9 +537,9 @@ namespace BraveNewWorld.PR
             {
                 Compare("Fight", physical, fight, attack);
                 Ability spell = null;
-                var spells = new List<Ability>();   // spells with an element: plain damage (Fire first)
+                var spells = new List<Ability>();   // attack magic (ability type 2; Fire first)
                 foreach (var a in MasterManager.Instance.GetList<Ability>().Values)
-                    if (a != null && a.TypeId == 1 && a.StandardValue > 0 && a.AttributeId != 0) spells.Add(a);
+                    if (a != null && a.TypeId == 2 && a.StandardValue > 0) spells.Add(a);
                 foreach (var a in spells.OrderBy(a => a.Id))
                     if (HitMean(0, magic, a, out int n) > 20 && n >= 10) { spell = a; break; }
                 if (spell == null) { ok = false; detail.Add("no damage spell hit the monster"); }
