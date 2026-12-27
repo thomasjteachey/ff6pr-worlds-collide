@@ -28,9 +28,8 @@ POINTS = {
     # the World of Ruin
     "wor_tzen": (58, 48), "wor_mobliz": (60, 77), "wor_figaro_castle": (65, 11), "wor_figaro_castle_kohlingen": (66, 11),
     "wor_kohlingen": (67, 33), "wor_opera_house": (74, 39), "wor_narshe": (75, 7), "wor_doma": (76, 18),
-    "wor_figaro_cave": (78, 10), "wor_daryl_tomb": (80, 47), "wor_zozo": (81, 38),
-    "wor_jidoor": (73, 35), "wor_mt_zozo": (82, 31), "wor_veldt_cave": (83, 57), "wor_owzer_mansion": (84, 36),
-    "wor_umaro_cave": (87, 46),
+    "wor_figaro_cave": (78, 10), "wor_daryl_tomb": (80, 47), "wor_jidoor": (73, 35), "wor_mt_zozo": (82, 31),
+    "wor_veldt_cave": (83, 57), "wor_owzer_mansion": (84, 36), "wor_umaro_cave": (87, 46),
     "wor_phoenix_cave": (91, 50), "wor_fanatics_tower": (92, 59), "wor_zone_eater": (93, 45), "wor_ebots_rock": (94, 67),
     "wor_ancient_castle": (97, 68), "wor_ancient_castle_kohlingen": (98, 68), "wor_kefka_tower": (99, 42),
     "wor_veldt": (100, 76),
@@ -89,6 +88,7 @@ PLACES = {
     "sealed_gate": [at("sealed_gate")],
     "burning_house": [at("burning_house")],
     "esper_mountain": [at("esper_mountain")],
+    "zozo": [at("zozo")],                               # in the World of Ruin WC's drunk lies before the only way up
     "floating_continent": [aboard(BLACKJACK, FLOATING)],
     "floating_continent_2": [aboard(BLACKJACK, FLOATING)],
     "floating_continent_3": [aboard(BLACKJACK, FLOATING)],
@@ -97,7 +97,6 @@ PLACES = {
     "auction_1": [at("jidoor"), at("wor_jidoor")],
     "auction_2": [at("jidoor"), at("wor_jidoor")],
     "kohlingen": [at("kohlingen"), at("wor_kohlingen")],
-    "zozo": [at("zozo"), at("wor_zozo")],
     "veldt": [at("veldt"), at("wor_veldt")],            # any battle on the Veldt: the game's own point for it
     "figaro_castle_wob": [at("figaro_castle", WOB_EAST), at("figaro_castle_kohlingen", WOB_WEST),
                           at("wor_figaro_cave", ENGINE_DONE, UNDER),

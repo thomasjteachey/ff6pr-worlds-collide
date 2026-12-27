@@ -4,6 +4,22 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
 
 ## Live progress (newest first)
 
+- 2026-12-27: **Zozo Tower is the World of Balance's only**, as in SNES WC. Its `event/mt_zozo.py` (entrance_event_mod) moves
+  the drunk on Zozo's entrance: before the rusted door in the World of Balance, on (38, 58) in the World of Ruin, the one cell
+  the pub's door (38, 57) is reached from. The port had only the first half, so its tower could be climbed in both worlds.
+  - **Measured on the SNES** (a real `-cg` seed in an emulator, every cell the party can walk to from the world map, window
+    jumps included): in the World of Ruin 958 cells, none in the tower's top (0xE2); in the World of Balance 1867, 276 of them
+    there; in the World of Ruin with only the drunk moved off, the same 1867 and 276. He just talks, and never leaves.
+  - **The port:** `mt_zozo_way_in` and `zozo_drunk_files` lay a drunk of our own on that cell in the World of Ruin (layer
+    `ev_wc_zozo_drunk`, `pushed` off: the party shoves vanilla's aside) and hide vanilla's meanwhile. Still open there, as on
+    the SNES: the street with the Rust-Rid's seller, and maps 384-388, the clock's (386) among them. Shut: the pub (389) and
+    all past it (390-395).
+  - `wc_places.py` marks Zozo Tower in the World of Balance only. The seed's logic and hints never named a world for it.
+  - A layer the mod adds needs a source in `wc_npcs.BASES`, or the bundle isn't built: now an offline test too.
+  - In the game (laptop, headless; workshop batches `wc-zozo-wor.json` and `-before`, `wc-zozo-marks.json` and `-before`):
+    10 of 10. The old build walks into the pub in the World of Ruin; now ten seconds of walking at the door, and two from
+    either side, end at the drunk. The door in the World of Balance (after a trip to the other world too), the seller and the
+    clock's room are open, an old save in the pub walks out past the drunk, and one at the tower's top gets the reward.
 - 2026-12-26: **Four places checked for the right world.** Against SNES WC's source and ROM and in the game:
   - **The auction (`auction_house.py`), fixed:** the World of Ruin's Jidoor (map 288) has its own copies of sc_e_0422/0423, byte
     for byte the World of Balance's; only map 111's were changed, so the ruined world's house said "Today's auction is over."
@@ -884,7 +900,7 @@ can be switched to at the title screen; "Play without a seed" = the game's own d
     scene as vanilla (`pr_script.copy_ops` copies vanilla instructions into the block). The cliffs
     already show him in the WoR (vanilla: after the Falcon). Test (WoR flags set, warp, the
     post-battle scene without the battle): the Genji Glove.
-  * **Zozo** (check flag 6, gate Terra; the top of the tower, map 395): only Ramuh is there in a WC
+  * **Zozo** (check flag 6, gate Terra; the top of the tower, map 395; the World of Balance only since 2026-12-27): only Ramuh is there in a WC
     game (WC removes esper-Terra and the extra magicite: the PR's Siren / Kirin / Cait Sith pickups,
     sc_e_0304-0306, are left out), his talk as vanilla, then the seed's reward instead of his
     magicite. WC's random clock puzzle isn't ported (the PR's clock answer and its NPC hints stay
