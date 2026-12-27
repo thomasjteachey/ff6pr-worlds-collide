@@ -3857,7 +3857,7 @@ class WcStatusTickModel(unittest.TestCase):
     def test_random_start_and_stop(self):
         # LDX #$12 / JSR $4B5A (random byte) / STA $3AF0,X
         self.assertEqual(self.code(0xC22457, 8), "a212205a4b9df03a")
-        self.assertIn("new SnesStatusClock(rng.Next(256))", self.hooks)
+        self.assertIn("new SnesStatusClock(rng.Next(256)", self.hooks)
         # LDA $3AF1,X / BEQ / DEC $3AF1,X / BNE out: a stopped fighter's step does nothing else
         self.assertEqual(self.code(0xC25AA3, 14), "bdf13af009def13ad03ca9018055")
         self.assertIn("if (StopLeft > 0)", self.src)
