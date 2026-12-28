@@ -22,6 +22,8 @@ namespace WorldsCollide.PR
             _ => null,
         };
 
+        static bool SharedRulesOn => WcBnwRules.On;
+
         static void Rule(bool ok, string what) => Check(ok, "bnw_rules: " + what);
 
         // What came with the sync to BNW 0.26.140 (after WC 0.6.81), in either state: on in a -bnw seed, the game's own when the

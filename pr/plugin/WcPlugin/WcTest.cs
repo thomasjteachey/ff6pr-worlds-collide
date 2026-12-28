@@ -4331,9 +4331,10 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                                 if (unearned.Count > 0 || missing.Count > 0) spellsBad.Add(SpellText(c));
                             }
                             Check(spellsBad.Count == 0, $"the starters know exactly their natural magic{(spellsBad.Count > 0 ? ": " + string.Join("; ", spellsBad) : "")}");
-                            if (terra != null && !seed.StartCharacters.Contains(1))
+                            if (terra != null && !seed.StartCharacters.Contains(1) && !SharedRulesOn)
                             {
-                                // a save the old repair touched: the flag goes again, once the field is idle
+                                // a save the old repair touched: the flag goes again, once the field is idle. She is known by
+                                // the armor's 8 moves; under the shared rules the armor has two, and no such save is that old
                                 DataStorage.Instance.Set(DataStorage.Category.kScenarioFlag4, WcEvents.Recruited + 1, 1);
                                 bool busy = WcEvents.EventBusy();
                                 WcEvents.RepairRecruitedFlagsFromRoster();
