@@ -108,6 +108,7 @@ namespace WorldsCollide.PR
             Features.ApplyAll();
             PrKit.Ff6.HarnessBattle.Register();   // the kit's battle commands (units, unithp, cond, act, endfight), as BC and TED have
             PrKit.Ff6.HarnessStory.Register(harmony);   // and its story commands (story flags, answer, fieldnpc, fieldcell); its hook goes in on a harness run only
+            PrKit.Ff6.HarnessShop.Register();   // and its shop commands (shopopen, shoplist, shopbuy): what a seed's shops sell, and for how much
             WcInput.Patch(harmony);
             InputDiag.Patch(harmony);
             Lap("input");
