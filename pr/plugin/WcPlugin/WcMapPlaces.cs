@@ -12,9 +12,10 @@ namespace WorldsCollide.PR
     // (tests/test_map_places.py holds them to the places meant here).
     static class WcMapPlaces
     {
-        // the Blackjack's stops in the story (Maranda, Albrook, Thamasa: the airship has its own point), the Esper World
-        // (its scenes are cut) and the Floating Continent (reached from the Blackjack's wheel, no entrance on the map)
-        static readonly HashSet<int> Nowhere = new HashSet<int> { 4, 5, 6, 47, 53 };
+        // the Blackjack's stops in the story (Maranda, Albrook, Thamasa: the airship has its own point), the Riverside
+        // where Sabin wakes and the Esper World (their scenes are cut), and the Floating Continent (reached from the
+        // Blackjack's wheel, no entrance on the map)
+        static readonly HashSet<int> Nowhere = new HashSet<int> { 4, 5, 6, 43, 47, 53 };
 
         // Figaro Castle's points by where it is (the same flags as tools/wc_places.py's): in the World of Balance on
         // Kohlingen's side or its own, in the World of Ruin under the sand until it's found, then on either side, and the

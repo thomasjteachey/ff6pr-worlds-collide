@@ -570,8 +570,9 @@ items as they land; P0 first (they affect every or most seeds).
   one, `test_check_places_are_where_their_rewards_are` holds it to the room whose script gives the reward. In game: harness `wcmarks`.
 
 - [x] Every place named on the world map from the start (the user, 2026-12-28; our own, not WC's): the map menu's list and the
-  bright points, where the remaster waits for the first visit. Kit `MapPlaces` (one hook, no story flag set); `WcMapPlaces.cs`
-  leaves out the points with nothing there in a WC game (the Blackjack's three story stops, the Esper World, the Floating
+  bright points, where the remaster waits for the first visit, and for a part of the story with a few (the Imperial Camp, the
+  Cave to the Sealed Gate, the Esper Cave, Ebot's Rock). Kit `MapPlaces` (no story flag set); `WcMapPlaces.cs` leaves out the
+  points with nothing there in a WC game (the Blackjack's three story stops, the Riverside, the Esper World, the Floating
   Continent, whose way in is the Blackjack's wheel) and names Figaro Castle and the way to the Ancient Castle only where the
   castle stands. `tests/test_map_places.py`; in game: harness `mapplaces`, batch `wc-known-places`.
 
