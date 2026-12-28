@@ -4,3 +4,7 @@
 [submodule "mods/worlds-collide"]
 	path = mods/worlds-collide
 	url = https://github.com/ff6wc/WorldsCollide.git
+[submodule "bnw-rules"]
+	path = bnw-rules
+	url = https://github.com/thomasjteachey/ff6pr-bnw-rules.git
+	update = none

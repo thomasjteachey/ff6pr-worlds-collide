@@ -4,13 +4,14 @@ using System.Linq;
 using BepInEx.Configuration;
 using HarmonyLib;
 using PrKit.Ff6;
+using Shared = BraveNewWorld.PR;
 
 namespace WorldsCollide.PR
 {
     // -bnw, "Use BNW rules" (the user, 2026-12-10): a seed made with it plays by Brave New World's combat rules.
     // The seed is generated as any other, then the generator lays BNW's combat data over it (wc_seed.py, tools/
     // wc_bnw_overlay.py: monsters, their AI, spells, items, statuses, growth, BNW's monster pictures), and this
-    // turns on BNW's rules (../BnwRules, BNW's own source, synced from BNW's repository by pr/tools/wc_bnw_sync.py):
+    // turns on BNW's rules (bnw-rules/, the submodule Brave New World itself is built from):
     // Esper Levels and Spell Points, its formulas, statuses, commands, ATB, waits, relics, items and enemy AI.
     // Since 0.6.54 BNW is the seed's base game (the user, 2026-12-10: "a BNW randomizer based on WC"): WC's flags
     // randomize BNW's version of what they randomize (tools/wc_bnw_random.py: espers, natural magic, stats, MP, dances,
@@ -28,14 +29,22 @@ namespace WorldsCollide.PR
         static bool seedHasFlag;
 
         // BNW's rules are on now (the active seed was made with -bnw)
-        internal static bool On => BraveNewWorld.PR.BnwGate.Active;
+        internal static bool On => Shared.BnwGate.Active;
 
         internal static string DataPath => Path.Combine(WcDataDir.Root, "bnw", "bnw_data.json");
+
+        // what BNW answers where the kit keeps one policy for both mods: asked by WC's own while On. The rest of WC
+        // reaches BNW's rules through this class alone, so it builds without them too (WcNoRules.cs)
+        internal static int GilTotal(int gil) => Shared.BattleRewards.Mod.GilTotal(gil);
+        internal static Action<Last.Data.BattleResultData> PrepareRewards(BattleRewardContext reward) =>
+            Shared.BattleRewards.Mod.Prepare(reward);
+        internal static StealOutcome? ChooseSteal(StealAttempt attempt) => Shared.CommandRules.ChooseSteal(attempt);
+        internal static void NoteSteal(StealAttempt attempt, bool stolen) => Shared.CommandRules.NoteSteal(attempt, stolen);
+        internal static void AddRunner(BepInEx.Unity.IL2CPP.BasePlugin plugin) => plugin.AddComponent<Shared.BnwRunner>();
 
         // after WC's own hooks (their kit settings are the host's that BNW's keep for its off state)
         internal static void Patch(Harmony h)
         {
-            BraveNewWorld.PR.Plugin.L = Plugin.L;
             if (!File.Exists(DataPath))
             {
                 Error = $"no {DataPath}";
@@ -44,18 +53,39 @@ namespace WorldsCollide.PR
             }
             // BNW's own options (the BNW mod's names and defaults) in a file of their own
             var cfg = new ConfigFile(Path.Combine(BepInEx.Paths.ConfigPath, "ff6mod.worldscollide.bnwrules.cfg"), true);
-            BraveNewWorld.PR.BnwHost.HostClock = SnesClockRules.Vanilla;
-            BraveNewWorld.PR.BnwHost.HostHitRates = () => WcPrCombat.ApplyHitRates(true);   // WC's lists (-prc: the PR's)
-            Installed = BraveNewWorld.PR.BnwHost.Install(h, cfg, Options());
+            Shared.BnwHost.HostClock = SnesClockRules.Vanilla;
+            Shared.BnwHost.HostHitRates = () => WcPrCombat.ApplyHitRates(true);   // WC's lists (-prc: the PR's)
+            Installed = Shared.BnwHost.Install(h, cfg, Options());
             if (!Installed) Error = "BNW's data didn't load (see the log)";
+            harmony = h;
+            SwitchLooks(false);
         }
 
-        static BraveNewWorld.PR.BnwHost.Options Options() => new BraveNewWorld.PR.BnwHost.Options
+        // BNW's battle effect looks (Mana Battery's blue orbs): the kit's EffectLooks has no on/off predicate, so its
+        // table is swapped with the rules. A -bnw seed has BNW's changed effect rows as new ones, this far past BNW's
+        // ids (tools/wc_bnw_overlay.py EFFECT_OFFSET): BNW's own id is Air Anchor's in the other seeds.
+        internal const int EffectOffset = 10000;
+        static Harmony harmony;
+        static bool? looksOn;
+
+        static void SwitchLooks(bool on)
         {
-            Standalone = false, DataPath = DataPath,
-            ImageDir = Plugin.WcMode ? PrKit.MagiciteDir.FolderPath("WorldsCollide") : null,
-            ImageSwitchDir = Path.Combine(WcDataDir.Root, "bnw", "images"),
-        };
+            if (looksOn == on) return;
+            looksOn = on;
+            PrKit.EffectLooks.Use(harmony, on ? Shared.BatteryEffect.Looks()
+                .ToDictionary(kv => kv.Key + EffectOffset, kv => kv.Value) : null, null);
+        }
+
+        static Shared.BnwHost.Options Options()
+        {
+            Shared.Plugin.L = Plugin.L;   // before either entry point (MakeImages, Install)
+            return new()
+            {
+                Standalone = false, DataPath = DataPath,
+                ImageDir = Plugin.WcMode ? PrKit.MagiciteDir.FolderPath("WorldsCollide") : null,
+                ImageSwitchDir = Path.Combine(WcDataDir.Root, "bnw", "images"),
+            };
+        }
 
         // Plugin.Load, after WcGameData's setup and before Magicite scans the folder on its first frame (Patch waits for
         // the game's frames, too late): BNW's monster pictures, made from this game into WC's Magicite folder. -bnw
@@ -64,9 +94,15 @@ namespace WorldsCollide.PR
         internal static void MakeImages()
         {
             if (!Plugin.WcMode || !File.Exists(DataPath)) return;
-            BraveNewWorld.PR.Plugin.L = Plugin.L;
-            try { BraveNewWorld.PR.BnwHost.MakeImages(Options()); }
+            try { Shared.BnwHost.MakeImages(Options()); }
             catch (Exception e) { Plugin.L.LogWarning($"[bnw] monster pictures: {e.Message}"); }
+        }
+
+        internal static void Switch(bool on)
+        {
+            var line = Shared.BnwHost.SetActive(on);
+            if (line != null) Plugin.L.LogInfo(line);
+            SwitchLooks(On);
         }
 
         // each frame (WcRunner): the active seed decides
@@ -79,11 +115,10 @@ namespace WorldsCollide.PR
                 flagsFor = flags;
                 seedHasFlag = HasFlag(flags);
             }
-            var line = BraveNewWorld.PR.BnwHost.SetActive(seedHasFlag);
-            if (line != null) Plugin.L.LogInfo(line);
+            Switch(seedHasFlag);
             // a -bnw seed randomizes BNW's espers (tools/wc_bnw_random.py): its own esper section while it's active;
             // a seed made before 0.6.54 has none and plays BNW's
-            line = BraveNewWorld.PR.BnwHost.SetEspers(seedHasFlag && Plugin.WcMode ? WcSeeds.Active?.BnwEspers : null);
+            var line = Shared.BnwHost.SetEspers(seedHasFlag && Plugin.WcMode ? WcSeeds.Active?.BnwEspers : null);
             if (line != null) Plugin.L.LogInfo(line);
         }
 
