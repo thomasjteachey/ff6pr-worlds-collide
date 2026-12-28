@@ -37,9 +37,9 @@ class MapPlacesTest(unittest.TestCase):
     def test_the_ids_are_the_games_points(self):
         with open(os.path.join(P.MASTER, "gps_point.csv"), encoding="utf-8-sig", newline="") as f:
             rows = {int(r["id"]): r for r in csv.DictReader(f)}
-        blackjack, esper_world, floating_continent, castle, cave, ancient = 3, 37, 58, 11, 66, 68      # area.csv ids
+        blackjack, riverside, esper_world, floating_continent, castle, cave, ancient = 3, 27, 37, 58, 11, 66, 68      # area.csv ids
         areas = lambda name: sorted(int(rows[i]["area_id"]) for i in ids(name))     # noqa: E731
-        self.assertEqual(areas("Nowhere"), [blackjack] * 3 + [esper_world, floating_continent])
+        self.assertEqual(areas("Nowhere"), [blackjack] * 3 + [riverside, esper_world, floating_continent])
         self.assertEqual([areas("WobEast"), areas("WobWest"), areas("UnderSand")], [[castle]] * 3)
         self.assertEqual([areas("WorEast"), areas("WorWest")], [[castle, cave, ancient]] * 2)
         for name in ("WorEast", "WorWest"):
