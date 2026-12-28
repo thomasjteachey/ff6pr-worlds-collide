@@ -157,7 +157,7 @@ namespace WorldsCollide.PR
             L.LogInfo($"Worlds Collide {defs.WcVersion}: {defs.Flags.Count} flags, {defs.Presets.Count} presets; generator: " +
                       (err ?? $"{py} {script}"));
             AddComponent<WcRunner>();
-            AddComponent<BraveNewWorld.PR.BnwRunner>();   // BNW's per-frame checks, only while its rules are on (-bnw)
+            WcBnwRules.AddRunner(this);   // BNW's per-frame checks, only while its rules are on (-bnw)
             Lap("runner");
             L.LogInfo($"[wc] load: {loadClock.Elapsed.TotalSeconds:0.00} s (ms: {laps}); {Deferred.Count} parts wait for the first frames");
         }

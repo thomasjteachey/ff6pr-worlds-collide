@@ -1,5 +1,9 @@
 """Brave New World's combat data over a Worlds Collide seed (WC's -bnw flag, "Use BNW rules"; the user, 2026-12-10).
 
+  .venv/Scripts/python tools/wc_bnw_overlay.py make [BNW_PACKAGE]
+      The whole -bnw data, afresh, into build/wc-bnw/bnw: both steps below from a BNW player package (its zip, or the
+      folder it unpacks to). Without one: BNW_PACKAGE, else BNW's newest GitHub release. The packager runs this for
+      every Worlds Collide package (modkit.json, post_plugin_build), so its data is never an older release's.
   .venv/Scripts/python tools/wc_bnw_overlay.py build BNW_MAGICITE BNW_DATA_JSON OUT_DIR
       BNW's Magicite folder (a BNW release as installed) and its plugin's bnw_data.json -> OUT_DIR, the folder WC
       ships as BepInEx/WorldsCollide/bnw/: bnw_data.json (BNW's rules in the plugin), overlay.json (every cell of
@@ -18,14 +22,19 @@ spells and other abilities, Rage/Dance/Sketch picks, items, weapons, armor, stat
 condition, content-flag and job groups those rows point to, item and spell names and descriptions, character base
 stats (not starting gear), HP/MP growth, the EXP table, game constants and learning. WC's stay: formations and
 encounter sets (monster_party, monster_set), shops (product), maps, events, commands (job assignment is
-character_status / the seed's) and starting gear. BNW's AI for Gau's stand-in after a Leap (sc_ai_549_Gau: he can't be
+character_status / the seed's), starting gear and the AI of the fights BNW stages its own way (STAGED). BNW's AI for Gau's stand-in after a Leap (sc_ai_549_Gau: he can't be
 scared off) isn't a combat rule and isn't in: the AI slots here are BNW's monster scripts (3000 + slot); Rages are
 ability / monster rows, which are.
 """
+import glob
 import json
 import os
+import re
 import shutil
+import subprocess
 import sys
+import tempfile
+import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -41,12 +50,80 @@ TABLES = {
     "ability": None, "ability_random_group": None, "armor": None, "weapon": None, "item": None,
     "attribute_group": None, "condition": None, "condition_group": None, "function_group": None,
     "content": None, "content_flag_group": None, "job_group": None,
-    "monster": None, "monster_ai_script": None, "monster_asset": None,
+    "monster": None, "monster_ai_script": None, "monster_asset": None, "monster_flag_group": None,
     "growth_curve": None, "exp_table": None, "game_constant_int": None, "learning": None,
     "character_status": {"hp", "mp", "strength", "vitality", "agility", "magic", "attack", "defense",
                          "evasion_rate", "ability_defense", "magic_evasion_rate"},
 }
 NOT_COLUMNS = {}
+
+# Fights BNW stages with a formation or scene of its own, which WC's seeds don't have: these monsters (SNES ids) keep
+# the seed's AI slot, and BNW's script for them is taken off the plugin's list.
+#   302 Ultros on Esper Mountain: BNW's four-slot formation 0x17D; he falls to Sketch alone, once Relm has come. WC takes
+#       Relm's arrival out (wc_events.ultros_battles), so a party without Sketch could never end the fight.
+#   13, 359 Wrexsoul and the Soulblazers: BNW's formation 0x15C (WC's has vanilla's Wrexsoul, 290).
+#   371 Kefka against Leo: a story scene.
+STAGED = (13, 302, 359, 371)
+
+# battle_effect_asset rows BNW changed go in as new rows, this far past BNW's ids, and the rows that name them follow:
+# only a -bnw seed has the table, and a normal seed played after it in the same session wouldn't put a changed row back.
+# WcBnwRules.SwitchLooks gives them BNW's looks at the same offset.
+EFFECT_OFFSET = 10000
+EFFECT_COLUMNS = {"ability": ("battle_effect_asset_id",), "item": ("battle_effect_asset_id",),
+                  "weapon": ("battle_effect_asset_id",)}
+
+
+def own_effects(tables, van, theirs, full):
+    """BNW's changed battle_effect_asset rows as new ones in `tables`, with their references. van, theirs: the table;
+    full: {table of EFFECT_COLUMNS: BNW's whole table} (a row may name the effect as the game's own does: no change)"""
+    changed = {rid for rid, row in theirs.rows.items() if row != van.rows.get(rid)}
+    if not changed:
+        return
+    tables["battle_effect_asset"] = {str(rid + EFFECT_OFFSET): dict(theirs.rows[rid], id=str(rid + EFFECT_OFFSET))
+                                     for rid in sorted(changed)}
+    for t, cols in EFFECT_COLUMNS.items():
+        for rid, row in full[t].rows.items():
+            for c in cols:
+                if str(row.get(c) or "").isdigit() and int(row[c]) in changed:
+                    tables.setdefault(t, {}).setdefault(str(rid), {})[c] = str(int(row[c]) + EFFECT_OFFSET)
+
+
+# BNW's own monster_flag_group rows and groups, moved up by this much: any seed's port makes new groups from the first
+# free id, and a normal seed played after a -bnw one in the same session would find BNW's rows in its groups.
+FLAG_GROUP_OFFSET = 1000
+
+
+def own_flag_groups(tables, van):
+    """BNW's new monster_flag_group rows moved by FLAG_GROUP_OFFSET, the monsters' references with them. van: the game's
+    table. A row or group the game has stays."""
+    groups = {int(r["group_id"]) for r in van.rows.values()}
+
+    def moved(g):
+        return str(g if int(g) in groups else int(g) + FLAG_GROUP_OFFSET)
+    rows = tables.get("monster_flag_group", {})
+    assert not set(map(int, rows)) & set(van.rows), "a changed flag group of the game's: carry it as a new group"
+    tables["monster_flag_group"] = {
+        str(int(rid) + FLAG_GROUP_OFFSET): dict(row, id=str(int(rid) + FLAG_GROUP_OFFSET), group_id=moved(row["group_id"]))
+        for rid, row in rows.items()}
+    for row in tables.get("monster", {}).values():
+        if int(row.get("monster_flag_group_id") or 0):
+            row["monster_flag_group_id"] = moved(row["monster_flag_group_id"])
+
+
+def drop_staged(tables, slots, data):
+    """The seed's own AI for STAGED's monsters: no BNW slot, script row, script id or place on the plugin's list.
+    -> the slots left; `tables` and `data` (bnw_data.json) are changed in place"""
+    for e in STAGED:
+        tables.get("monster_ai_script", {}).pop(str(AI_BASE + e), None)
+        tables.get("monster", {}).get(str(e + 1), {}).pop("script_id", None)
+    ai = data.get("snes_ai") or {}
+    if "plugin" in ai:
+        ai["plugin"] = [e for e in ai["plugin"] if int(e) not in STAGED]
+    return [s for s in slots if s not in STAGED]
+
+
+def say(text):
+    print(f"{os.path.basename(__file__)[:-3]}: {text}")
 
 
 def build(magicite, data_json, out):
@@ -58,25 +135,38 @@ def build(magicite, data_json, out):
         if not os.path.exists(path):
             continue
         van = P.Table(t)
-        bnw = P.Table(t, open(path, encoding="utf-8", newline="").read())
+        new = P.Table(t, open(path, encoding="utf-8", newline="").read())
         rows = {}
-        for rid, row in bnw.rows.items():
+        for rid, row in new.rows.items():
             old = van.rows.get(rid)
-            keep = [c for c in bnw.columns if (cols is None or c in cols) and c not in NOT_COLUMNS.get(t, ())]
+            keep = [c for c in new.columns if (cols is None or c in cols) and c not in NOT_COLUMNS.get(t, ())]
             if old is None:
-                rows[str(rid)] = {c: row.get(c) for c in bnw.columns}
+                rows[str(rid)] = {c: row.get(c) for c in new.columns}
             else:
                 d = {c: row.get(c) for c in keep if row.get(c) != old.get(c)}
                 if d:
                     rows[str(rid)] = d
         if t == "character_status":
             # a character BNW leaves out (Gogo: 0 HP, 0 MP there) keeps the seed's stats: WC can still recruit them
-            gone = [rid for rid, row in bnw.rows.items() if row.get("hp") in ("0", 0)]
+            gone = [rid for rid, row in new.rows.items() if row.get("hp") in ("0", 0)]
             for rid in gone:
                 rows.pop(str(rid), None)
             if gone:
                 print(f"wc_bnw_overlay: characters BNW leaves out keep the seed's stats: {gone}")
         tables[t] = rows
+
+    def whole(t):
+        """BNW's whole table: the game's with the rows of BNW's folder"""
+        table = P.Table(t)
+        path = os.path.join(magicite, *MASTER.split("/"), t + ".csv")
+        if os.path.exists(path):
+            with open(path, encoding="utf-8", newline="") as f:
+                table.rows.update(P.Table(t, f.read()).rows)
+        return table
+    own_effects(tables, P.Table("battle_effect_asset"), whole("battle_effect_asset"), {t: whole(t) for t in EFFECT_COLUMNS})
+    own_flag_groups(tables, P.Table("monster_flag_group"))
+    with open(data_json, encoding="utf-8") as f:
+        data = json.load(f)
     # monster AI: BNW's slot files (sc_ai_<prefix>_NNN, slot NNN = monster_ai_script id - 3000), renamed to the seed's
     ai_src = os.path.join(magicite, *AI_DIR.split("/"))
     ai_out = os.path.join(out, "ai")
@@ -87,10 +177,11 @@ def build(magicite, data_json, out):
                                                       encoding="utf-8", newline="").read()).rows.items():
         name = row.get("script_name") or ""
         src = os.path.join(ai_src, name + ".json")
-        if rid >= AI_BASE and os.path.exists(src):
+        if rid >= AI_BASE and rid - AI_BASE not in STAGED and os.path.exists(src):
             slot = rid - AI_BASE
             shutil.copyfile(src, os.path.join(ai_out, f"{slot:03d}.json"))
             slots.append(slot)
+    slots = drop_staged(tables, slots, data)
     # system text: every line BNW changed or added
     msgs = {}
     path = os.path.join(magicite, *MESSAGE.split("/"), "system_en.txt")
@@ -103,28 +194,29 @@ def build(magicite, data_json, out):
                     k, v = line.split("\t", 1)
                     if van.get(k) != v:
                         msgs[k] = v
-    shutil.copyfile(data_json, os.path.join(out, "bnw_data.json"))
+    with open(os.path.join(out, "bnw_data.json"), "w", encoding="utf-8", newline="\n") as f:
+        json.dump(data, f, ensure_ascii=False, indent=1)
     with open(os.path.join(out, "overlay.json"), "w", encoding="utf-8", newline="\n") as f:
         json.dump({"_doc": "BNW's combat data over a WC seed (tools/wc_bnw_overlay.py)", "ai_slots": sorted(slots),
                    "tables": tables, "messages": msgs}, f, ensure_ascii=False, separators=(",", ":"))
     n = sum(len(r) for r in tables.values())
-    print(f"wc_bnw_overlay: {n} rows in {len(tables)} tables, {len(slots)} AI scripts, {len(msgs)} text lines -> {out}")
+    say(f"{n} rows in {len(tables)} tables, {len(slots)} AI scripts, {len(msgs)} text lines -> {out}")
 
 
-def monsters(van_rom, bnw_rom, out):
+def monsters(van_rom, rom, out):
     """monsters.json (see the module's doc) from the vanilla and BNW SNES ROMs."""
     import ff6snes as S
     import port_specials
-    van, bnw = S.Rom(van_rom), S.Rom(bnw_rom)
-    ev, eb = S.enemies(van), S.enemies(bnw)
+    van, new = S.Rom(van_rom), S.Rom(rom)
+    ev, eb = S.enemies(van), S.enemies(new)
     specials = {}
     for e in range(384):
-        a = port_specials.special_of(van, bnw, e)
+        a = port_specials.special_of(van, new, e)
         if a is not None:
             specials[str(e)] = int(a)
     data = {"_doc": "BNW's monster facts for WC's -bnw (tools/wc_bnw_overlay.py monsters): SNES monster ids",
             "no_run": {"vanilla": [e.id for e in ev if e.raw[19] & 0x08], "bnw": [e.id for e in eb if e.raw[19] & 0x08]},
-            "named": [e for e in range(384) if not S.blank_enemy(bnw, e)],
+            "named": [e for e in range(384) if not S.blank_enemy(new, e)],
             "specials": specials}
     os.makedirs(out, exist_ok=True)
     with open(os.path.join(out, "monsters.json"), "w", encoding="utf-8", newline="\n") as f:
@@ -237,10 +329,10 @@ def relocate(tables, ov, log=lambda m: None):
     return moved
 
 
-def apply(port_dir, bnw_dir, log=lambda m: None):
+def apply(port_dir, data_dir, log=lambda m: None):
     """BNW's combat data into a seed's port folder (its partial tables, text and AI files). Returns a summary."""
     import seed_live
-    ov = json.load(open(os.path.join(bnw_dir, "overlay.json"), encoding="utf-8"))
+    ov = json.load(open(os.path.join(data_dir, "overlay.json"), encoding="utf-8"))
     master = os.path.join(port_dir, *seed_live.MASTER_PATH.split("/"))
     os.makedirs(master, exist_ok=True)
     # the port's new rows the overlay's would land on: moved first (their references with them)
@@ -265,7 +357,7 @@ def apply(port_dir, bnw_dir, log=lambda m: None):
         rel = slot_files[slot]
         dest = os.path.join(port_dir, *rel.split("/"))
         os.makedirs(os.path.dirname(dest), exist_ok=True)
-        shutil.copyfile(os.path.join(bnw_dir, "ai", f"{slot:03d}.json"), dest)
+        shutil.copyfile(os.path.join(data_dir, "ai", f"{slot:03d}.json"), dest)
         ai_names[AI_BASE + slot] = os.path.splitext(os.path.basename(rel))[0]
     counts = {}
     for t, rows in ov["tables"].items():
@@ -302,8 +394,58 @@ def apply(port_dir, bnw_dir, log=lambda m: None):
     return line
 
 
+RELEASES = "thomasjteachey/ff6pr-brave-new-world"
+
+
+def newest_release(cache):
+    """BNW's newest release zip, kept in cache by its tag"""
+    r = subprocess.run(["gh", "release", "view", "-R", RELEASES, "--json", "tagName", "--jq", ".tagName"],
+                       capture_output=True, text=True)
+    tag = r.stdout.strip()
+    if r.returncode or not tag:
+        sys.exit(f"wc_bnw_overlay: no BNW release found ({r.stderr.strip()[-200:]}): name a package, or set BNW_PACKAGE")
+    path = os.path.join(cache, f"{tag}.zip")
+    if not os.path.exists(path):
+        os.makedirs(cache, exist_ok=True)
+        subprocess.run(["gh", "release", "download", tag, "-R", RELEASES, "--pattern", "BraveNewWorld-PR.zip",
+                        "--output", path + ".part", "--clobber"], check=True)
+        os.replace(path + ".part", path)
+    return path
+
+
+def make(package=None):
+    """build/wc-bnw/bnw from a BNW player package: build + monsters"""
+    import prdata as P
+    work = os.path.join(P.ROOT, "build", "wc-bnw")
+    out = os.path.join(work, "bnw")
+    shutil.rmtree(out, ignore_errors=True)
+    os.makedirs(out)
+    if not os.path.exists(os.path.join(P.ROOT, "..", "bnw-rules", "rules.props")):
+        print("wc_bnw_overlay: bnw-rules/ is empty: a package without Brave New World's rules, and without their data")
+        return
+    package = os.path.abspath(package or os.environ.get("BNW_PACKAGE") or newest_release(os.path.join(work, "packages")))
+    with tempfile.TemporaryDirectory(dir=work) as tmp:
+        if os.path.isfile(package):
+            with zipfile.ZipFile(package) as z:   # the data alone: the tables, the AI, the text, the rules' numbers
+                want = [n for n in z.namelist() if re.search(r"/BraveNewWorld/(bnw_data\.json$|master/|message/|monster_ai/)", n)]
+                z.extractall(tmp, want)
+        root = tmp if os.path.isfile(package) else package
+        data = glob.glob(os.path.join(root, "BepInEx", "plugins", "BraveNewWorld", "bnw_data.json"))
+        magicite = glob.glob(os.path.join(root, "*_Data", "StreamingAssets", "Magicite", "BraveNewWorld"))
+        if not data or not magicite:
+            sys.exit(f"wc_bnw_overlay: {package} isn't a BNW player package")
+        say(f"from {package}")
+        build(magicite[0], data[0], out)
+    rom = os.environ.get("BNW_ROM") or os.path.join(P.ROOT, "..", "build", "brave-new-world", "Brave New World 3.0 FRC.sfc")
+    if not os.path.exists(rom):
+        sys.exit(f"wc_bnw_overlay: no Brave New World ROM at {os.path.abspath(rom)} (or set BNW_ROM)")
+    monsters(P.VANILLA_ROM, rom, out)
+
+
 if __name__ == "__main__":
-    if len(sys.argv) == 5 and sys.argv[1] == "build":
+    if len(sys.argv) in (2, 3) and sys.argv[1] == "make":
+        make(*sys.argv[2:])
+    elif len(sys.argv) == 5 and sys.argv[1] == "build":
         build(*[os.path.abspath(a) for a in sys.argv[2:]])
     elif len(sys.argv) == 5 and sys.argv[1] == "monsters":
         monsters(*[os.path.abspath(a) for a in sys.argv[2:]])

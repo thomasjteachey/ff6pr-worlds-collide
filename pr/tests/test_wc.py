@@ -4022,7 +4022,7 @@ class WcStatusTickModel(unittest.TestCase):
         self.assertIn("public int CondemnedBase = 60, CondemnedFloor = 20;", rules)
         self.assertIn("public bool CondemnedAddsLevel = true;", rules)
         self.assertIn("public static SnesClockRules Vanilla => new SnesClockRules();", rules)
-        with open(os.path.join(PR, "plugin", "BnwRules", "BnwHost.cs"), encoding="utf-8") as f:
+        with open(os.path.join(PR, "..", "bnw-rules", "BnwHost.cs"), encoding="utf-8") as f:
             self.assertIn("HostClock = SnesClockRules.Vanilla;", f.read())
         self.assertIn("CondemnedCount(DoomLevel, rng) - 1", self.src, "the countdown: $3B05 - 1 steps")
 
@@ -4285,7 +4285,7 @@ class WcHookPlaces(unittest.TestCase):
     def test_gil_multiplied_where_it_is_paid(self):
         rew = self.code["WcRewards.cs"]
         # with -bnw, BNW's gil rule first, then WC's -gpm (once: GilTotal is the one GetGil postfix's policy)
-        self.assertIn("GilTotal = gil => AdjustGil(WcBnwRules.On ? BraveNewWorld.PR.BattleRewards.Mod.GilTotal(gil) : gil)", rew)
+        self.assertIn("GilTotal = gil => AdjustGil(WcBnwRules.On ? WcBnwRules.GilTotal(gil) : gil)", rew)
         self.assertIn("gil = WcScaling.AdjustGil(gil);", rew)
         self.assertIn('typeof(BattleAddExpPlug), "GetGil", postfix: nameof(GilPostfix)', self.rewards)
         self.assertIn("__result = policy.GilTotal(__result);", self.rewards)
