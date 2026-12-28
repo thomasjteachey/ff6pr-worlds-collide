@@ -78,6 +78,37 @@ PARTIES = 576                       # the PR's battle parties from the SNES form
 # its no-encounter relic is Dirty Undies, it has no dash item); SNES item ids
 ILLUMINA, CURSED_SHLD, PALADIN_SHLD, FENIX_DOWN = 26, 102, 103, 240
 EMPTY = 255
+# -npi: WC's own prices (data/item_custom_values.py) are for vanilla's priceless items. These are the ones BNW has no
+# price for in slots vanilla sells, which stayed at 0 GP in the shops (the user's Deck, 2026-12-27: Magic Cube, Leo's
+# Crest and Gum Pod for nothing). SNES item id: GP, set beside BNW's own prices for gear as strong and WC's for relics
+# that do the same.
+PRICELESS = {
+    7: 250,       # Kunai (its other Kunai's price)
+    29: 1000,     # Mythril Pike
+    37: 500,      # Tanto
+    43: 1000,     # Hanzo
+    47: 12000,    # Murasame (may counterattack)
+    52: 1500,     # Magus Rod
+    56: 20000,    # Windbreaker
+    61: 4000,     # Light Brush
+    75: 7000,     # Magic Bone
+    77: 1000,     # Hell Claw (the one with no power)
+    80: 15000,    # Viper Darts
+    83: 500,      # Mythril Claw
+    108: 10000,   # Ninja Mask (may counterattack)
+    166: 30000,   # Chainsaw
+    176: 500,     # Leo's Crest
+    187: 6000,    # Reflect Ring
+    189: 500,     # Gum Pod
+    192: 7000,    # Zephyr Cape
+    195: 10000,   # Magic Cube (MP+50%)
+    196: 5000,    # Power Glove (physical +25%)
+    199: 10000,   # Rogue Cloak (always hits, magical +25%)
+    230: 10000,   # Dirty Undies (no encounters)
+}
+# the slots BNW left empty: no name, no stats, no price (vanilla's Epee, Break Blade, Ninja Star, Head Band, Silk Robe,
+# Tao Robe, Cherub Down, Beads, Black Belt). Nothing in a seed gives them (_loot_pool; tools/wc_absent_items.py)
+ABSENT = (16, 17, 66, 115, 136, 151, 188, 212, 213)
 # the PR's drop odds (monster drop_rate) for the SNES's two drop slots: both 100, the common alone 87 (7 in 8), the
 # rare alone 12 (1 in 8); drop_content_id1 the common, 2 the rare (one item: both)
 DROP_BOTH, DROP_COMMON, DROP_RARE = 100, 87, 12
@@ -747,8 +778,8 @@ class BnwRandomizer:
         price = {i: p for i, _, p in rows}
         if a.get("no_priceless_items"):
             for i in price:
-                if i in custom and not price[i]:
-                    price[i] = custom[i]
+                if price[i] <= 2:   # 0 to 2: no price (as below)
+                    price[i] = custom.get(i) or PRICELESS.get(i, price[i])
             done.append("priceless items priced")
         if a.get("shops_expensive_breakable_rods"):
             for i, f in rods.items():
@@ -782,10 +813,10 @@ class BnwRandomizer:
         return [e for e in named if e + 1 in mo.rows]
 
     def _loot_pool(self):
-        """data/items.py get_random's items as content ids: every item but the empty one and those a challenge
+        """data/items.py get_random's items as content ids: every item but the empty ones and those a challenge
         flag keeps out (get_excluded), each by what it is in BNW."""
         a = self.a
-        out = {EMPTY}
+        out = {EMPTY, *ABSENT}
         if a.get("no_moogle_charms"):
             out.add(self._hard_item("NonEncountItemId"))       # BNW's no-encounter relic
         # -nee (no Exp. Eggs): BNW has no EXP-up relic (the Exp. Egg's slot is Daryl's Soul): nothing to keep out
