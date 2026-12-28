@@ -122,6 +122,10 @@ def drop_staged(tables, slots, data):
     return [s for s in slots if s not in STAGED]
 
 
+def say(text):
+    print(f"{os.path.basename(__file__)[:-3]}: {text}")
+
+
 def build(magicite, data_json, out):
     import prdata as P
     os.makedirs(out, exist_ok=True)
@@ -131,20 +135,20 @@ def build(magicite, data_json, out):
         if not os.path.exists(path):
             continue
         van = P.Table(t)
-        bnw = P.Table(t, open(path, encoding="utf-8", newline="").read())
+        new = P.Table(t, open(path, encoding="utf-8", newline="").read())
         rows = {}
-        for rid, row in bnw.rows.items():
+        for rid, row in new.rows.items():
             old = van.rows.get(rid)
-            keep = [c for c in bnw.columns if (cols is None or c in cols) and c not in NOT_COLUMNS.get(t, ())]
+            keep = [c for c in new.columns if (cols is None or c in cols) and c not in NOT_COLUMNS.get(t, ())]
             if old is None:
-                rows[str(rid)] = {c: row.get(c) for c in bnw.columns}
+                rows[str(rid)] = {c: row.get(c) for c in new.columns}
             else:
                 d = {c: row.get(c) for c in keep if row.get(c) != old.get(c)}
                 if d:
                     rows[str(rid)] = d
         if t == "character_status":
             # a character BNW leaves out (Gogo: 0 HP, 0 MP there) keeps the seed's stats: WC can still recruit them
-            gone = [rid for rid, row in bnw.rows.items() if row.get("hp") in ("0", 0)]
+            gone = [rid for rid, row in new.rows.items() if row.get("hp") in ("0", 0)]
             for rid in gone:
                 rows.pop(str(rid), None)
             if gone:
@@ -196,23 +200,23 @@ def build(magicite, data_json, out):
         json.dump({"_doc": "BNW's combat data over a WC seed (tools/wc_bnw_overlay.py)", "ai_slots": sorted(slots),
                    "tables": tables, "messages": msgs}, f, ensure_ascii=False, separators=(",", ":"))
     n = sum(len(r) for r in tables.values())
-    print(f"wc_bnw_overlay: {n} rows in {len(tables)} tables, {len(slots)} AI scripts, {len(msgs)} text lines -> {out}")
+    say(f"{n} rows in {len(tables)} tables, {len(slots)} AI scripts, {len(msgs)} text lines -> {out}")
 
 
-def monsters(van_rom, bnw_rom, out):
+def monsters(van_rom, rom, out):
     """monsters.json (see the module's doc) from the vanilla and BNW SNES ROMs."""
     import ff6snes as S
     import port_specials
-    van, bnw = S.Rom(van_rom), S.Rom(bnw_rom)
-    ev, eb = S.enemies(van), S.enemies(bnw)
+    van, new = S.Rom(van_rom), S.Rom(rom)
+    ev, eb = S.enemies(van), S.enemies(new)
     specials = {}
     for e in range(384):
-        a = port_specials.special_of(van, bnw, e)
+        a = port_specials.special_of(van, new, e)
         if a is not None:
             specials[str(e)] = int(a)
     data = {"_doc": "BNW's monster facts for WC's -bnw (tools/wc_bnw_overlay.py monsters): SNES monster ids",
             "no_run": {"vanilla": [e.id for e in ev if e.raw[19] & 0x08], "bnw": [e.id for e in eb if e.raw[19] & 0x08]},
-            "named": [e for e in range(384) if not S.blank_enemy(bnw, e)],
+            "named": [e for e in range(384) if not S.blank_enemy(new, e)],
             "specials": specials}
     os.makedirs(out, exist_ok=True)
     with open(os.path.join(out, "monsters.json"), "w", encoding="utf-8", newline="\n") as f:
@@ -325,10 +329,10 @@ def relocate(tables, ov, log=lambda m: None):
     return moved
 
 
-def apply(port_dir, bnw_dir, log=lambda m: None):
+def apply(port_dir, data_dir, log=lambda m: None):
     """BNW's combat data into a seed's port folder (its partial tables, text and AI files). Returns a summary."""
     import seed_live
-    ov = json.load(open(os.path.join(bnw_dir, "overlay.json"), encoding="utf-8"))
+    ov = json.load(open(os.path.join(data_dir, "overlay.json"), encoding="utf-8"))
     master = os.path.join(port_dir, *seed_live.MASTER_PATH.split("/"))
     os.makedirs(master, exist_ok=True)
     # the port's new rows the overlay's would land on: moved first (their references with them)
@@ -353,7 +357,7 @@ def apply(port_dir, bnw_dir, log=lambda m: None):
         rel = slot_files[slot]
         dest = os.path.join(port_dir, *rel.split("/"))
         os.makedirs(os.path.dirname(dest), exist_ok=True)
-        shutil.copyfile(os.path.join(bnw_dir, "ai", f"{slot:03d}.json"), dest)
+        shutil.copyfile(os.path.join(data_dir, "ai", f"{slot:03d}.json"), dest)
         ai_names[AI_BASE + slot] = os.path.splitext(os.path.basename(rel))[0]
     counts = {}
     for t, rows in ov["tables"].items():
@@ -430,7 +434,7 @@ def make(package=None):
         magicite = glob.glob(os.path.join(root, "*_Data", "StreamingAssets", "Magicite", "BraveNewWorld"))
         if not data or not magicite:
             sys.exit(f"wc_bnw_overlay: {package} isn't a BNW player package")
-        print(f"wc_bnw_overlay: from {package}")
+        say(f"from {package}")
         build(magicite[0], data[0], out)
     rom = os.environ.get("BNW_ROM") or os.path.join(P.ROOT, "..", "build", "brave-new-world", "Brave New World 3.0 FRC.sfc")
     if not os.path.exists(rom):
