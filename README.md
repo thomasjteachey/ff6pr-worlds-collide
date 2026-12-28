@@ -24,6 +24,15 @@ works from out of your own copy of the game (no game files are distributed).
 On the title screen choose **Worlds Collide**, pick a preset or paste flags, then
 **Generate and play this seed** and start a New Game.
 
+Recommended: install [Extra Options](https://github.com/thomasjteachey/ffpr-battle-options) beside it for the
+SNES look. It's a separate add-on that puts SNES party and enemy sprites, map tiles, battle backgrounds,
+menus and fonts in the game's own Config menu, each with its own switch, next to extras such as Enemy HP,
+Cast Bars and battle speed. Extract `ExtraOptions-PR-<version>.zip` from its
+[latest release](https://github.com/thomasjteachey/ffpr-battle-options/releases/latest) into the same game
+folder, then choose **Config > Extra Options**; the SNES switches start off. It changes no game data, so your
+seed and its hash stay the same. Some rows do change how a run plays (Encounter Frequency, battle speed,
+Pause), so agree on those before a race.
+
 Brave New World randomizer: the flag screen's last page, **Combat Rules > Brave New World** (`-bnw`),
 makes Brave New World the seed's base game: Esper Levels and Spell Points, BNW's monsters with their
 AI and spells, its items, statuses, formulas, commands and ATB. WC's flags then randomize BNW's version
