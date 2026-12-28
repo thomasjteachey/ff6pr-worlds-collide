@@ -108,7 +108,9 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
   (and -scan/-warp/-u254), -das dance steps, -ie*/-ier* + -mca (BNW's no-encounter relic) with BNW's locks (an item BNW
   gives no one stays no one's; Thief Glove / Heiji's Coin: the seed's Steal / Slot holders and Gogo; Dragoon Seal, Sage
   Stone, Soul Box, Gem Box, Daryl's Soul: BNW's characters; no shield for Cyan or Sabin), -npi/-sebr/-sesb/-sprv/-sprp
-  prices. Every equipable item's job group is found again by its character set (the overlay could replace a job_group
+  prices. -npi prices what BNW has no price for too (PRICELESS; WC's own list is vanilla's priceless items), and the nine
+  slots BNW left empty (ABSENT) are never dealt: tools/wc_absent_items.py has WC deal another item of the same kind and
+  shop tier, on a random stream of its own (tests: test_wc_absent_items.py). Every equipable item's job group is found again by its character set (the overlay could replace a job_group
   row the seed's port had made). The espers go to wc_seed.json `bnw_espers` (BnwData's schema) and to learning type 2;
   the plugin loads them while the seed is active (WcSeeds.BnwEspers -> BnwHost.SetEspers -> BnwData.SetEspers; BNW's
   own for a seed made before 0.6.54). With -sl the spoiler gets BNW Espers / Natural Magic / Dances sections. Not yet
