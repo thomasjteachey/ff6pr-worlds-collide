@@ -354,43 +354,6 @@ class BnwRandom(unittest.TestCase):
 
 
 @unittest.skipUnless(HAVE, "needs the game's data and BNW's -bnw data")
-class Relocate(unittest.TestCase):
-    """wc_bnw_overlay.relocate: the port's new rows the overlay's new rows would land on move past them, their
-    references following (a real WC port: ability 301 -> function group 2001 -> condition group 2003, rows 4202+)."""
-
-    def test_port_rows_move_with_their_references(self):
-        import wc_bnw_overlay as O
-        with open(os.path.join(DATA_DIR, "overlay.json"), encoding="utf-8") as f:
-            ov = json.load(f)
-        t = {n: (P.Table(n), set()) for n in ("condition_group", "function_group", "ability", "armor", "job_group")}
-        cg, fg, ab, ar = (t[n][0] for n in ("condition_group", "function_group", "ability", "armor"))
-        vg = max(int(r["group_id"]) for r in cg)
-        g = vg + 1
-        members = ["6", "7", "9"]
-        for k, m in enumerate(members):
-            rid = max(cg.rows) + 1
-            cg.rows[rid] = {"id": str(rid), "group_id": str(g), "condition_id": m}
-            t["condition_group"][1].add(rid)
-        fid = max(fg.rows) + 1
-        fg.rows[fid] = dict(fg.rows[min(fg.rows)], id=str(fid), function1_id="10", function1_value1=str(g))
-        t["function_group"][1].add(fid)
-        ab.rows[1] = dict(ab.rows[1], battle_function_group_id=str(fid))
-        t["ability"][1].add(1)
-        ar.rows[1] = dict(ar.rows[1], wear_condition_group_id=str(g))
-        t["armor"][1].add(1)
-        moved = O.relocate(t, ov)
-        self.assertIn(fid, moved["function_group"], "function group past BNW's")
-        nf = moved["function_group"][fid]
-        self.assertEqual(ab.rows[1]["battle_function_group_id"], str(nf))
-        ng = moved["condition_group"][g]
-        self.assertEqual(fg.rows[nf]["function1_value1"], str(ng), "a function's condition group follows")
-        self.assertEqual(ar.rows[1]["wear_condition_group_id"], str(ng))
-        ov_rows = {int(k) for k in ov["tables"]["condition_group"]}
-        got = sorted(r["condition_id"] for rid, r in cg.rows.items() if r["group_id"] == str(ng) and rid not in ov_rows)
-        self.assertEqual(got, sorted(members), "the group's rows clear of BNW's ids")
-
-
-@unittest.skipUnless(HAVE, "needs the game's data and BNW's -bnw data")
 class Overlay(unittest.TestCase):
     """The -bnw data itself (wc_bnw_overlay.build): what its rows name is there, and nothing in it changes a row a
     normal seed wouldn't put back."""
@@ -443,6 +406,43 @@ class Switched(unittest.TestCase):
             wc = f.read()
         self.assertTrue(re.search(r"EffectLooks\.Use\(harmony, on \?", wc))
         self.assertIn("SwitchLooks(On);", wc)
+
+
+@unittest.skipUnless(HAVE, "needs the game's data and BNW's -bnw data")
+class Relocate(unittest.TestCase):
+    """wc_bnw_overlay.relocate: the port's new rows the overlay's new rows would land on move past them, their
+    references following (a real WC port: ability 301 -> function group 2001 -> condition group 2003, rows 4202+)."""
+
+    def test_port_rows_move_with_their_references(self):
+        import wc_bnw_overlay as O
+        with open(os.path.join(DATA_DIR, "overlay.json"), encoding="utf-8") as f:
+            ov = json.load(f)
+        t = {n: (P.Table(n), set()) for n in ("condition_group", "function_group", "ability", "armor", "job_group")}
+        cg, fg, ab, ar = (t[n][0] for n in ("condition_group", "function_group", "ability", "armor"))
+        vg = max(int(r["group_id"]) for r in cg)
+        g = vg + 1
+        members = ["6", "7", "9"]
+        for k, m in enumerate(members):
+            rid = max(cg.rows) + 1
+            cg.rows[rid] = {"id": str(rid), "group_id": str(g), "condition_id": m}
+            t["condition_group"][1].add(rid)
+        fid = max(fg.rows) + 1
+        fg.rows[fid] = dict(fg.rows[min(fg.rows)], id=str(fid), function1_id="10", function1_value1=str(g))
+        t["function_group"][1].add(fid)
+        ab.rows[1] = dict(ab.rows[1], battle_function_group_id=str(fid))
+        t["ability"][1].add(1)
+        ar.rows[1] = dict(ar.rows[1], wear_condition_group_id=str(g))
+        t["armor"][1].add(1)
+        moved = O.relocate(t, ov)
+        self.assertIn(fid, moved["function_group"], "function group past BNW's")
+        nf = moved["function_group"][fid]
+        self.assertEqual(ab.rows[1]["battle_function_group_id"], str(nf))
+        ng = moved["condition_group"][g]
+        self.assertEqual(fg.rows[nf]["function1_value1"], str(ng), "a function's condition group follows")
+        self.assertEqual(ar.rows[1]["wear_condition_group_id"], str(ng))
+        ov_rows = {int(k) for k in ov["tables"]["condition_group"]}
+        got = sorted(r["condition_id"] for rid, r in cg.rows.items() if r["group_id"] == str(ng) and rid not in ov_rows)
+        self.assertEqual(got, sorted(members), "the group's rows clear of BNW's ids")
 
 
 if __name__ == "__main__":
