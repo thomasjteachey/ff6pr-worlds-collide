@@ -1584,7 +1584,94 @@ namespace WorldsCollide.PR
             bool doubled = WcChallenges.LastAtmaValue > 0 && WcChallenges.LastAtmaDoubled == Math.Min(9999, WcChallenges.LastAtmaValue * 2 - 1);
             Check(off > 0 && (capped ? doubled : on > off * 1.6 && on < off * 2.4),
                   $"{tag}: Atma Weapon attack averages {off:0.0} without, {on:0.0} with ({(off > 0 ? on / off : 0):0.00}x); {WcChallenges.LastAtma}");
+            AtmaHands(tag, battle, player, enemy, atma, attack);
             return false;
+        }
+
+        // two weapons, the Atma Weapon in either hand: only its own strikes are doubled. The act is staged, as in a real
+        // turn, because the game reads the hand from it, and the strike runs through the game's own Fight functions, which
+        // fill the CalcInfo (userWeapon is the right hand's for both strikes). The hands are written straight into the
+        // equipment: SetEquip empties the other hand of anyone without a Genji Glove.
+        static void AtmaHands(string tag, BattlePlugManager battle, BattlePlayerData player, BattleEnemyData enemy, Weapon atma, Ability attack)
+        {
+            var fight = MasterManager.Instance.GetData<Command>(1);
+            var executor = battle.BattleActExection;
+            var hands = player.ownedCharacterData?.EquipmentData;
+            OwnedItemData sword = Bagged(atma.Id), dagger = Bagged(2);
+            const Last.Defaine.EquipSlotType Right = Last.Defaine.EquipSlotType.Slot1, Left = Last.Defaine.EquipSlotType.Slot2;
+            if (fight == null || executor == null || hands == null || !hands.ContainsKey(Right) || !hands.ContainsKey(Left) || sword == null || dagger == null)
+            { Check(false, tag + ": no hands / weapons / executor for two weapons"); return; }
+            var staged = executor.InStagingBattleActData;   // put back after: the battle may be in the middle of an act
+            OwnedItemData right = hands[Right], left = hands[Left];
+            var seen = new List<string>();
+            bool ok = true;
+            try
+            {
+                WcChallenges.SawOverride = true;
+                foreach (bool atmaLeft in new[] { false, true })
+                {
+                    hands[Right] = atmaLeft ? dagger : sword;
+                    hands[Left] = atmaLeft ? sword : dagger;
+                    foreach (var arm in new[] { BattleActData.ArmType.Right, BattleActData.ArmType.Left })
+                    {
+                        int hits = 0, doubled = 0;
+                        for (int i = 0; i < 16; i++)
+                        {
+                            WcChallenges.LastAtmaValue = 0;
+                            if (!Strike(executor, player, enemy, fight, attack, arm)) continue;
+                            hits++;
+                            if (WcChallenges.LastAtmaValue > 0) doubled++;
+                        }
+                        bool own = atmaLeft == (arm == BattleActData.ArmType.Left);
+                        ok &= hits > 0 && doubled == (own ? hits : 0);
+                        seen.Add($"Atma {(atmaLeft ? "left" : "right")}, {arm} strikes {doubled}/{hits} doubled");
+                    }
+                }
+            }
+            finally
+            {
+                WcChallenges.SawOverride = null;
+                hands[Right] = right;
+                hands[Left] = left;
+                executor.OverrideInStagingBattleActData(staged);
+            }
+            Check(ok, $"{tag}: each hand strikes with its own weapon: {string.Join("; ", seen)}");
+        }
+
+        // one Fight strike with a hand, worked out as the game does (nothing is applied); true when it hit
+        static bool Strike(BattleActExection executor, BattlePlayerData player, BattleEnemyData enemy, Command fight, Ability attack, BattleActData.ArmType arm)
+        {
+            var abilities = new Il2CppSystem.Collections.Generic.List<Ability>();
+            abilities.Add(attack);
+            var targets = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<BattleUnitData>(new BattleUnitData[] { enemy });
+            var act = new BattleActData(player, targets, fight, abilities, BattleActData.ActType.Normal, (BattleActData.TargetType)0, arm,
+                (BattleActData.ActAbilityType)0, 1, false);
+            executor.OverrideInStagingBattleActData(act);
+            var results = new Il2CppSystem.Collections.Generic.Dictionary<BattleUnitData, Last.Systems.ICalcResult>();
+            var attacks = new Il2CppSystem.Collections.Generic.Dictionary<BattleUnitData, Last.Systems.ICalcResult>();
+            bool hit = false;
+            foreach (var f in Last.Battle.Function.ParameterActFunctionManagment.GetFunction(attack))
+            {
+                if (f == null) continue;
+                f.Init(act, results, attacks);
+                f.FixedTarget();
+                f.HitCalc();
+                var seen = f.ICalcResultDic ?? results;
+                if (seen.ContainsKey(enemy) && seen[enemy] != null) hit = seen[enemy].GetHitType() == Last.Systems.HitType.Hit;
+            }
+            return hit;
+        }
+
+        // a weapon in the bag, given first if there is none (memory only, like every test change)
+        static OwnedItemData Bagged(int weapon)
+        {
+            foreach (var kv in MasterManager.Instance.GetList<Content>())
+            {
+                if (kv.Value == null || kv.Value.TypeId != 2 || kv.Value.TypeValue != weapon) continue;
+                if (UserDataManager.Instance().SearchOwnedItem(kv.Value.Id) == null) new OwnedItemClient().AddOwnedItem(kv.Value.Id, 1);
+                return UserDataManager.Instance().SearchOwnedItem(kv.Value.Id);
+            }
+            return null;
         }
 
         static List<Learning> LearningRows()

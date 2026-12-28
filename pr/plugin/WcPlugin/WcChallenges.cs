@@ -100,7 +100,7 @@ namespace WorldsCollide.PR
                 var c = calc.Provider;
                 if (c == null || calc.Site != PrKit.Ff6.CalcSite.Fight || !(SawOverride ?? Flag("-saw"))) return null;
                 var info = c.GetCalcInfo();
-                if (info?.userWeapon == null || info.userWeapon.Id != AtmaWeapon || info.userCharaData == null) return null;
+                if (info?.userCharaData == null || PrKit.Ff6.StrikingHand.Weapon(c)?.Id != AtmaWeapon) return null;
                 if (calc.NativeHitType != global::Last.Systems.HitType.Hit) return null;
                 int v = calc.Value;
                 if (v <= 0) return null;
