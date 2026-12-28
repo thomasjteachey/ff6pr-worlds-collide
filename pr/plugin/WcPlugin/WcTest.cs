@@ -1601,6 +1601,8 @@ namespace WorldsCollide.PR
             const Last.Defaine.EquipSlotType Right = Last.Defaine.EquipSlotType.Slot1, Left = Last.Defaine.EquipSlotType.Slot2;
             if (fight == null || executor == null || hands == null || !hands.ContainsKey(Right) || !hands.ContainsKey(Left) || sword == null || dagger == null)
             { Check(false, tag + ": no hands / weapons / executor for two weapons"); return; }
+            if (enemy.BattleUnitDataInfo.Parameter.CurrentHP <= 0)   // the game's GetCalcInfo throws for a fight that's over
+            { Check(false, tag + ": the fight is over, so no strike can be worked out"); return; }
             var staged = executor.InStagingBattleActData;   // put back after: the battle may be in the middle of an act
             OwnedItemData right = hands[Right], left = hands[Left];
             var seen = new List<string>();

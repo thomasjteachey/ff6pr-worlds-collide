@@ -172,7 +172,7 @@ namespace WorldsCollide.PR
                     WcBattles.Queue(7);
                     return true;
                 })),
-                (20f, (Func<bool>)(() =>
+                (8f, (Func<bool>)(() =>   // early: Umaro fights on his own and wins within 20 s, and the hands' strikes need a live fight
                 {
                     var b = BattlePlugManager.Instance();
                     Rule(b != null && b.IsBattle(), "in battle");
