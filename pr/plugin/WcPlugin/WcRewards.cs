@@ -51,8 +51,8 @@ namespace WorldsCollide.PR
         {
             ExperienceTotal = WcScaling.AdjustExperience,
             // -bnw: BNW's reward policy (boss EXP, EP, NoGainz / Veldt gil) first, then the seed's multipliers; the kit's
-            // SnesBattleRewards keeps one policy, so BNW's own (BraveNewWorld.PR.BattleRewards.Mod) is asked from here
-            GilTotal = gil => AdjustGil(WcBnwRules.On ? BraveNewWorld.PR.BattleRewards.Mod.GilTotal(gil) : gil),
+            // SnesBattleRewards keeps one policy, so BNW's own is asked from here
+            GilTotal = gil => AdjustGil(WcBnwRules.On ? WcBnwRules.GilTotal(gil) : gil),
             Prepare = PrepareWithBnw,
             SeparateMagicPoints = true,
             ObserveLearning = ObserveLearning,
@@ -101,7 +101,7 @@ namespace WorldsCollide.PR
 
         static Action<BattleResultData> PrepareWithBnw(BattleRewardContext reward)
         {
-            var bnw = WcBnwRules.On ? BraveNewWorld.PR.BattleRewards.Mod.Prepare(reward) : null;
+            var bnw = WcBnwRules.On ? WcBnwRules.PrepareRewards(reward) : null;
             var wc = Prepare(reward);
             if (bnw == null) return wc;
             if (wc == null) return bnw;

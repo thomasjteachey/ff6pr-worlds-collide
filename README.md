@@ -94,6 +94,8 @@ connection. Choose **New Game** for a fresh run, or load a save for the same see
 - `kit/`: the [modding kit](https://github.com/thomasjteachey/ffpr-kit) this mod builds on (a
   submodule): the porter, the build/package/deploy tools, the harnesses. `kit/pr/PORTING.md`
   is the project's status and index, `kit/pr/MODDING.md` the tooling guide.
+- `bnw-rules/`: Brave New World's rules, for seeds made with "Use BNW rules" (`-bnw`). A private submodule: without
+  access to it, add `-p:SharedRules=false` to the plugin's build. Everything else works the same.
 - `pr/docs/wc.md`: this port's development log (what was built, tested and decided, by date).
 - No ROM and no game files: `pr/tools/wc_gamedata.py` + the kit's `pr_bundle.py` make the copies
   the mod works from on the player's machine at first start.
