@@ -4,11 +4,12 @@
 
 Each test runs the randomizer on an empty port folder (the game's tables stand for the seed's) with WC's flags as
 wc_run.py dumps them, and checks the result against BNW's own data (the overlay over the game's tables). Needs the
-game's data (prdata) and BNW's -bnw data (WC_BNW_DIR, else wc_seed.py's BNW_DIR); skipped without them.
+game's data (prdata) and BNW's -bnw data (WC_BNW_DIR, else wc_seed.py's DATA_DIR); skipped without them.
 """
 import collections
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -17,14 +18,17 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "tools"))
 import kitpath  # noqa: E402,F401
+import wc_bnw_overlay as O  # noqa: E402
+
+WC_SWITCH = os.path.join(HERE, "..", "plugin", "WcPlugin", "WcBnwRules.cs")
 
 try:
     import prdata as P
     import idmap as M
     import wc_bnw_random as R
     P.Table("ability")
-    BNW_DIR = os.environ.get("WC_BNW_DIR") or __import__("wc_seed").BNW_DIR
-    HAVE = os.path.exists(os.path.join(BNW_DIR, "overlay.json"))
+    DATA_DIR = os.environ.get("WC_BNW_DIR") or __import__("wc_seed").BNW_DIR
+    HAVE = os.path.exists(os.path.join(DATA_DIR, "overlay.json"))
 except Exception:  # noqa: BLE001
     HAVE = False
 
@@ -44,12 +48,24 @@ BOSSES = [36, 100, 256, 257, 259, 260, 262, 263, 264, 265, 266, 267, 268, 269, 2
 FINAL = [298, 343, 344, 345, 346, 347, 348, 349, 350, 351]
 
 
-def run(args, flags="-bnw", seed="unit", learners=None):
+def wc_prices():
+    """WC's own prices for vanilla's priceless items (data/item_custom_values.py), by SNES item id."""
+    data = os.path.join(os.path.dirname(os.path.dirname(HERE)), "mods", "worlds-collide", "data")
+    if not os.path.exists(os.path.join(data, "item_custom_values.py")):
+        raise unittest.SkipTest("needs the mods/worlds-collide submodule")
+    names = {}
+    with open(os.path.join(data, "item_names.py"), encoding="utf-8") as f:
+        exec(f.read(), names)   # noqa: S102  (plain dicts, without WC's args)
+    with open(os.path.join(data, "item_custom_values.py"), encoding="utf-8") as f:
+        return {str(names["name_id"][n]): int(v) for n, v in re.findall(r'name_id\["(.*?)"\]\s*:\s*(\d+)', f.read())}
+
+
+def run(args, flags="-bnw", seed="unit", learners=None, prices=None):
     port = tempfile.mkdtemp()
     try:
-        wc = {"args": dict(args, seed=seed), "esper_spell_tiers": TIERS, "chest_item_tiers": [], "item_custom_values": {},
+        wc = {"args": dict(args, seed=seed), "esper_spell_tiers": TIERS, "chest_item_tiers": [], "item_custom_values": prices or {},
               "bosses": BOSSES, "final_battle": FINAL}
-        r = R.BnwRandomizer(port, BNW_DIR, None, wc, flags)
+        r = R.BnwRandomizer(port, DATA_DIR, None, wc, flags)
         if learners:
             r.natural_learners = lambda: learners
         out = r.run()
@@ -73,8 +89,8 @@ def jobs(jg, gid):
 class BnwRandom(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        with open(os.path.join(BNW_DIR, "bnw_data.json"), encoding="utf-8") as f:
-            cls.bnw = json.load(f)
+        with open(os.path.join(DATA_DIR, "bnw_data.json"), encoding="utf-8") as f:
+            cls.theirs = json.load(f)
         cls.plain = run({})
 
     def espers(self, out):
@@ -82,7 +98,7 @@ class BnwRandom(unittest.TestCase):
 
     def test_no_flags_keeps_bnw(self):
         es = self.espers(self.plain)
-        for e in self.bnw["espers"]:
+        for e in self.theirs["espers"]:
             got = es[e["snes_id"]]
             self.assertEqual(got["user_status_ids"], e["user_status_ids"], e["name"])
             self.assertEqual([(s["ability_id"], s["sp"]) for s in got["spells"]],
@@ -110,11 +126,11 @@ class BnwRandom(unittest.TestCase):
 
     def test_shuffle_keeps_spells_and_costs(self):
         out = run({"esper_spells_shuffle": True})
-        before = collections.Counter((s["ability_id"], s["sp"]) for e in self.bnw["espers"] for s in e["spells"]
+        before = collections.Counter((s["ability_id"], s["sp"]) for e in self.theirs["espers"] for s in e["spells"]
                                      if isinstance(s.get("ability_id"), int))
         after = collections.Counter((s["ability_id"], s["sp"]) for e in out["espers"] for s in e["spells"])
         self.assertEqual(before, after)
-        self.assertEqual(sorted(len(e["spells"]) for e in self.bnw["espers"]), sorted(len(e["spells"]) for e in out["espers"]))
+        self.assertEqual(sorted(len(e["spells"]) for e in self.theirs["espers"]), sorted(len(e["spells"]) for e in out["espers"]))
         for e in out["espers"]:
             ids = [s["ability_id"] for s in e["spells"]]
             self.assertEqual(len(ids), len(set(ids)), e["name"])
@@ -123,7 +139,7 @@ class BnwRandom(unittest.TestCase):
     def test_random_spells_cost_bnw_sp(self):
         out = run({"esper_spells_random": [2, 4], "esper_spells_random_min": 2, "esper_spells_random_max": 4})
         bnw_sp = {}
-        for e in self.bnw["espers"]:
+        for e in self.theirs["espers"]:
             for s in e["spells"]:
                 if isinstance(s.get("ability_id"), int):
                     bnw_sp[s["ability_id"]] = min(bnw_sp.get(s["ability_id"], 99), s["sp"])
@@ -135,17 +151,17 @@ class BnwRandom(unittest.TestCase):
 
     def test_bonus_shuffle_moves_both_bonuses(self):
         out = run({"esper_bonuses_shuffle": True})
-        self.assertEqual(sorted(e["el_bonus"] for e in out["espers"]), sorted(e["el_bonus"] for e in self.bnw["espers"]))
+        self.assertEqual(sorted(e["el_bonus"] for e in out["espers"]), sorted(e["el_bonus"] for e in self.theirs["espers"]))
         key = lambda e: json.dumps(e["equip_bonus"], sort_keys=True)
-        self.assertEqual(sorted(map(key, out["espers"])), sorted(map(key, self.bnw["espers"])))
-        self.assertNotEqual([key(e) for e in out["espers"]], [key(e) for e in self.bnw["espers"]])
-        kinds = {e["el_bonus"]: e["el_bonus_text"] for e in self.bnw["espers"]}
+        self.assertEqual(sorted(map(key, out["espers"])), sorted(map(key, self.theirs["espers"])))
+        self.assertNotEqual([key(e) for e in out["espers"]], [key(e) for e in self.theirs["espers"]])
+        kinds = {e["el_bonus"]: e["el_bonus_text"] for e in self.theirs["espers"]}
         for e in out["espers"]:
             self.assertEqual(e["el_bonus_text"], kinds[e["el_bonus"]])
 
     def test_bonus_random_from_bnws_kinds(self):
         out = run({"esper_bonuses_random": True, "esper_bonuses_random_percent": 100})
-        equips = {json.dumps(e["equip_bonus"], sort_keys=True) for e in self.bnw["espers"] if e["equip_bonus_text"]}
+        equips = {json.dumps(e["equip_bonus"], sort_keys=True) for e in self.theirs["espers"] if e["equip_bonus_text"]}
         for e in out["espers"]:
             self.assertIn(e["el_bonus"], range(16))
             self.assertIn(json.dumps(e["equip_bonus"], sort_keys=True), equips)
@@ -337,16 +353,71 @@ class BnwRandom(unittest.TestCase):
         self.assertIn(343, bnw, "BNW's Nightshade Rage: Charm (kept without -rnc: test_no_flags_keeps_bnws_monsters)")
 
     def test_command_weapons(self):
-        self.assertEqual(self.plain["command_weapons"]["runic"]["seed"], self.bnw["command_weapons"]["runic"]["bnw"])
+        self.assertEqual(self.plain["command_weapons"]["runic"]["seed"], self.theirs["command_weapons"]["runic"]["bnw"])
         out = run({"swdtech_runic_all": True})
         for cmd in ("runic", "bushido"):
             self.assertGreater(len(out["command_weapons"][cmd]["seed"]), 80)
-            self.assertTrue(set(self.bnw["command_weapons"][cmd]["bnw"]) <= set(out["command_weapons"][cmd]["seed"]))
+            self.assertTrue(set(self.theirs["command_weapons"][cmd]["bnw"]) <= set(out["command_weapons"][cmd]["seed"]))
 
     def test_same_seed_same_game(self):
         flags = {"esper_spells_shuffle": True, "esper_bonuses_shuffle": True}
         self.assertEqual(run(flags)["espers"], run(flags)["espers"])
         self.assertNotEqual(run(flags)["espers"], run(flags, seed="other")["espers"])
+
+
+@unittest.skipUnless(HAVE, "needs the game's data and BNW's -bnw data")
+class Overlay(unittest.TestCase):
+    """The -bnw data itself (wc_bnw_overlay.build): what its rows name is there, and nothing in it changes a row a
+    normal seed wouldn't put back."""
+
+    @classmethod
+    def setUpClass(cls):
+        with open(os.path.join(DATA_DIR, "overlay.json"), encoding="utf-8") as f:
+            cls.ov = json.load(f)
+        with open(os.path.join(DATA_DIR, "bnw_data.json"), encoding="utf-8") as f:
+            cls.data = json.load(f)
+        cls.tables = cls.ov["tables"]
+
+    def test_the_rules_data_is_as_new_as_the_rules(self):
+        # keys BNW's rules read that an older data folder lacks (each has a fallback: the rule would just be off)
+        self.assertEqual(self.data.get("cancel_turn_on_cure"), [51, 97])
+        self.assertGreater(len(self.data.get("fractional_bosses", [])), 50)
+
+    def test_monsters_flag_groups_exist(self):
+        groups = {r["group_id"] for r in P.Table("monster_flag_group")}
+        groups |= {r["group_id"] for r in self.tables["monster_flag_group"].values()}
+        used = {r["monster_flag_group_id"] for r in self.tables["monster"].values() if "monster_flag_group_id" in r}
+        self.assertEqual(used - groups - {"0"}, set())
+
+    def test_only_new_rows_where_nothing_undoes_them(self):
+        import wc_live as L
+        for t, rows in self.tables.items():
+            if t not in L.MANAGED_TABLES:
+                self.assertEqual({int(k) for k in rows} & set(P.Table(t).rows), set(), t)
+
+    def test_mana_battery_has_its_own_effect_row(self):
+        row = self.tables["item"]["36"]["battle_effect_asset_id"]
+        self.assertEqual(row, str(127 + O.EFFECT_OFFSET))
+        self.assertEqual(self.tables["battle_effect_asset"][row]["asset_name"], "ef_ff6_rasp")
+        with open(WC_SWITCH, encoding="utf-8") as f:
+            self.assertIn(f"EffectOffset = {O.EFFECT_OFFSET};", f.read())
+
+    def test_staged_fights_keep_the_seeds_ai(self):
+        for e in O.STAGED:
+            self.assertNotIn(e, self.ov["ai_slots"])
+            self.assertNotIn(str(O.AI_BASE + e), self.tables["monster_ai_script"])
+            self.assertNotIn("script_id", self.tables["monster"].get(str(e + 1), {}))
+            self.assertNotIn(e, self.data["snes_ai"]["plugin"])
+        self.assertEqual(set(self.data["snes_ai"]["plugin"]), set(self.ov["ai_slots"]), "every other script has its slot")
+
+
+class Switched(unittest.TestCase):
+    def test_every_switched_module_has_its_switch(self):
+        # the kit modules bnw-rules' tools/gates.py leaves to the host (its SWITCHED)
+        with open(WC_SWITCH, encoding="utf-8") as f:
+            wc = f.read()
+        self.assertTrue(re.search(r"EffectLooks\.Use\(harmony, on \?", wc))
+        self.assertIn("SwitchLooks(On);", wc)
 
 
 @unittest.skipUnless(HAVE, "needs the game's data and BNW's -bnw data")
@@ -356,7 +427,7 @@ class Relocate(unittest.TestCase):
 
     def test_port_rows_move_with_their_references(self):
         import wc_bnw_overlay as O
-        with open(os.path.join(BNW_DIR, "overlay.json"), encoding="utf-8") as f:
+        with open(os.path.join(DATA_DIR, "overlay.json"), encoding="utf-8") as f:
             ov = json.load(f)
         t = {n: (P.Table(n), set()) for n in ("condition_group", "function_group", "ability", "armor", "job_group")}
         cg, fg, ab, ar = (t[n][0] for n in ("condition_group", "function_group", "ability", "armor"))
@@ -384,6 +455,39 @@ class Relocate(unittest.TestCase):
         ov_rows = {int(k) for k in ov["tables"]["condition_group"]}
         got = sorted(r["condition_id"] for rid, r in cg.rows.items() if r["group_id"] == str(ng) and rid not in ov_rows)
         self.assertEqual(got, sorted(members), "the group's rows clear of BNW's ids")
+
+
+@unittest.skipUnless(HAVE, "needs the game's data")
+class Prices(unittest.TestCase):
+    def buy(self, out):
+        got = {}
+        for i in range(255):
+            m = M.item(i)
+            row = out["tables"][m[0]].rows.get(m[1]) if m and m[0] in out["tables"] else None
+            if row is not None:
+                got[i] = int(row.get("buy") or 0)
+        return got
+
+    def test_no_priceless_items(self):
+        """-npi: no shop gives a BNW item away (the user's Deck, 2026-12-27: Magic Cube, Leo's Crest, Gum Pod at 0 GP)."""
+        prices = wc_prices()
+        got = self.buy(run({"no_priceless_items": True}, prices=prices))
+        self.assertEqual([i for i, p in got.items() if p <= 2], list(R.ABSENT), "only the slots no seed gives")
+        self.assertEqual([i for i in R.PRICELESS if str(i) in prices], [], "WC has its own price")
+
+    def test_loot_skips_the_empty_slots(self):
+        """Steals and drops never give one of the slots BNW left empty."""
+        r = run({})["r"]
+        self.assertEqual([i for i in R.ABSENT if M.item_content(i) in r._loot_pool()], [])
+
+    def test_priced_items_keep_their_price(self):
+        out = run({"no_priceless_items": True}, prices=wc_prices())
+        r, got = out["r"], self.buy(out)
+        for i, p in got.items():
+            table, rid = M.item(i)
+            base = int(r.T.base(table).rows[rid].get("buy") or 0)
+            if base > 2:
+                self.assertEqual(p, base, f"SNES item {i}")
 
 
 if __name__ == "__main__":

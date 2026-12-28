@@ -16,7 +16,9 @@ namespace WorldsCollide.PR
     //    Attack only, the Genji Glove's while dual wielding). Config [Battle] GenjiGlove picks SNES / PR / None;
     //  * Suplex misses the monsters that can't be suplexed (SnesSuplex: the SNES's monster byte $13 bit 2; the PR's
     //    Suplex never misses for it). WC never changes the bit (its data/enemy.py only reads it back), so vanilla's list,
-    //    with the PR's Coliseum copies of those monsters (ids 500+: SnesSuplexRules.VanillaWithCopies).
+    //    with the PR's Coliseum copies of those monsters (ids 500+: SnesSuplexRules.VanillaWithCopies);
+    //  * a strike on one's own side never rolls a critical (OwnSideCriticals, C2/33FC; the PR doubles 1 in 32). BNW's
+    //    rules want it too, so it stays on for -bnw.
     // WcTest "check=snes_rules" plays them in a real battle. A -prc seed turns them all off (WcPrCombat: the PR's rules;
     // its hit-rate lists switch there).
     static class WcSnesRules
@@ -34,6 +36,7 @@ namespace WorldsCollide.PR
                 Name = "WC", Offering = true, Genji = Genji,
                 Enabled = () => Plugin.WcMode && WcSeeds.Active != null && !WcBnwRules.On && !WcPrCombat.On,
             });
+            OwnSideCriticals.Apply(h, "[wc]", () => Plugin.WcMode && WcSeeds.Active != null && !WcPrCombat.On);
             SnesSuplex.Apply(h, new SnesSuplexMod
             {
                 Name = "WC", NoSuplex = SnesSuplexRules.VanillaWithCopies,

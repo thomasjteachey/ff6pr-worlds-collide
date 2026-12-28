@@ -11,7 +11,9 @@ doesn't sync them). Seeds match the website's for the same seed and flags.
 Download `WorldsCollide-PR.zip` from the [latest release](../../releases/latest) and follow its
 README. Install these two first, once, into the game folder (the one with `FINAL FANTASY VI.exe`):
 
-1. [BepInEx 6](https://builds.bepinex.dev/projects/bepinex_be) for Unity IL2CPP, x64 (a bleeding-edge build).
+1. BepInEx 6 for Unity IL2CPP, the **win-x64** build, on Steam Deck and Linux too (the game is a Windows
+   program there as well, and the linux-x64 build can't load into it). The mod is made with
+   [6.0.0-be.697 win-x64](https://builds.bepinex.dev/projects/bepinex_be/697/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.697%2B5362580.zip).
 2. [Magicite](https://github.com/Silvris/Magicite/releases), the Pixel Remaster mod loader: extract its
    zip into the game folder, so `Magicite.dll` ends up in `BepInEx/plugins`. **Don't skip it:**
    without Magicite seeds still generate but change nothing in the game (the Worlds Collide screen
@@ -73,6 +75,9 @@ and of the week on the Seed page (`daily-YYYY-MM-DD` / `weekly-YYYY-Www` with a 
 so anyone can race them and compare the hash); and a practice mode (Track > Practice: warps,
 World of Ruin, checks done / not done, boss refights; it marks the run as practice).
 
+The world map names every place from the start, in the map menu's list and as bright points on both maps, so you can see
+where to go. Figaro Castle is named where it stands.
+
 Checks on the map: turn on **Track > Checks > Show checks on the map** to get a yellow dot on the
 world map, on the minimap and on the map menu, at each place with a check you can do now. It follows
 the Track menu's own rules: with character gating, a character's checks get dots once you find that
@@ -103,6 +108,8 @@ connection. Choose **New Game** for a fresh run, or load a save for the same see
 - `kit/`: the [modding kit](https://github.com/thomasjteachey/ffpr-kit) this mod builds on (a
   submodule): the porter, the build/package/deploy tools, the harnesses. `kit/pr/PORTING.md`
   is the project's status and index, `kit/pr/MODDING.md` the tooling guide.
+- `bnw-rules/`: Brave New World's rules, for seeds made with "Use BNW rules" (`-bnw`). A private submodule: without
+  access to it, add `-p:SharedRules=false` to the plugin's build. Everything else works the same.
 - `pr/docs/wc.md`: this port's development log (what was built, tested and decided, by date).
 - No ROM and no game files: `pr/tools/wc_gamedata.py` + the kit's `pr_bundle.py` make the copies
   the mod works from on the player's machine at first start.

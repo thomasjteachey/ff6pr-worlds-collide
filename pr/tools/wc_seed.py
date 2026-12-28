@@ -519,6 +519,11 @@ def generate(a, flags, out):
     dump = os.path.join(work, "wc_events.json")
     # the port's flags go into WC's seeding and hash (wc_run.py): -bnw / -prc seeds get their own hash
     os.environ["WC_PORT_FLAGS"] = port_flags_of(flags)
+    # BNW left some of vanilla's items empty: WC deals others for them (tools/wc_absent_items.py)
+    bnw = "-bnw" in shlex.split(flags)
+    import wc_absent_items
+    import wc_bnw_overlay, wc_bnw_random  # noqa: E401
+    os.environ[wc_absent_items.ENV] = " ".join(map(str, wc_bnw_random.ABSENT if bnw else ()))
     wc_out = run([sys.executable, os.path.join(HERE, "wc_run.py"), dump, "-i", P.VANILLA_ROM, "-o", rom, "-s", a.seed]
                  + shlex.split(wc_flags_only(flags)), WC, log)
     if ROMFREE:
@@ -546,7 +551,6 @@ def generate(a, flags, out):
     # this run's own port folder (it was the shared mods/WCSeed: two generations at once ported into
     # one folder and the first to finish deleted it under the other); same drive as out: files move
     port_dir = os.path.join(work, "port")
-    bnw = "-bnw" in shlex.split(flags)
     port_in_process(rom, name, log, port_dir, status_links=[] if bnw else None, flags=flags, tiers=tiers)
     import port_ai
     snes_ai = getattr(port_ai.port, "snes_ai", None)
@@ -557,7 +561,6 @@ def generate(a, flags, out):
     wc_npcs.apply(npc_dump, shlex.split(wc_flags_only(flags)), port_dir, lambda m: log.write(m + "\n"))
     if bnw:
         say("laying Brave New World's rules over the seed")
-        import wc_bnw_overlay
         if not os.path.exists(os.path.join(BNW_DIR, "overlay.json")):
             say(f"error: BNW's data for -bnw isn't installed ({BNW_DIR})")
             raise SystemExit(1)
@@ -565,7 +568,6 @@ def generate(a, flags, out):
         # BNW is the base game: WC's flags randomize BNW's version of what they randomize (tools/wc_bnw_random.py);
         # the espers go to the plugin as the seed's own esper section (BNW's rules load it while the seed is active)
         say("randomizing Brave New World's espers, magic and gear")
-        import wc_bnw_random
         wcdata = os.path.splitext(dump)[0] + "_args.json"
         if not os.path.exists(wcdata):
             say("error: WC's flags weren't recorded (wc_run.py), needed for -bnw")
@@ -585,8 +587,10 @@ def generate(a, flags, out):
     os.makedirs(out)
     port_master = os.path.join(port_dir, *L.MASTER_PATH.split("/"))
     port_tables = sorted(f[:-4] for f in os.listdir(port_master) if f.endswith(".csv")) if os.path.isdir(port_master) else []
-    # -bnw's monster_asset rows (BNW's pictures) are new ids that only this seed's monster rows name: nothing to undo
-    extra = [t for t in port_tables if t not in L.MANAGED_TABLES and t != "monster_asset"]
+    # -bnw's monster_asset (BNW's pictures), monster_flag_group and battle_effect_asset rows are new ids that only this
+    # seed's rows name: nothing to undo
+    extra = [t for t in port_tables if t not in L.MANAGED_TABLES and
+             t not in ("monster_asset", "monster_flag_group", "battle_effect_asset")]
     if extra:
         log.write(f"WARNING: tables outside wc_live.MANAGED_TABLES: {extra} (a later seed won't undo them)\n")
     tables = {}
