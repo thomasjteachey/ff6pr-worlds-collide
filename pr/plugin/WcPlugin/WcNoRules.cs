@@ -42,5 +42,6 @@ namespace WorldsCollide.PR
     static partial class WcTest
     {
         static List<(float, Func<bool>)> RulesPlan(string name) => null;
+        static bool SharedRulesOn => false;
     }
 }
