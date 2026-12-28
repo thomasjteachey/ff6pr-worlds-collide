@@ -4344,8 +4344,9 @@ if (name == "enemy_ai") return Plan_enemy_ai(name);
                             if (terra != null && WcEvents.IsRecruited(1))
                             {
                                 bool Has(int id) => WcSkills.Knows(terra, id);
-                                Check(WcObjectives.MagitekBasic.All(Has) && !WcObjectives.MagitekTerra.Any(Has),
-                                      $"Terra's Magitek moves are WC's basic 4: [{string.Join(" ", WcObjectives.MagitekBasic.Concat(WcObjectives.MagitekTerra).Where(Has))}]");
+                                var basic = SharedRulesOn ? new[] { 218, 222 } : WcObjectives.MagitekBasic;   // (theirs: Tek Laser, Heal Force)
+                                Check(WcObjectives.MagitekBasic.Where(Has).SequenceEqual(basic) && !WcObjectives.MagitekTerra.Any(Has),
+                                      $"Terra's Magitek moves are the basic {basic.Length}: [{string.Join(" ", WcObjectives.MagitekBasic.Concat(WcObjectives.MagitekTerra).Where(Has))}]");
                             }
                             // research (MagiTek as a normal command): the Magitek moves (abilities 218-225)
                             // each owned character has at the start, and its commands
