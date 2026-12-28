@@ -14,6 +14,10 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
     clone of this public repository skips it). `-p:SharedRules=false` builds without the rules (`WcNoRules.cs`); without that
     switch an empty `bnw-rules/` stops the build, so a release can't leave them out unnoticed.
   - The rest of WC reaches BNW's rules through `WcBnwRules` alone.
+  - **The -bnw data comes with it:** packing WC (`pr/modkit.json`, `post_plugin_build`) runs `tools/wc_bnw_overlay.py make`,
+    which builds `build/wc-bnw/bnw` from Brave New World's newest GitHub release and the two ROMs. `BNW_PACKAGE` names another
+    package (a zip or an installed copy), `BNW_ROM` the ROM. `test_wc_bnw_random.Overlay`, run with `WC_BNW_DIR` on that
+    folder, fails on data older than the rules.
 - 2026-12-27: **The Coliseum's menu as in SNES WC** (issue 109). With `-crm` the wager list has one item to bet a line and its
   prize beside it (`menus/coliseum.py`), a prize `-crvr` hides as question marks. It replaces the description's "Prize:" line of
   2026-12-17. With or without `-crm`, a bet is final, as on the SNES: the fighter screen, where the opponent shows, has no way
@@ -51,14 +55,7 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
     on a callback it can't gate or a kit module installed as a whole that nobody switches (SWITCHED: `EffectLooks`, which
     `WcBnwRules.Switch` turns on and off with the rules).
   - **The -bnw data is made, not in git, and each release used to carry over the last one's** (`BepInEx/WorldsCollide/bnw`,
-    built 12-17). After BNW's data changes, make it again from a BNW release as installed, into the workshop's `pr/build/wc-bnw/bnw`.
-    package_mod.py doesn't pack it: the release's own packaging step puts it in the zip, from there and not from the last
-    zip. New rules with the old data run on their fallbacks (`test_wc_bnw_random.Overlay` fails on such a folder: run it
-    with WC_BNW_DIR on the one about to ship):
-
-        python tools/wc_bnw_overlay.py build <BNW's Magicite/BraveNewWorld> <BNW's bnw_data.json> build/wc-bnw/bnw
-        python tools/wc_bnw_overlay.py monsters <vanilla ROM> <BNW ROM> build/wc-bnw/bnw
-
+    built 12-17). New rules with the old data run on their fallbacks. Packing WC makes it now (the entry above).
   - **Only new rows in tables no seed puts back** (`battle_effect_asset`, `monster_flag_group`): BNW's go in past
     EFFECT_OFFSET / FLAG_GROUP_OFFSET, so a normal seed played next in the same session finds the game's own.
   - **Four fights keep the seed's AI** (`STAGED`): BNW ends Ultros on Esper Mountain by Sketch alone, once Relm has come, and
