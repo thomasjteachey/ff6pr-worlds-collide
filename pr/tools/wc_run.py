@@ -195,6 +195,10 @@ def main():
         import wc_romfree
         for name, fn in wc_romfree.patches(rom=mode == "1").items():
             patches[name] = chain(fn, patches.get(name))
+    import wc_absent_items
+    if wc_absent_items.absent():                    # items the seed's game doesn't have (wc_seed.py)
+        for name, fn in wc_absent_items.patches(wc_absent_items.absent()).items():
+            patches[name] = chain(fn, patches.get(name))
     for name, fn in EXTRA_PATCHES.items():          # tools/wc_trace.py's
         patches[name] = chain(fn, patches.get(name))
 
