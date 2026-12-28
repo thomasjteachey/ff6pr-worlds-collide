@@ -14,6 +14,8 @@ scripts every seed shares) and the seed's own folder (tools/wc_seed.py). The aud
   tests      tests/test_wc.py, tests/test_wc_romfree.py (the base: once)
   state      tools/wc_state_audit.py: state a cut scene leaves set (WC-CUT gates; the rest is listed)
   scenes     tools/wc_scene_audit.py: story scenes a WC game can still start
+  damage     the kit's (rom-judge.md): what every attack deals in the port against what the seed's own SNES ROM makes of
+             it, run from its battle code. On the seeds marked "rom", which are made from the ROM and keep the result
   npc-anim   tools/wc_npc_anim_audit.py: an animation a re-skinned check NPC can't play
 """
 import json
@@ -27,12 +29,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PR = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import kitpath  # noqa: E402,F401  (the modding kit's tools, when it's this repository's kit/ submodule)
-from audit import checks, gate, lint, model  # noqa: E402
+from audit import checks, ff6, gate, lint, model  # noqa: E402
 
 SEEDS = [
-    {"name": "cup-a", "seed": "audit-a", "preset": "moogle cup", "flags": "-sl"},
+    {"name": "cup-a", "seed": "audit-a", "preset": "moogle cup", "flags": "-sl", "rom": True},
     {"name": "cup-b", "seed": "audit-b", "preset": "moogle cup", "flags": "-sl"},
-    {"name": "atma-a", "seed": "audit-c", "preset": "atma series s1", "flags": "-sl"},
+    {"name": "atma-a", "seed": "audit-c", "preset": "atma series s1", "flags": "-sl", "rom": True},
     {"name": "atma-b", "seed": "audit-d", "preset": "atma series s1", "flags": "-sl"},
 ]
 STATIC = ("wc_events.py", "wc_live.py", "wc_npcs.py")      # what the static part is made from
@@ -42,12 +44,17 @@ WORK = os.path.join(PR, "build", "audit")
 def make(spec, dest):
     """One seed folder, as the in-game generator makes it (ROM-free when the shipped base data is there)."""
     env = dict(os.environ, PYTHONIOENCODING="utf-8")
-    if os.path.exists(os.path.join(PR, "data", "wc_base.bin")):
+    put_rom = None
+    if spec.get("rom"):
+        env["FF6_WC_ROMFREE"], put_rom = "0", ff6.keep_rom(dest, env)
+    elif os.path.exists(os.path.join(PR, "data", "wc_base.bin")):
         env["FF6_WC_ROMFREE"] = "1"
     p = subprocess.run([sys.executable, "-B", "-X", "utf8", os.path.join(HERE, "wc_seed.py"), "--seed", spec["seed"],
                         "--preset", spec["preset"], "--flags=" + spec["flags"], "--out", dest], cwd=PR, env=env)
     if p.returncode:
         raise SystemExit(f"wc_seed.py: exit {p.returncode}")
+    if put_rom:
+        put_rom()
 
 
 def static_part():
@@ -119,6 +126,7 @@ PROFILE = gate.Profile(
     "worlds-collide", __file__, PR, SEEDS, make, open_port,
     audits={
         "lint": lint.run,
+        "damage": ff6.seed_damage(),
         "generator": checks.log_clean("generator", "generate.log"),
         "xref": checks.unittests("xref", "tests.test_wc_xref", cwd=PR,
                                  env={"FF6_XREF_SEED": "{seed}", "FF6_XREF_FLAGS": "{flags}"}),
