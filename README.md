@@ -100,12 +100,11 @@ connection. Choose **New Game** for a fresh run, or load a save for the same see
 
 ## Build
 
-Needs Windows, FF6 PR with BepInEx 6 and Magicite installed, the .NET 9 SDK, Python 3.12, and the US
+Needs Windows, FF6 PR with BepInEx 6 and Magicite installed, the .NET SDK (8 or newer), Python 3.12, and the US
 v1.0 SNES ROM (`rom/vanilla/Final Fantasy III (USA).sfc`, for WC's data tables; never shipped).
 
 The plugin runs on .NET 6 (BepInEx's runtime), but its source and the kit's are C# 12, so the .NET 6 and 7
-SDKs can't build it. The .NET 8 SDK is the oldest that can. The .NET 10 SDK and newer don't work yet: they
-default to C# 14, where `Reverse()` on an array returns nothing.
+SDKs can't build it: use the .NET 8 SDK or newer.
 
     git clone --recurse-submodules <this repo>
     cd pr && python -m venv .venv && .venv/Scripts/pip install -r requirements.txt
