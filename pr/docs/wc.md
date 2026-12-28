@@ -4,6 +4,20 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
 
 ## Live progress (newest first)
 
+- 2026-12-27: **`-bnw` compiles BNW's own source; nothing is synced any more.** BNW's rules moved to a repository of their own,
+  `ff6pr-bnw-rules` (private), which Brave New World and Worlds Collide both have as their `bnw-rules/` submodule. The
+  generated copy (`pr/plugin/BnwRules`) and its sync tool are gone. This brings `-bnw` from the sync of 01f9224 to BNW main
+  9114dee, everything in the entry below and what BNW has merged since included.
+  - The gate each hook needs (`if (!BnwGate.Active) return`) is in that source, and its `tools/gates.py` (its CI) fails on a
+    rule without one.
+  - Check it out with `git submodule update --init --checkout bnw-rules` (`update = none`: a plain `--recurse-submodules`
+    clone of this public repository skips it). `-p:SharedRules=false` builds without the rules (`WcNoRules.cs`); without that
+    switch an empty `bnw-rules/` stops the build, so a release can't leave them out unnoticed.
+  - The rest of WC reaches BNW's rules through `WcBnwRules` alone.
+  - **The -bnw data comes with it:** packing WC (`pr/modkit.json`, `post_plugin_build`) runs `tools/wc_bnw_overlay.py make`,
+    which builds `build/wc-bnw/bnw` from Brave New World's newest GitHub release and the two ROMs. `BNW_PACKAGE` names another
+    package (a zip or an installed copy), `BNW_ROM` the ROM. `test_wc_bnw_random.Overlay`, run with `WC_BNW_DIR` on that
+    folder, fails on data older than the rules.
 - 2026-12-27: **The Coliseum's menu as in SNES WC** (issue 109). With `-crm` the wager list has one item to bet a line and its
   prize beside it (`menus/coliseum.py`), a prize `-crvr` hides as question marks. It replaces the description's "Prize:" line of
   2026-12-17. With or without `-crm`, a bet is final, as on the SNES: the fighter screen, where the opponent shows, has no way
@@ -33,6 +47,22 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
   - With two weapons, the left hand struck with the right hand's weapon effects and Battle Power. Now each has its own.
   - The +25% magic was right. These are rules of the plugin, not of the seed: seeds made before play right too.
   - `BnwRules` is synced from BNW 01f9224: the BNW commit of the last sync (094e44d) and this fix, nothing else.
+- 2026-12-27: **`-bnw` is up to date with Brave New World 0.26.140** (ef5735e; the copy was from 12-17). Players of -bnw seeds get BNW's Morph, summed damage increments, the boss rule for fractional
+  spells, the 9999 cap on HP-based hits, cured Dance/Rage cancelling the queued turn, Mana Battery's own animation and the
+  readable esper menu; new seeds also get BNW's current data (Magitek, the last battle's AI, monster bits, texts).
+  - **The gate had a hole:** the sync never looked at `BnwHost.cs`, so an on/off predicate BNW hands a kit module there
+    (`SnesHpAmountCap`, `SnesUndeadAbsorb`) ran in normal seeds too. `gate_host` puts the gate into each, and the check fails
+    on a callback it can't gate or a kit module installed as a whole that nobody switches (SWITCHED: `EffectLooks`, which
+    `WcBnwRules.Switch` turns on and off with the rules).
+  - **The -bnw data is made, not in git, and each release used to carry over the last one's** (`BepInEx/WorldsCollide/bnw`,
+    built 12-17). New rules with the old data run on their fallbacks. Packing WC makes it now (the entry above).
+  - **Only new rows in tables no seed puts back** (`battle_effect_asset`, `monster_flag_group`): BNW's go in past
+    EFFECT_OFFSET / FLAG_GROUP_OFFSET, so a normal seed played next in the same session finds the game's own.
+  - **Four fights keep the seed's AI** (`STAGED`): BNW ends Ultros on Esper Mountain by Sketch alone, once Relm has come, and
+    WC takes her arrival out, so its script could leave a fight without an end. The others are formations WC doesn't have.
+  - Tests: test_wc_bnw_random (`Overlay`, `Switched`); in game WcTest `bnw_rules` (the new rules on, off, on
+    again), `rules_off` (a normal seed has none of them), `bnw_tower`; harness `wcseed <seed> <preset> -bnw` makes a seed with
+    extra flags, so one session can go from a normal seed to a -bnw one and back.
 - 2026-12-26: **Four places checked for the right world.** Against SNES WC's source and ROM and in the game:
   - **The auction (`auction_house.py`), fixed:** the World of Ruin's Jidoor (map 288) has its own copies of sc_e_0422/0423, byte
     for byte the World of Balance's; only map 111's were changed, so the ruined world's house said "Today's auction is over."
@@ -123,8 +153,7 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
   tools/wc_bnw_overlay.py lays BNW's changed cells over the seed: monsters (not their pictures), AI scripts (327 slots),
   abilities, items, weapons, armor, statuses, groups, growth, EXP, constants, learning, character base stats (not
   for a character BNW leaves out: Gogo has 0 HP there) and 1483 system text lines (data: BepInEx/WorldsCollide/bnw,
-  built from a BNW install). In the plugin, BNW's own source (pr/plugin/BnwRules, synced from the workshop by
-  tools/wc_bnw_sync.py) is compiled in with BNW_RULES_SWITCH: every BNW hook checks BnwGate.Active, which
+  built from a BNW install). In the plugin, BNW's own source (the bnw-rules/ submodule) is compiled in with BNW_RULES_SWITCH: every BNW hook checks BnwGate.Active, which
   WcBnwRules sets from the active seed's flags each frame (BnwHost.SetActive: ATB numbers, status clock, hit
   rates, esper store; item effects, relic constants and command weapons stay until a restart after leaving a
   -bnw seed). WC's steal, SwdTech, relic penalty, Suplex and esper bonus/equip rules stand down while it's on, and
