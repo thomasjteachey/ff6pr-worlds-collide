@@ -10,7 +10,8 @@ namespace WorldsCollide.PR
     //    on the SNES clock), SnesAutobattle;
     //  * WcSwdTech: Bushido charges as the PR's chant, not SNES WC's gauge;
     //  * WcSnesRules: Umaro's attack odds and the thrown Mog's critical, the x1.25 hit-rate statuses (the PR's list
-    //    with Charm), the Offering / Genji Glove penalties, Suplex's misses.
+    //    with Charm), the Offering / Genji Glove penalties, Suplex's misses,
+    //    no criticals on one's own side.
     // The seed itself is the same as without it (the generator only takes the flag out before WC runs): WC's monsters,
     // their SNES scripts (WcEnemyAi), ability scaling, steals, rewards and the rest stay WC's, and so do the kit's fixes
     // that aren't SNES rules (AutoTargets, ThrowRecovery, SnesEquipmentMax). -bnw wins over it: BNW's rules are built

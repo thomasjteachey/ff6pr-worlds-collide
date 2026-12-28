@@ -142,7 +142,7 @@ namespace WorldsCollide.PR
                 // (the porter's linked statuses) leaves another piece's Auto-Regen on
                 ("worn statuses", h => PrKit.Ff6.EquipmentConditionPriority.Apply(h, () => WcMode, allWorn: true)),
                 ("ability sort", h => { if (WcMode) AbilitySorting(h); }),
-                ("ability scaling", WcAbilityScaling.Patch), ("atb", SnesAtb.Patch), ("status ticks", SnesStatusTicks.Patch), ("encounters", WcEncounters.Patch), ("entrances", WcEntrances.Patch), ("warp", WcWarp.Patch), ("minimap", WcMinimap.Patch), ("enemy ai", WcEnemyAi.Patch),
+                ("ability scaling", WcAbilityScaling.Patch), ("atb", SnesAtb.Patch), ("status ticks", SnesStatusTicks.Patch), ("encounters", WcEncounters.Patch), ("entrances", WcEntrances.Patch), ("warp", WcWarp.Patch), ("minimap", WcMinimap.Patch), ("map places", WcMapPlaces.Patch), ("enemy ai", WcEnemyAi.Patch),
                 ("snes rules", WcSnesRules.Patch), ("join levels", WcJoinLevels.Patch), ("swdtech", WcSwdTech.Patch),
                 ("bnw rules", WcBnwRules.Patch),   // last: BNW's rules keep WC's kit settings for when they're off (-bnw)
             })
@@ -157,7 +157,7 @@ namespace WorldsCollide.PR
             L.LogInfo($"Worlds Collide {defs.WcVersion}: {defs.Flags.Count} flags, {defs.Presets.Count} presets; generator: " +
                       (err ?? $"{py} {script}"));
             AddComponent<WcRunner>();
-            AddComponent<BraveNewWorld.PR.BnwRunner>();   // BNW's per-frame checks, only while its rules are on (-bnw)
+            WcBnwRules.AddRunner(this);   // BNW's per-frame checks, only while its rules are on (-bnw)
             Lap("runner");
             L.LogInfo($"[wc] load: {loadClock.Elapsed.TotalSeconds:0.00} s (ms: {laps}); {Deferred.Count} parts wait for the first frames");
         }

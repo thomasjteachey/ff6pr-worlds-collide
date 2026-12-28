@@ -45,7 +45,9 @@ their seed. Seeds match the website's for the same seed and flags.
 Download `WorldsCollide-PR.zip` from the [latest release](../../releases/latest) and follow its
 README. Install these two first, once, into the game folder (the one with `FINAL FANTASY VI.exe`):
 
-1. [BepInEx 6](https://builds.bepinex.dev/projects/bepinex_be) for Unity IL2CPP, x64 (a bleeding-edge build).
+1. BepInEx 6 for Unity IL2CPP, the **win-x64** build, on Steam Deck and Linux too (the game is a Windows
+   program there as well, and the linux-x64 build can't load into it). The mod is made with
+   [6.0.0-be.697 win-x64](https://builds.bepinex.dev/projects/bepinex_be/697/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.697%2B5362580.zip).
 2. [Magicite](https://github.com/Silvris/Magicite/releases), the Pixel Remaster mod loader: extract its
    zip into the game folder, so `Magicite.dll` ends up in `BepInEx/plugins`. **Don't skip it:**
    without Magicite seeds still generate but change nothing in the game (the Worlds Collide screen
