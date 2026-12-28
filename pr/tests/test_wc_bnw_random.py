@@ -9,6 +9,7 @@ game's data (prdata) and BNW's -bnw data (WC_BNW_DIR, else wc_seed.py's BNW_DIR)
 import collections
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -44,10 +45,22 @@ BOSSES = [36, 100, 256, 257, 259, 260, 262, 263, 264, 265, 266, 267, 268, 269, 2
 FINAL = [298, 343, 344, 345, 346, 347, 348, 349, 350, 351]
 
 
-def run(args, flags="-bnw", seed="unit", learners=None):
+def wc_prices():
+    """WC's own prices for vanilla's priceless items (data/item_custom_values.py), by SNES item id."""
+    data = os.path.join(os.path.dirname(os.path.dirname(HERE)), "mods", "worlds-collide", "data")
+    if not os.path.exists(os.path.join(data, "item_custom_values.py")):
+        raise unittest.SkipTest("needs the mods/worlds-collide submodule")
+    names = {}
+    with open(os.path.join(data, "item_names.py"), encoding="utf-8") as f:
+        exec(f.read(), names)   # noqa: S102  (plain dicts, without WC's args)
+    with open(os.path.join(data, "item_custom_values.py"), encoding="utf-8") as f:
+        return {str(names["name_id"][n]): int(v) for n, v in re.findall(r'name_id\["(.*?)"\]\s*:\s*(\d+)', f.read())}
+
+
+def run(args, flags="-bnw", seed="unit", learners=None, prices=None):
     port = tempfile.mkdtemp()
     try:
-        wc = {"args": dict(args, seed=seed), "esper_spell_tiers": TIERS, "chest_item_tiers": [], "item_custom_values": {},
+        wc = {"args": dict(args, seed=seed), "esper_spell_tiers": TIERS, "chest_item_tiers": [], "item_custom_values": prices or {},
               "bosses": BOSSES, "final_battle": FINAL}
         r = R.BnwRandomizer(port, BNW_DIR, None, wc, flags)
         if learners:
@@ -384,6 +397,39 @@ class Relocate(unittest.TestCase):
         ov_rows = {int(k) for k in ov["tables"]["condition_group"]}
         got = sorted(r["condition_id"] for rid, r in cg.rows.items() if r["group_id"] == str(ng) and rid not in ov_rows)
         self.assertEqual(got, sorted(members), "the group's rows clear of BNW's ids")
+
+
+@unittest.skipUnless(HAVE, "needs the game's data")
+class Prices(unittest.TestCase):
+    def buy(self, out):
+        got = {}
+        for i in range(255):
+            m = M.item(i)
+            row = out["tables"][m[0]].rows.get(m[1]) if m and m[0] in out["tables"] else None
+            if row is not None:
+                got[i] = int(row.get("buy") or 0)
+        return got
+
+    def test_no_priceless_items(self):
+        """-npi: no shop gives a BNW item away (the user's Deck, 2026-12-27: Magic Cube, Leo's Crest, Gum Pod at 0 GP)."""
+        prices = wc_prices()
+        got = self.buy(run({"no_priceless_items": True}, prices=prices))
+        self.assertEqual([i for i, p in got.items() if p <= 2], list(R.ABSENT), "only the slots no seed gives")
+        self.assertEqual([i for i in R.PRICELESS if str(i) in prices], [], "WC has its own price")
+
+    def test_loot_skips_the_empty_slots(self):
+        """Steals and drops never give one of the slots BNW left empty."""
+        r = run({})["r"]
+        self.assertEqual([i for i in R.ABSENT if M.item_content(i) in r._loot_pool()], [])
+
+    def test_priced_items_keep_their_price(self):
+        out = run({"no_priceless_items": True}, prices=wc_prices())
+        r, got = out["r"], self.buy(out)
+        for i, p in got.items():
+            table, rid = M.item(i)
+            base = int(r.T.base(table).rows[rid].get("buy") or 0)
+            if base > 2:
+                self.assertEqual(p, base, f"SNES item {i}")
 
 
 if __name__ == "__main__":
