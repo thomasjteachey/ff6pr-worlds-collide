@@ -523,6 +523,8 @@ def generate(a, flags, out):
                  + shlex.split(wc_flags_only(flags)), WC, log)
     if ROMFREE:
         S.MEMORY[os.path.abspath(rom)] = S.rom_bytes(rom)   # WC's working bytes, for the port
+    elif os.environ.get("FFPR_KEEP_ROM"):       # tools/wc_audit.py: its damage audit runs this seed's battle code
+        shutil.copyfile(rom, os.environ["FFPR_KEEP_ROM"])
     # natural_lv1: a Terra learner's level-1 spell has its learning row (port_spells.py; WcSpells
     # keeps the PR's built-in Cure for a learner Terra only in seeds made before that)
     info = {"seed": a.seed, "flags": flags.strip(), "preset": a.preset, "hash": "", "natural_lv1": True}
