@@ -73,6 +73,9 @@ and of the week on the Seed page (`daily-YYYY-MM-DD` / `weekly-YYYY-Www` with a 
 so anyone can race them and compare the hash); and a practice mode (Track > Practice: warps,
 World of Ruin, checks done / not done, boss refights; it marks the run as practice).
 
+The world map names every place from the start, in the map menu's list and as bright points on both maps, so you can see
+where to go. Figaro Castle is named where it stands.
+
 Checks on the map: turn on **Track > Checks > Show checks on the map** to get a yellow dot on the
 world map, on the minimap and on the map menu, at each place with a check you can do now. It follows
 the Track menu's own rules: with character gating, a character's checks get dots once you find that

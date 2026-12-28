@@ -142,7 +142,7 @@ namespace WorldsCollide.PR
                 // (the porter's linked statuses) leaves another piece's Auto-Regen on
                 ("worn statuses", h => PrKit.Ff6.EquipmentConditionPriority.Apply(h, () => WcMode, allWorn: true)),
                 ("ability sort", h => { if (WcMode) AbilitySorting(h); }),
-                ("ability scaling", WcAbilityScaling.Patch), ("atb", SnesAtb.Patch), ("status ticks", SnesStatusTicks.Patch), ("encounters", WcEncounters.Patch), ("entrances", WcEntrances.Patch), ("warp", WcWarp.Patch), ("minimap", WcMinimap.Patch), ("enemy ai", WcEnemyAi.Patch),
+                ("ability scaling", WcAbilityScaling.Patch), ("atb", SnesAtb.Patch), ("status ticks", SnesStatusTicks.Patch), ("encounters", WcEncounters.Patch), ("entrances", WcEntrances.Patch), ("warp", WcWarp.Patch), ("minimap", WcMinimap.Patch), ("map places", WcMapPlaces.Patch), ("enemy ai", WcEnemyAi.Patch),
                 ("snes rules", WcSnesRules.Patch), ("join levels", WcJoinLevels.Patch), ("swdtech", WcSwdTech.Patch),
                 ("bnw rules", WcBnwRules.Patch),   // last: BNW's rules keep WC's kit settings for when they're off (-bnw)
             })
