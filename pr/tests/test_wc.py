@@ -3530,6 +3530,11 @@ class WcOptions(unittest.TestCase):
                          (True, ["RetryBattle=true", "TurnOrder=player", "PartyMaxHP=150", "EncounterFrequency=-1",
                                  "DamageCap=false", "LevelUpRecovery=1"]))
 
+    def test_no_flag_allows_the_boosters(self):
+        import wc_options
+        for flags in ("-cg", " ".join(sorted(wc_options.ON_OFF))):
+            self.assertIs(wc_options.seed_options(flags)["boosters"], False)
+
     def test_no_saves_wins(self):
         self.assertEqual(self.rules("-eoqs -eorb -nosaves"), (False, []))
 

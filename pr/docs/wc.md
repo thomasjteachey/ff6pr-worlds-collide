@@ -4,6 +4,12 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
 
 ## Live progress (newest first)
 
+- 2026-12-31: **The Pixel Remaster's own boosters are locked in a seed** (issue 133: asked, and the reporter said yes). The EXP,
+  Magic AP and gil multipliers stay at 1x and random battles on. There is no flag to allow them: `-xpm`, `-mpm`, `-gpm` and
+  `-eoef` are the seed's own.
+  - `wc_seed.json` "options" has `"boosters": false`; a seed without it (made before, or multiworld) leaves them to the player.
+  - `WcOptions.NoBoosters` turns on the kit's `BoosterLock`: no Boost entry in the Config menu, no random battle button on the
+    field, and values a save brings are put back.
 - 2026-12-31: **The seed decides Extra Options' gameplay settings, and Quick Save** (issue 133; the user: "One WC download; seed
   flags lock the options; old standalone versions blocked").
   - `tools/wc_options.py` has the flags (`-eo..`), in two pages of the flag screen, Extra Options and Multipliers. Port flags like
@@ -19,8 +25,6 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
   - Extra Options is in the player zip: `tools/wc_add_options.py <our zip> <its release zip>`, after packing and before the gate.
     An Extra Options that doesn't follow rules (before `first_version` in that file) is refused there; with one installed the screen says so, makes no seed,
     and New Game and Load are held back in a seed with rules. A seed whose flags need it isn't started without it either.
-  - Not covered: the Pixel Remaster's own boosters (EXP, Magic AP and gil multipliers, random battles off) are still the
-    player's, as before.
 - 2026-12-31: **`ff6pr-bnw-rules` is public** (issue 132: nobody else could build Worlds Collide). A plain
   `--recurse-submodules` clone brings it (no `update = none` any more). Not everyone can read the releases the `-bnw`
   data is made from, so `wc_bnw_overlay.py make` also takes a Worlds Collide release as `BNW_PACKAGE` and copies its finished
