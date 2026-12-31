@@ -3514,6 +3514,44 @@ class WcScripts(unittest.TestCase):
                          "the plugin uses Morph's flag constant: 297 is ScenarioFlag2 41 (after the collapse)")
 
 
+class WcOptions(unittest.TestCase):
+    """What a seed's flags allow of Extra Options and Quick Save (tools/wc_options.py)."""
+
+    def rules(self, flags):
+        import wc_options
+        made = wc_options.seed_options(flags)
+        return made["quick_save"], [f"{k}={v}" for k, v in made["settings"].items()]
+
+    def test_nothing_without_flags(self):
+        self.assertEqual(self.rules("-cg -oa 2"), (False, []))
+
+    def test_flags_become_rules(self):
+        self.assertEqual(self.rules("-eoqs -eoto -eorb -eoph 150 -eodc -eolr full -eoef every -cg"),
+                         (True, ["RetryBattle=true", "TurnOrder=player", "PartyMaxHP=150", "EncounterFrequency=-1",
+                                 "DamageCap=false", "LevelUpRecovery=1"]))
+
+    def test_no_saves_wins(self):
+        self.assertEqual(self.rules("-eoqs -eorb -nosaves"), (False, []))
+
+    def test_a_wrong_value_is_refused(self):
+        import wc_options
+        for flags in ("-eoph 151", "-eoph", "-eolr -cg"):
+            self.assertRaises(ValueError, wc_options.split, flags)
+
+    def test_the_screen_has_every_flag_and_wc_has_none(self):
+        import wc_options
+        defs = load(os.path.join(PR, "plugin", "WcPlugin", "wc_flags.json"))
+        self.assertTrue(wc_options.FLAGS <= set(defs["flags"]))
+        shown = [r["flag"] for s in defs["sections"] for r in s["rows"] if r["kind"] == "flag"]
+        self.assertEqual({f for f in wc_options.FLAGS if shown.count(f) != 1}, set())
+        taken = set()
+        for p in glob.glob(os.path.join(PR, "..", "mods", "worlds-collide", "args", "*.py")):
+            with open(p, encoding="utf-8") as f:
+                taken |= set(re.findall(r'"(-[a-z0-9]+)"', f.read()))
+        self.assertEqual(taken & wc_options.FLAGS, set())
+        self.assertTrue(taken)
+
+
 class WcPortFlagsHash(unittest.TestCase):
     """The port's own flags (-bnw, -prc) change a seed's hash and its game, as WC's own flags do: a race
     can't drop one unseen (player report 2026-12-11: one Moogle Cup seed had one hash with and without them)."""
@@ -3523,6 +3561,8 @@ class WcPortFlagsHash(unittest.TestCase):
         self.assertEqual(wc_seed.port_flags_of("-cg -prc -oa 2 -bnw"), "-bnw -prc")
         self.assertEqual(wc_seed.port_flags_of("-cg -oa 2"), "")
         self.assertEqual(wc_seed.wc_flags_only("-cg -prc -bnw -oa 2"), "-cg -oa 2")
+        self.assertEqual(wc_seed.port_flags_of("-cg -prc -eoph 150 -oa 2 -eoqs"), "-eoph 150 -eoqs -prc")
+        self.assertEqual(wc_seed.wc_flags_only("-cg -prc -eoph 150 -oa 2 -eoqs"), "-cg -oa 2")
 
     def test_each_combination_has_its_own_hash_and_game(self):
         warnings.simplefilter("ignore", ResourceWarning)
@@ -3534,7 +3574,7 @@ class WcPortFlagsHash(unittest.TestCase):
         tmp = tempfile.mkdtemp(prefix="wc_hash_")
         try:
             seen = {}
-            for port_flags in ("", "-prc", "-bnw", "-bnw -prc"):
+            for port_flags in ("", "-prc", "-bnw", "-bnw -prc", "-eoqs", "-eoph 150", "-eoph 200"):
                 rom = os.path.join(tmp, "wc.sfc")
                 p = subprocess.run([sys.executable, os.path.join(PR, "tools", "wc_run.py"), os.path.join(tmp, "d.json"),
                                     "-i", P.VANILLA_ROM, "-o", rom, "-s", "hashtest1", "-slog"] + flags.split(),
@@ -3544,10 +3584,10 @@ class WcPortFlagsHash(unittest.TestCase):
                     raise unittest.SkipTest(f"WC didn't run: {(p.stderr or p.stdout)[-300:]}")
                 hash_ = next(x.split(None, 1)[1].strip() for x in p.stdout.splitlines() if x.startswith("Hash"))
                 flags_line = next(x for x in p.stdout.splitlines() if x.startswith("Flags"))
-                self.assertTrue(flags_line.endswith(" " + port_flags) if port_flags else not flags_line.endswith(("-bnw", "-prc")))
+                self.assertTrue(flags_line.endswith(" " + port_flags) if port_flags else not flags_line.endswith(("-bnw", "-prc", "-eoqs")))
                 seen[port_flags] = (hash_, hashlib.md5(open(rom, "rb").read()).hexdigest())
-            self.assertEqual(len({h for h, _ in seen.values()}), 4, seen)
-            self.assertEqual(len({g for _, g in seen.values()}), 4, seen)
+            self.assertEqual(len({h for h, _ in seen.values()}), len(seen), seen)
+            self.assertEqual(len({g for _, g in seen.values()}), len(seen), seen)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
