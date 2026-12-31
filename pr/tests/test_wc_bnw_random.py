@@ -420,6 +420,34 @@ class Switched(unittest.TestCase):
         self.assertIn("SwitchLooks(On);", wc)
 
 
+class FromWorldsCollide(unittest.TestCase):
+    """O.from_wc: the finished data of a Worlds Collide package, for whoever can't read the releases it is made from."""
+
+    def test_zip_folder_and_neither(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = os.path.join(tmp, "game")
+            files = {"overlay.json": "{}", "rules.json": "{}", "ai/000.json": "[]"}
+            for rel, text in files.items():
+                path = os.path.join(root, *("BepInEx/WorldsCollide/data/" + rel).split("/"))
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(text)
+            pack = shutil.make_archive(os.path.join(tmp, "wc"), "zip", root)
+            for source in (root, pack):
+                out = os.path.join(tmp, "work", "data")
+                shutil.rmtree(out, ignore_errors=True)
+                os.makedirs(out)
+                self.assertTrue(O.from_wc(source, out), source)
+                got = sorted(os.path.relpath(os.path.join(d, n), out).replace(os.sep, "/")
+                             for d, _, names in os.walk(out) for n in names)
+                self.assertEqual(got, sorted(files))
+            other = os.path.join(tmp, "other")
+            os.makedirs(other)
+            empty = shutil.make_archive(os.path.join(tmp, "empty"), "zip", other)
+            for source in (other, empty):
+                self.assertFalse(O.from_wc(source, os.path.join(tmp, "work", "data")), source)
+
+
 @unittest.skipUnless(HAVE, "needs the game's data and BNW's -bnw data")
 class Relocate(unittest.TestCase):
     """wc_bnw_overlay.relocate: the port's new rows the overlay's new rows would land on move past them, their
