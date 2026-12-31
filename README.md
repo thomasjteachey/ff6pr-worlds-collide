@@ -42,7 +42,7 @@ seed, so everyone on a seed plays the same game:
 - These flags change the seed and its hash. A seed with none of them is still the website's.
 - Seeds made before this, and Archipelago seeds, leave every setting and Quick Save to the player.
 
-A separately installed Extra Options works too, from version 0.5.118. With an older one Worlds Collide makes no seed and
+A separately installed Extra Options works too, from version 0.5.125. With an older one Worlds Collide makes no seed and
 starts none that has these rules, and its screen says so: extract `WorldsCollide-PR.zip` again.
 
 Brave New World randomizer: the flag screen's last page, **Combat Rules > Brave New World** (`-bnw`),
