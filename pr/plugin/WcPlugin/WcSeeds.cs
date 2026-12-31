@@ -56,6 +56,10 @@ namespace WorldsCollide.PR
             public Dictionary<int, int[]> Coliseum = new Dictionary<int, int[]>();
             public AbilityScaling Scaling;   // -ase / -asr: WC's spell tiers, picked as monsters act (WcAbilityScaling)
             public SnesAiData SnesAi;        // every monster's WC script (the kit's SnesAiData), run by WcEnemyAi
+            // the flags' say over Extra Options' gameplay settings and Quick Save (WcOptions); null: a seed without one
+            public Dictionary<string, string> Options;
+            public string OptionsHelp;
+            public bool QuickSave;
             public ApSeed Archipelago;       // a multiworld seed (tools/wc_ap.py, WcArchipelago): null for a normal one
         }
 
@@ -236,6 +240,12 @@ namespace WorldsCollide.PR
                     foreach (var x in ftb.EnumerateArray()) s.ForgetTable.Add(x.GetInt32());
                 if (r.TryGetProperty("spell_table", out var stb))
                     foreach (var x in stb.EnumerateArray()) s.SpellTable.Add(x.GetInt32());
+                if (r.TryGetProperty("options", out var opt) && opt.ValueKind == JsonValueKind.Object)
+                {
+                    s.Options = opt.GetProperty("settings").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString());
+                    s.OptionsHelp = opt.GetProperty("help").GetString();
+                    s.QuickSave = opt.GetProperty("quick_save").ValueKind == JsonValueKind.True;
+                }
                 if (r.TryGetProperty("natural_lv1", out var nl1)) s.NaturalLv1 = nl1.ValueKind == JsonValueKind.True;
                 if (r.TryGetProperty("ability_scaling", out var asc) && asc.ValueKind == JsonValueKind.Object)
                     s.Scaling = new AbilityScaling

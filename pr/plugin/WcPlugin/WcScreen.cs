@@ -366,6 +366,13 @@ namespace WorldsCollide.PR
                 rows.Add(new UiRow { Label = "Close", Activate = () => Show(false) });
                 return rows;
             }
+            // the current seed can't be played with the Extra Options installed here, or no seed made now could
+            var why = WcOptions.Problem(WcSeeds.Active) ?? (WcOptions.TooOld ? $"The {WcOptions.Name} installed is too old for Worlds Collide's seeds." : null);
+            if (why != null)
+            {
+                rows.Add(new UiRow { Header = true, Label = why });
+                foreach (var line in WcOptions.Remedy) rows.Add(new UiRow { Header = true, Label = line });
+            }
             var presets = Defs.Presets.Keys.ToList();
             rows.Add(new UiRow
             {
@@ -420,8 +427,8 @@ namespace WorldsCollide.PR
             {
                 Label = WcGenerator.Waiting ? WcGenerator.WaitingText
                       : WcGenerator.Running ? $"Generating... {WcGenerator.Status}" : "Generate and play this seed",
-                Disabled = !title || ChangingSeed,
-                Help = !title ? "Seeds change the whole game: return to the title screen to make or switch one."
+                Disabled = !title || ChangingSeed || WcOptions.TooOld,
+                Help = WcOptions.TooOld ? $"Worlds Collide needs a newer {WcOptions.Name} than the one installed: see the top of this page." : !title ? "Seeds change the whole game: return to the title screen to make or switch one."
                      : "Makes the seed (Worlds Collide, then the port to the Pixel Remaster: a few seconds) and applies it at once. " +
                        "Then start a New Game. Saves remember their seed.",
                 Activate = Generate,
