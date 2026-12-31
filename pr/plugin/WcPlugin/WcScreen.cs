@@ -91,6 +91,13 @@ namespace WorldsCollide.PR
             return onTitle;
         }
 
+        // the screen at the top of its first page, wherever it was left
+        internal static void ShowMain()
+        {
+            Show(true);
+            page = 0; cursor = 0; scroll = 0; slot = 0;
+        }
+
         public static void Show(bool show, bool track = false)
         {
             if (show)
