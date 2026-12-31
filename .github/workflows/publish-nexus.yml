@@ -77,6 +77,9 @@ jobs:
                   raise SystemExit(f"A program in the zip (Nexus quarantines it): {name}")
           if "BepInEx/plugins/WorldsCollide/WorldsCollide.PR.dll" not in names:
               raise SystemExit("The zip has no Worlds Collide plugin")
+          # its seeds decide Extra Options' settings, so it comes along (pr/tools/wc_add_options.py)
+          if "BepInEx/plugins/BattleOptions/BattleOptions.PR.dll" not in names:
+              raise SystemExit("The zip has no Extra Options")
           print(f"{len(names)} files ok")
 
       - name: Read the release notes for the Nexus changelog

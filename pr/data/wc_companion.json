@@ -1,0 +1,15 @@
+{
+  "_doc": [
+    "The options mod that comes in Worlds Collide's player zip and takes its gameplay settings from the seed (issue 133).",
+    "The code only knows it from here: WcOptions.cs (embedded in the plugin), tools/wc_options.py and tools/wc_add_options.py.",
+    "What the two plugins say to each other is the kit's: PrKit/OptionRules.cs. first_version is the first that follows it.",
+    "loaded_key: the AppDomain data every version sets as it loads, so an older one is seen too."
+  ],
+  "name": "Extra Options",
+  "first_version": "0.5.118",
+  "loaded_key": "pr.battleoptions.present",
+  "repo": "thomasjteachey/ffpr-battle-options",
+  "dll": "BepInEx/plugins/BattleOptions/BattleOptions.PR.dll",
+  "places": ["BepInEx/plugins/BattleOptions/", "BepInEx/BattleOptions/"],
+  "readme": "ExtraOptions-README.txt"
+}

@@ -2447,6 +2447,384 @@
    "label": "Use PR Combat Rules",
    "type": "bool",
    "help": "Fight by the Pixel Remaster's own battle rules instead of the SNES rules Worlds Collide puts back: the PR's ATB and command waits, status timers, auto-battle and Bushido charge, Umaro's attack odds, Charm in the hit-rate statuses, the Offering and Genji Glove penalties on Attack only, and Suplex never missing. The seed's monsters, their scripts, steals and rewards stay WC's."
+  },
+  "-eoqs": {
+   "flag": "-eoqs",
+   "label": "Allow Quick Save",
+   "help": "Keep the Pixel Remaster's Quick Save, which saves anywhere. Off: it's taken out of the main menu, so a run is saved at save points and on the world map, as on the SNES. The autosave stays either way. With No Saves on there is none.",
+   "type": "bool"
+  },
+  "-eorb": {
+   "flag": "-eorb",
+   "label": "Allow Retry Battle",
+   "help": "Allow starting a battle again from its pause menu or after losing it. No effect with No Saves on.",
+   "type": "bool"
+  },
+  "-eoto": {
+   "flag": "-eoto",
+   "label": "Allow Turn Order",
+   "help": "Allow the column that shows who is expected to act next, enemies included.",
+   "type": "bool"
+  },
+  "-eoti": {
+   "flag": "-eoti",
+   "label": "Allow Tag In",
+   "help": "Allow the battle command that swaps the acting character for one outside the party.",
+   "type": "bool"
+  },
+  "-eosa": {
+   "flag": "-eosa",
+   "label": "Allow Smart Auto-Battle",
+   "help": "Allow rules for what each character does in auto-battle, such as healing, or casting what an enemy is weak to.",
+   "type": "bool"
+  },
+  "-eogd": {
+   "flag": "-eogd",
+   "label": "Allow Guide",
+   "help": "Allow the Guide on the main menu, which points to checks that are open now.",
+   "type": "bool"
+  },
+  "-eohp": {
+   "flag": "-eohp",
+   "label": "Allow Enemy HP",
+   "help": "Allow showing each enemy's HP.",
+   "type": "bool"
+  },
+  "-eomp": {
+   "flag": "-eomp",
+   "label": "Allow Enemy MP",
+   "help": "Allow showing each enemy's MP.",
+   "type": "bool"
+  },
+  "-eoag": {
+   "flag": "-eoag",
+   "label": "Allow Enemy ATB",
+   "help": "Allow showing each enemy's ATB gauge.",
+   "type": "bool"
+  },
+  "-eowk": {
+   "flag": "-eowk",
+   "label": "Allow Enemy Weaknesses",
+   "help": "Allow showing what an enemy is weak to, resists, absorbs and is immune to.",
+   "type": "bool"
+  },
+  "-eosd": {
+   "flag": "-eosd",
+   "label": "Allow Enemy Steal/Drop",
+   "help": "Allow showing what an enemy can be robbed of and what it drops.",
+   "type": "bool"
+  },
+  "-eodc": {
+   "flag": "-eodc",
+   "label": "No Damage Cap",
+   "help": "One hit can do up to 999,999, for the party and the enemies.",
+   "type": "bool"
+  },
+  "-eohc": {
+   "flag": "-eohc",
+   "label": "No Healing Cap",
+   "help": "One heal can restore up to 999,999.",
+   "type": "bool"
+  },
+  "-eoch": {
+   "flag": "-eoch",
+   "label": "No Max HP Cap",
+   "help": "Maximum HP can go past 9,999, up to 99,999.",
+   "type": "bool"
+  },
+  "-eocm": {
+   "flag": "-eocm",
+   "label": "No Max MP Cap",
+   "help": "Maximum MP can go past 999, up to 9,999.",
+   "type": "bool"
+  },
+  "-eolr": {
+   "flag": "-eolr",
+   "label": "Level-Up Recovery",
+   "help": "What a level gained in battle does to current HP and MP. full: refills them. percentage: they stay as full as they were.",
+   "type": "str",
+   "choices": [
+    "full",
+    "percentage"
+   ],
+   "default": "full"
+  },
+  "-eosm": {
+   "flag": "-eosm",
+   "label": "Split Magic AP",
+   "help": "A battle's Magic AP is divided among those who earn it.",
+   "type": "bool"
+  },
+  "-eofe": {
+   "flag": "-eofe",
+   "label": "KO'd Allies Earn",
+   "help": "Characters who end a battle KO'd or petrified earn EXP and Magic AP too.",
+   "type": "bool"
+  },
+  "-eobe": {
+   "flag": "-eobe",
+   "label": "Benched Allies Earn",
+   "help": "Recruited characters outside the party earn EXP and Magic AP from every battle too.",
+   "type": "bool"
+  },
+  "-eoph": {
+   "flag": "-eoph",
+   "label": "Party Max HP",
+   "help": "Everyone in the party has this much of their normal maximum HP.",
+   "type": "str",
+   "choices": [
+    "25",
+    "50",
+    "75",
+    "90",
+    "100",
+    "110",
+    "125",
+    "150",
+    "175",
+    "200",
+    "250",
+    "300",
+    "400",
+    "500",
+    "1000"
+   ],
+   "default": "100",
+   "metavar": [
+    "PERCENT"
+   ]
+  },
+  "-eopm": {
+   "flag": "-eopm",
+   "label": "Party Max MP",
+   "help": "Everyone in the party has this much of their normal maximum MP. Spell costs stay the same.",
+   "type": "str",
+   "choices": [
+    "25",
+    "50",
+    "75",
+    "90",
+    "100",
+    "110",
+    "125",
+    "150",
+    "175",
+    "200",
+    "250",
+    "300",
+    "400",
+    "500",
+    "1000"
+   ],
+   "default": "100",
+   "metavar": [
+    "PERCENT"
+   ]
+  },
+  "-eopd": {
+   "flag": "-eopd",
+   "label": "Party Damage",
+   "help": "The party does this much of its normal damage. Healing stays the same.",
+   "type": "str",
+   "choices": [
+    "25",
+    "50",
+    "75",
+    "90",
+    "100",
+    "110",
+    "125",
+    "150",
+    "175",
+    "200",
+    "250",
+    "300",
+    "400",
+    "500",
+    "1000"
+   ],
+   "default": "100",
+   "metavar": [
+    "PERCENT"
+   ]
+  },
+  "-eops": {
+   "flag": "-eops",
+   "label": "Party ATB Speed",
+   "help": "The party's ATB gauges fill at this much of their normal speed.",
+   "type": "str",
+   "choices": [
+    "25",
+    "50",
+    "75",
+    "90",
+    "100",
+    "110",
+    "125",
+    "150",
+    "175",
+    "200",
+    "250",
+    "300",
+    "400",
+    "500",
+    "1000"
+   ],
+   "default": "100",
+   "metavar": [
+    "PERCENT"
+   ]
+  },
+  "-eoeh": {
+   "flag": "-eoeh",
+   "label": "Enemy Max HP",
+   "help": "Every enemy has this much of its normal HP, after the seed's scaling.",
+   "type": "str",
+   "choices": [
+    "25",
+    "50",
+    "75",
+    "90",
+    "100",
+    "110",
+    "125",
+    "150",
+    "175",
+    "200",
+    "250",
+    "300",
+    "400",
+    "500",
+    "1000"
+   ],
+   "default": "100",
+   "metavar": [
+    "PERCENT"
+   ]
+  },
+  "-eoem": {
+   "flag": "-eoem",
+   "label": "Enemy Max MP",
+   "help": "Every enemy has this much of its normal MP, after the seed's scaling.",
+   "type": "str",
+   "choices": [
+    "25",
+    "50",
+    "75",
+    "90",
+    "100",
+    "110",
+    "125",
+    "150",
+    "175",
+    "200",
+    "250",
+    "300",
+    "400",
+    "500",
+    "1000"
+   ],
+   "default": "100",
+   "metavar": [
+    "PERCENT"
+   ]
+  },
+  "-eoed": {
+   "flag": "-eoed",
+   "label": "Enemy Damage",
+   "help": "Enemies do this much of their normal damage. Healing stays the same.",
+   "type": "str",
+   "choices": [
+    "25",
+    "50",
+    "75",
+    "90",
+    "100",
+    "110",
+    "125",
+    "150",
+    "175",
+    "200",
+    "250",
+    "300",
+    "400",
+    "500",
+    "1000"
+   ],
+   "default": "100",
+   "metavar": [
+    "PERCENT"
+   ]
+  },
+  "-eoes": {
+   "flag": "-eoes",
+   "label": "Enemy ATB Speed",
+   "help": "The enemies' ATB gauges fill at this much of their normal speed.",
+   "type": "str",
+   "choices": [
+    "25",
+    "50",
+    "75",
+    "90",
+    "100",
+    "110",
+    "125",
+    "150",
+    "175",
+    "200",
+    "250",
+    "300",
+    "400",
+    "500",
+    "1000"
+   ],
+   "default": "100",
+   "metavar": [
+    "PERCENT"
+   ]
+  },
+  "-eobs": {
+   "flag": "-eobs",
+   "label": "Extra Battle Speed",
+   "help": "Every battle runs this many times as fast.",
+   "type": "str",
+   "choices": [
+    "1",
+    "1.5",
+    "2",
+    "4"
+   ],
+   "default": "1.5"
+  },
+  "-eoas": {
+   "flag": "-eoas",
+   "label": "Auto-Battle Speed",
+   "help": "Battles run this many times as fast in auto-battle. Off: 1.5, the game's own.",
+   "type": "str",
+   "choices": [
+    "1",
+    "1.5",
+    "2",
+    "4"
+   ],
+   "default": "2"
+  },
+  "-eoef": {
+   "flag": "-eoef",
+   "label": "Encounter Frequency",
+   "help": "How often random battles come. 0: never. every: on every step that can have one.",
+   "type": "str",
+   "choices": [
+    "0",
+    "0.25",
+    "0.5",
+    "1",
+    "2",
+    "4",
+    "10",
+    "every"
+   ],
+   "default": "0.5"
   }
  },
  "sections": [
@@ -3754,6 +4132,138 @@
        "label": "Pixel Remaster"
       }
      ]
+    }
+   ],
+   "port": "yes"
+  },
+  {
+   "title": "Extra Options",
+   "rows": [
+    {
+     "kind": "flag",
+     "flag": "-eoqs"
+    },
+    {
+     "kind": "flag",
+     "flag": "-eorb"
+    },
+    {
+     "kind": "flag",
+     "flag": "-eoto"
+    },
+    {
+     "kind": "flag",
+     "flag": "-eoti"
+    },
+    {
+     "kind": "flag",
+     "flag": "-eosa"
+    },
+    {
+     "kind": "flag",
+     "flag": "-eogd"
+    },
+    {
+     "kind": "flag",
+     "flag": "-eohp"
+    },
+    {
+     "kind": "flag",
+     "flag": "-eomp"
+    },
+    {
+     "kind": "flag",
+     "flag": "-eoag"
+    },
+    {
+     "kind": "flag",
+     "flag": "-eowk"
+    },
+    {
+     "kind": "flag",
+     "flag": "-eosd"
+    },
+    {
+     "kind": "flag",
+     "flag": "-eodc"
+    },
+    {
+     "kind": "flag",
+     "flag": "-eohc"
+    },
+    {
+     "kind": "flag",
+     "flag": "-eoch"
+    },
+    {
+     "kind": "flag",
+     "flag": "-eocm"
+    },
+    {
+     "kind": "flag",
+     "flag": "-eolr"
+    },
+    {
+     "kind": "flag",
+     "flag": "-eosm"
+    },
+    {
+     "kind": "flag",
+     "flag": "-eofe"
+    },
+    {
+     "kind": "flag",
+     "flag": "-eobe"
+    }
+   ],
+   "port": "yes"
+  },
+  {
+   "title": "Multipliers",
+   "rows": [
+    {
+     "kind": "flag",
+     "flag": "-eoph"
+    },
+    {
+     "kind": "flag",
+     "flag": "-eopm"
+    },
+    {
+     "kind": "flag",
+     "flag": "-eopd"
+    },
+    {
+     "kind": "flag",
+     "flag": "-eops"
+    },
+    {
+     "kind": "flag",
+     "flag": "-eoeh"
+    },
+    {
+     "kind": "flag",
+     "flag": "-eoem"
+    },
+    {
+     "kind": "flag",
+     "flag": "-eoed"
+    },
+    {
+     "kind": "flag",
+     "flag": "-eoes"
+    },
+    {
+     "kind": "flag",
+     "flag": "-eobs"
+    },
+    {
+     "kind": "flag",
+     "flag": "-eoas"
+    },
+    {
+     "kind": "flag",
+     "flag": "-eoef"
     }
    ],
    "port": "yes"

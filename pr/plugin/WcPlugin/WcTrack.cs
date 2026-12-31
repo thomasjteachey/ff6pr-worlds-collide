@@ -77,34 +77,32 @@ namespace WorldsCollide.PR
         internal static int LastEntries = -1;   // tests: the menu's entry count after our change
         internal static bool LastAdded;
 
-        // -nosaves: Quick Save (8) and Save (9) taken out of the menu's list, put back when the game
-        // isn't an Ironmog one (the list can be the menu's own, kept between openings)
+        // -nosaves: Quick Save and Save taken out of the menu's list; without -eoqs: Quick Save (WcOptions). Put back when
+        // the game isn't such a one (the list can be the menu's own, kept between openings)
         static readonly List<CommandMenuContentData> hiddenSaves = new List<CommandMenuContentData>();
 
         static void SaveEntries(Il2CppSystem.Collections.Generic.List<CommandMenuContentData> data)
         {
-            if (WcSeeds.IronMog())
+            bool noSaves = WcSeeds.IronMog(), noQuick = noSaves || WcOptions.NoQuickSave;
+            for (int i = data.Count - 1; i >= 0; i--)
             {
-                for (int i = data.Count - 1; i >= 0; i--)
-                {
-                    var c = data[i];
-                    if (c == null || !(c.Id == MenuCommandId.Save || (int)c.Id == 8)) continue;
-                    if (!hiddenSaves.Any(h => h.Id == c.Id)) hiddenSaves.Insert(0, c);
-                    data.RemoveAt(i);
-                }
-                return;
+                var c = data[i];
+                if (c == null || !(noSaves && c.Id == MenuCommandId.Save || noQuick && c.Id == MenuCommandId.Interruption)) continue;
+                if (!hiddenSaves.Any(h => h.Id == c.Id)) hiddenSaves.Insert(0, c);
+                data.RemoveAt(i);
             }
-            if (hiddenSaves.Count == 0) return;
+            if (noSaves || hiddenSaves.Count == 0) return;
             int at = data.Count;
             for (int i = 0; i < data.Count; i++)
                 if (data[i] != null && (data[i].Id == MenuCommandId.Config || (int)data[i].Id == MenuId)) at = i + 1;
-            foreach (var c in hiddenSaves.OrderBy(h => (int)h.Id))
+            foreach (var c in hiddenSaves.OrderBy(h => (int)h.Id).ToList())
             {
+                if (noQuick && c.Id == MenuCommandId.Interruption) continue;
+                hiddenSaves.Remove(c);
                 bool present = false;
                 for (int i = 0; i < data.Count; i++) if (data[i]?.Id == c.Id) present = true;
                 if (!present) data.Insert(Math.Min(at++, data.Count), c);
             }
-            hiddenSaves.Clear();
         }
 
         public static void Initalize_Prefix(Il2CppSystem.Collections.Generic.List<CommandMenuContentData> data)

@@ -1956,13 +1956,14 @@ namespace WorldsCollide.PR
                 (0f, () =>
                 {
                     var list = new Il2CppSystem.Collections.Generic.List<Last.Data.CommandMenuContentData>();
-                    foreach (var id in new[] { 1, 2, 3, 4, 5, 7, 9 })
+                    foreach (var id in new[] { 1, 2, 3, 4, 5, 7, 8, 9 })
                         list.Add(new Last.Data.CommandMenuContentData((Last.Defaine.MenuCommandId)id, "MENU_X"));
                     WcTrack.Initalize_Prefix(list);
                     WcTrack.Initalize_Prefix(list);   // a second build of the same list: still one entry
                     var ids = new List<int>();
                     for (int i = 0; i < list.Count; i++) ids.Add((int)list[i].Id);
-                    var want = WcSeeds.IronMog() ? "1,2,3,4,5,100,7" : "1,2,3,4,5,100,7,9";   // -nosaves: no Save
+                    // -nosaves: no Save nor Quick Save (8); no -eoqs: no Quick Save
+                    var want = WcSeeds.IronMog() ? "1,2,3,4,5,100,7" : WcOptions.NoQuickSave ? "1,2,3,4,5,100,7,9" : "1,2,3,4,5,100,7,8,9";
                     Check(string.Join(",", ids) == want, $"track entry above Config{(WcSeeds.IronMog() ? ", no Save (-nosaves)" : "")}: [{string.Join(",", ids)}]");
                     var text = MessageManager.Instance?.GetMessageByMessageConclusion("MENU_WC_TRACK");
                     Check(text == "Track", $"track entry's label '{text}'");
