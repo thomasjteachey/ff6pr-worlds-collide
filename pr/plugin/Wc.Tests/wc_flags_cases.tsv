@@ -414,3 +414,67 @@ on -etr	-etr
 stepped -etr	
 on -etn	-etn
 stepped -etn	
+on -bnw	-bnw
+stepped -bnw	
+on -prc	-prc
+stepped -prc	
+on -eoqs	-eoqs
+stepped -eoqs	
+on -eorb	-eorb
+stepped -eorb	
+on -eoto	-eoto
+stepped -eoto	
+on -eoti	-eoti
+stepped -eoti	
+on -eosa	-eosa
+stepped -eosa	
+on -eogd	-eogd
+stepped -eogd	
+on -eohp	-eohp
+stepped -eohp	
+on -eomp	-eomp
+stepped -eomp	
+on -eoag	-eoag
+stepped -eoag	
+on -eowk	-eowk
+stepped -eowk	
+on -eosd	-eosd
+stepped -eosd	
+on -eodc	-eodc
+stepped -eodc	
+on -eohc	-eohc
+stepped -eohc	
+on -eoch	-eoch
+stepped -eoch	
+on -eocm	-eocm
+stepped -eocm	
+on -eolr	-eolr full
+stepped -eolr	-eolr percentage
+on -eosm	-eosm
+stepped -eosm	
+on -eofe	-eofe
+stepped -eofe	
+on -eobe	-eobe
+stepped -eobe	
+on -eoph	-eoph 100
+stepped -eoph	-eoph 150
+on -eopm	-eopm 100
+stepped -eopm	-eopm 150
+on -eopd	-eopd 100
+stepped -eopd	-eopd 150
+on -eops	-eops 100
+stepped -eops	-eops 150
+on -eoeh	-eoeh 100
+stepped -eoeh	-eoeh 150
+on -eoem	-eoem 100
+stepped -eoem	-eoem 150
+on -eoed	-eoed 100
+stepped -eoed	-eoed 150
+on -eoes	-eoes 100
+stepped -eoes	-eoes 150
+on -eobs	-eobs 1.5
+stepped -eobs	-eobs 4
+on -eoas	-eoas 2
+stepped -eoas	-eoas 4
+on -eoef	-eoef 0.5
+stepped -eoef	-eoef 4

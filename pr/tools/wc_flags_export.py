@@ -15,8 +15,12 @@ import json
 import os
 import sys
 
+import wc_options
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.dirname(os.path.dirname(HERE))
+with open(os.path.join(PROJECT, "pr", "data", "wc_companion.json"), encoding="utf-8") as _f:
+    OPTIONS_MOD = json.load(_f)["name"]
 WC = os.environ.get("FF6_WC_DIR") or os.path.join(PROJECT, "mods", "worlds-collide")
 ROM = os.path.join(PROJECT, "rom", "vanilla", "Final Fantasy III (USA).sfc")
 PRESETS = os.path.join(PROJECT, "mods", "worlds-collide-presets.json")
@@ -60,6 +64,8 @@ PORT_SECTIONS = [
                  "penalties on Attack only, and Suplex never missing. The seed's monsters, their scripts, steals and "
                  "rewards stay WC's."},
     ]},
+    # what of Extra Options a seed's players may use, and Quick Save (issue 133)
+    *wc_options.flag_sections(OPTIONS_MOD),
 ]
 PORT_FLAGS = {f["flag"] for s in PORT_SECTIONS for f in s["flags"]}
 # sections earlier exports had (one per port flag until 2026-12-17), dropped from a flag set they're added to

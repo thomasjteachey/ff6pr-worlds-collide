@@ -3,12 +3,15 @@
   python tools/wc_flags_check.py plugin/Wc.Tests/wc_flags_cases.tsv
 
 Each line "name<TAB>flags": WC's argparse must accept the flags; "preset X" lines must also
-parse to the same options as "preset-original X" (the preset as written).
+parse to the same options as "preset-original X" (the preset as written). The port's own flags
+(-bnw, -prc, -eo..) are taken out first, as wc_seed.py does before WC runs.
 """
 import os
 import kitpath  # noqa: E402,F401  (the modding kit's tools, when it's this repository's kit/ submodule)
 import shlex
 import sys
+
+import wc_seed
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.dirname(os.path.dirname(HERE))
@@ -26,7 +29,7 @@ def main():
     parsed, bad = {}, 0
     for name, flags in cases:
         try:
-            ns = parser.parse_args(["-i", ROM] + shlex.split(flags))
+            ns = parser.parse_args(["-i", ROM] + shlex.split(wc_seed.wc_flags_only(flags)))
             parsed[name] = vars(ns)
         except SystemExit:
             bad += 1
