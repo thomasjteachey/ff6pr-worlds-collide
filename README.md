@@ -118,8 +118,9 @@ connection. Choose **New Game** for a fresh run, or load a save for the same see
 - `kit/`: the [modding kit](https://github.com/thomasjteachey/ffpr-kit) this mod builds on (a
   submodule): the porter, the build/package/deploy tools, the harnesses. `kit/pr/PORTING.md`
   is the project's status and index, `kit/pr/MODDING.md` the tooling guide.
-- `bnw-rules/`: Brave New World's rules, for seeds made with "Use BNW rules" (`-bnw`). A private submodule: without
-  access to it, add `-p:SharedRules=false` to the plugin's build. Everything else works the same.
+- `bnw-rules/`: Brave New World's rules, for seeds made with "Use BNW rules" (`-bnw`): a
+  [submodule](https://github.com/thomasjteachey/ff6pr-bnw-rules). To leave them out, set the environment variable
+  `SharedRules=false`, or add `-p:SharedRules=false` to the plugin's build. Everything else works the same.
 - `pr/docs/wc.md`: this port's development log (what was built, tested and decided, by date).
 - No ROM and no game files: `pr/tools/wc_gamedata.py` + the kit's `pr_bundle.py` make the copies
   the mod works from on the player's machine at first start.
@@ -141,6 +142,10 @@ SDKs can't build it: use the .NET 8 SDK or newer.
 
 The plugin builds against your game's BepInEx (`-p:GameDir=<folder>` if it isn't
 `D:\SteamLibrary\steamapps\common\FINAL FANTASY VI PR`).
+
+The data behind `-bnw` isn't made from this repository alone. Before `deploy` or `package_mod`, download
+`WorldsCollide-PR.zip` from this repository's [latest release](https://github.com/thomasjteachey/ff6pr-worlds-collide/releases/latest)
+and set `BNW_PACKAGE` to its path: the data is taken from there.
 
 What another mod could use belongs in the kit. This repository holds only what is Worlds Collide's own, and never uses another
 mod's code: see the kit's [three levels](https://github.com/thomasjteachey/ffpr-kit/blob/main/pr/docs/layers.md). CI checks it, and so

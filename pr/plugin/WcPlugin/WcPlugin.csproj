@@ -5,7 +5,7 @@
     <PrKitSeeds>true</PrKitSeeds>   <!-- the kit's seed system (PrKit/Seeds): flags, generator, seed library -->
     <PrKitMultiworld>true</PrKitMultiworld>   <!-- the kit's Archipelago client, room links and session (PrKit/Multiworld) -->
     <!-- the rules of the "Use BNW rules" flag, each hook on only while a seed has it: a submodule, the source that mod
-         itself is built from. Its repository is private: -p:SharedRules=false builds Worlds Collide without them (such
+         itself is built from. -p:SharedRules=false builds Worlds Collide without them (such
          a seed then plays by the normal rules, and the log says so). -->
     <SharedRules Condition="'$(SharedRules)' == ''">true</SharedRules>
     <SharedRulesDir>$(MSBuildThisFileDirectory)..\..\..\bnw-rules\</SharedRulesDir>
@@ -29,7 +29,7 @@
     <EmbeddedResource Include="hash_sprites.txt" LogicalName="hash_sprites.txt" />
   </ItemGroup>
   <Target Name="NeedSharedRules" BeforeTargets="CoreCompile" Condition="'$(SharedRules)' == 'true' and !Exists('$(SharedRulesDir)rules.props')">
-    <Error Text="$(SharedRulesDir) is empty: run  git submodule update --init --checkout  (a private repository), or build without those rules: -p:SharedRules=false" />
+    <Error Text="$(SharedRulesDir) is empty: run  git submodule update --init --checkout, or build without those rules: -p:SharedRules=false" />
   </Target>
   <!-- dotnet build -c Release -p:Deploy=true  (game must be closed). The generator bundle and
        the Magicite baseline come from tools/wc_bundle.py (deploy.sh runs it). -->
