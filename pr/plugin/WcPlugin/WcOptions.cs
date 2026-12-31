@@ -83,7 +83,7 @@ namespace WorldsCollide.PR
                 if (!Plugin.WcMode || Problem(WcSeeds.Active) is not { } why) return true;
                 WcEvents.NewGameChosenAt = -1000;
                 Plugin.L.LogWarning($"[wc] options: {id} held back: {why}");
-                WcScreen.Show(true);   // its first page says why
+                WcScreen.ShowMain();   // its first rows say why
                 return false;
             }
             catch (Exception e) { WcRunner.WarnOnce("options-title", e); return true; }
