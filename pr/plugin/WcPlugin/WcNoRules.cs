@@ -7,8 +7,8 @@ using PrKit.Ff6;
 
 namespace WorldsCollide.PR
 {
-    // Worlds Collide built without Brave New World's rules (-p:SharedRules=false): WcBnwRules.cs with nothing behind it, for
-    // whoever has no access to the private repository they are in (bnw-rules/). Released builds always have them.
+    // Worlds Collide built without Brave New World's rules (-p:SharedRules=false): WcBnwRules.cs with nothing behind it.
+    // The rules are the submodule bnw-rules/. Released builds always have them.
     static class WcBnwRules
     {
         internal const string Flag = "-bnw";

@@ -4,6 +4,8 @@
       The whole -bnw data, afresh, into build/wc-bnw/bnw: both steps below from a BNW player package (its zip, or the
       folder it unpacks to). Without one: BNW_PACKAGE, else BNW's newest GitHub release. The packager runs this for
       every Worlds Collide package (modkit.json, post_plugin_build), so its data is never an older release's.
+      Without access to BNW's releases, BNW_PACKAGE can be a Worlds Collide release (its zip, or the
+      folder it unpacks to): its finished -bnw data is taken as it is, and no BNW ROM is needed.
   .venv/Scripts/python tools/wc_bnw_overlay.py build BNW_MAGICITE BNW_DATA_JSON OUT_DIR
       BNW's Magicite folder (a BNW release as installed) and its plugin's bnw_data.json -> OUT_DIR, the folder WC
       ships as BepInEx/WorldsCollide/bnw/: bnw_data.json (BNW's rules in the plugin), overlay.json (every cell of
@@ -403,7 +405,9 @@ def newest_release(cache):
                        capture_output=True, text=True)
     tag = r.stdout.strip()
     if r.returncode or not tag:
-        sys.exit(f"wc_bnw_overlay: no BNW release found ({r.stderr.strip()[-200:]}): name a package, or set BNW_PACKAGE")
+        sys.exit(f"wc_bnw_overlay: no BNW release found ({r.stderr.strip()[-200:]}): name a package, or set BNW_PACKAGE.\n"
+                 "A Worlds Collide release's zip (WorldsCollide-PR.zip) will do, its finished data is taken:\n"
+                 "https://github.com/thomasjteachey/ff6pr-worlds-collide/releases")
     path = os.path.join(cache, f"{tag}.zip")
     if not os.path.exists(path):
         os.makedirs(cache, exist_ok=True)
@@ -413,17 +417,41 @@ def newest_release(cache):
     return path
 
 
+def from_wc(package, out):
+    """The finished -bnw data of a Worlds Collide package (zip or folder) into out, the folder of the same
+    name; False when it isn't one."""
+    data = f"BepInEx/WorldsCollide/{os.path.basename(out)}/"
+    if os.path.isfile(package):
+        with zipfile.ZipFile(package) as z:
+            names = [n for n in z.namelist() if n.startswith(data) and not n.endswith("/")]
+            if data + "overlay.json" not in names:
+                return False
+            with tempfile.TemporaryDirectory(dir=os.path.dirname(out)) as tmp:
+                z.extractall(tmp, names)
+                shutil.copytree(os.path.join(tmp, *data.strip("/").split("/")), out, dirs_exist_ok=True)
+        return True
+    folder = os.path.join(package, *data.strip("/").split("/"))
+    if not os.path.exists(os.path.join(folder, "overlay.json")):
+        return False
+    shutil.copytree(folder, out, dirs_exist_ok=True, ignore=shutil.ignore_patterns("images"))   # (made in the game)
+    return True
+
+
 def make(package=None):
-    """build/wc-bnw/bnw from a BNW player package: build + monsters"""
+    """build/wc-bnw/bnw from a BNW player package: build + monsters (or a Worlds Collide package's own data)"""
     import prdata as P
     work = os.path.join(P.ROOT, "build", "wc-bnw")
     out = os.path.join(work, "bnw")
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(out)
-    if not os.path.exists(os.path.join(P.ROOT, "..", "bnw-rules", "rules.props")):
-        print("wc_bnw_overlay: bnw-rules/ is empty: a package without Brave New World's rules, and without their data")
+    left_out = os.environ.get("SharedRules", "").lower() == "false"     # MSBuild reads the same variable (WcPlugin.csproj)
+    if left_out or not os.path.exists(os.path.join(P.ROOT, "..", "bnw-rules", "rules.props")):
+        print(f"wc_bnw_overlay: {'SharedRules=false' if left_out else 'bnw-rules/ is empty'}: a package without Brave New World's rules, and without their data")
         return
     package = os.path.abspath(package or os.environ.get("BNW_PACKAGE") or newest_release(os.path.join(work, "packages")))
+    if from_wc(package, out):
+        say(f"the finished data of a Worlds Collide package, {package} (as old as that release)")
+        return
     with tempfile.TemporaryDirectory(dir=work) as tmp:
         if os.path.isfile(package):
             with zipfile.ZipFile(package) as z:   # the data alone: the tables, the AI, the text, the rules' numbers
@@ -433,7 +461,7 @@ def make(package=None):
         data = glob.glob(os.path.join(root, "BepInEx", "plugins", "BraveNewWorld", "bnw_data.json"))
         magicite = glob.glob(os.path.join(root, "*_Data", "StreamingAssets", "Magicite", "BraveNewWorld"))
         if not data or not magicite:
-            sys.exit(f"wc_bnw_overlay: {package} isn't a BNW player package")
+            sys.exit(f"wc_bnw_overlay: {package} is neither a BNW nor a Worlds Collide player package")
         say(f"from {package}")
         build(magicite[0], data[0], out)
     rom = os.environ.get("BNW_ROM") or os.path.join(P.ROOT, "..", "build", "brave-new-world", "Brave New World 3.0 FRC.sfc")
