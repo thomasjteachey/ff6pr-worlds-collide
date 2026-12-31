@@ -4,6 +4,23 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
 
 ## Live progress (newest first)
 
+- 2026-12-31: **The seed decides Extra Options' gameplay settings, and Quick Save** (issue 133; the user: "One WC download; seed
+  flags lock the options; old standalone versions blocked").
+  - `tools/wc_options.py` has the flags (`-eo..`), in two pages of the flag screen, Extra Options and Multipliers. Port flags like
+    `-bnw`: taken out before WC runs, put back into what it seeds its dice with and hashes. No flags: the website's seed.
+  - `wc_seed.json` "options": `quick_save`, and `settings`, which `WcOptions.cs` gives to Extra Options through the kit's
+    `OptionRules` (the one place that knows the keys and the text; the user: "so i only have to change in one place"): `player` leaves a setting to the player, a value holds it
+    there, and a gameplay setting that isn't named is at the game's own value. So one that Extra Options gets later is off in a
+    seed until it has a flag here. Neither mod has the other's code; Extra Options' name and
+    files are in `data/wc_companion.json`.
+  - Quick Save (menu entry 8) leaves the main menu without `-eoqs`, as Save does with `-nosaves` (WcTrack). `-nosaves` also keeps
+    Retry Battle off whatever the flags say: before, it worked in such a seed.
+  - Seeds made before this have no "options" and change nothing; multiworld seeds don't get them (their YAML can't say them).
+  - Extra Options is in the player zip: `tools/wc_add_options.py <our zip> <its release zip>`, after packing and before the gate.
+    An Extra Options that doesn't follow rules (before 0.5.117) is refused there; with one installed the screen says so, makes no seed,
+    and New Game and Load are held back in a seed with rules. A seed whose flags need it isn't started without it either.
+  - Not covered: the Pixel Remaster's own boosters (EXP, Magic AP and gil multipliers, random battles off) are still the
+    player's, as before.
 - 2026-12-27: **`-bnw` compiles BNW's own source; nothing is synced any more.** BNW's rules moved to a repository of their own,
   `ff6pr-bnw-rules` (private), which Brave New World and Worlds Collide both have as their `bnw-rules/` submodule. The
   generated copy (`pr/plugin/BnwRules`) and its sync tool are gone. This brings `-bnw` from the sync of 01f9224 to BNW main

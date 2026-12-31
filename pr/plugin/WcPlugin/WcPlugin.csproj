@@ -24,6 +24,7 @@
     <Compile Remove="WcNoRules.cs" Condition="'$(SharedRules)' == 'true'" />
     <Compile Remove="WcBnw*.cs;WcTestChecks\bnw_*.cs" Condition="'$(SharedRules)' != 'true'" />
     <None Include="wc_flags.json" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="..\..\data\wc_companion.json" LogicalName="wc_companion.json" />
     <EmbeddedResource Include="hash_sprites.png" LogicalName="hash_sprites.png" />
     <EmbeddedResource Include="hash_sprites.txt" LogicalName="hash_sprites.txt" />
   </ItemGroup>

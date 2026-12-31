@@ -26,14 +26,24 @@ works from out of your own copy of the game (no game files are distributed).
 On the title screen choose **Worlds Collide**, pick a preset or paste flags, then
 **Generate and play this seed** and start a New Game.
 
-Recommended: install [Extra Options](https://github.com/thomasjteachey/ffpr-battle-options) beside it for the
-SNES look. It's a separate add-on that puts SNES party and enemy sprites, map tiles, battle backgrounds,
-menus and fonts in the game's own Config menu, each with its own switch, next to extras such as Enemy HP,
-Cast Bars and battle speed. Extract `ExtraOptions-PR-<version>.zip` from its
-[latest release](https://github.com/thomasjteachey/ffpr-battle-options/releases/latest) into the same game
-folder, then choose **Config > Extra Options**; the SNES switches start off. It changes no game data, so your
-seed and its hash stay the same. Some rows do change how a run plays (Encounter Frequency, battle speed,
-Pause), so agree on those before a race.
+[Extra Options](https://github.com/thomasjteachey/ffpr-battle-options) comes with it: **Config > Extra Options** has SNES
+party and enemy sprites, map tiles, battle backgrounds, menus and fonts, each with its own switch (they start off), next to
+extras such as Cast Bars and Combat Log. How it looks and reads is up to you. What changes how a run plays is up to the
+seed, so everyone on a seed plays the same game:
+
+- The flag screen's **Extra Options** page allows Quick Save, Retry Battle, Turn Order, Tag In, Smart Auto-Battle, the
+  Guide, and Enemy HP, MP, ATB, Weaknesses and Steal/Drop, each with its own flag. It can also lift the damage, healing, HP
+  and MP caps and change what a level-up heals and who earns EXP. The **Multipliers** page sets HP, MP, damage and ATB
+  speed for the party and the enemies, battle speed and random battles.
+- Without its flag a setting is off, or at the game's own value, and its row in the Config menu can't be changed. EXP,
+  Magic AP and Gil Gain stay at 100%: Worlds Collide has `-xpm`, `-mpm` and `-gpm`. Smooth Walking is always on.
+- **Quick Save is off** unless the seed has `-eoqs`: it leaves the main menu, so you save at save points and on the world
+  map, as on the SNES. The autosave stays.
+- These flags change the seed and its hash. A seed with none of them is still the website's.
+- Seeds made before this, and Archipelago seeds, leave every setting and Quick Save to the player.
+
+A separately installed Extra Options works too, from version 0.5.117. With an older one Worlds Collide makes no seed and
+starts none that has these rules, and its screen says so: extract `WorldsCollide-PR.zip` again.
 
 Brave New World randomizer: the flag screen's last page, **Combat Rules > Brave New World** (`-bnw`),
 makes Brave New World the seed's base game: Esper Levels and Spell Points, BNW's monsters with their

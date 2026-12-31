@@ -32,6 +32,7 @@ import kitpath  # noqa: E402,F401  (the modding kit's tools, when it's this repo
 import prdata as P  # noqa: E402
 import ff6snes as S  # noqa: E402
 import wc_live as L  # noqa: E402
+import wc_options  # noqa: E402
 import wc_pyrun  # noqa: E402
 
 # The ROM-free generator (PORTING.md "WC without an SNES ROM"): WC's input is the data the
@@ -451,6 +452,11 @@ def main():
         flags, sen = wc_ap.split_flags(ap_flags)
         multi = (manifest, locations, sen)
         say(f"Archipelago: slot {manifest.get('player_name')} ({len(locations)} locations in the patch)")
+    try:
+        wc_options.split(flags)
+    except ValueError as e:
+        say(f"error: {e}")
+        raise SystemExit(1)
     out = os.path.abspath(a.out)
     lock = lock_seed(out)
     try:
@@ -482,6 +488,7 @@ def box_pools():
 # The port's own flags (wc_flags_export.PORT_SECTIONS): taken out before WC runs (its argparse doesn't know
 # them), kept in the seed's flags (the plugin reads them there). -bnw: BNW's combat (tools/wc_bnw_overlay.py).
 # -prc: the PR's combat rules (the plugin's WcPrCombat; nothing to generate).
+# The Extra Options pages' flags (tools/wc_options.py): what the seed's players may use; the plugin and Extra Options act on them.
 PORT_FLAGS = {"-bnw", "-prc"}
 # BNW's data for -bnw: WC_BNW_DIR, else the WC data folder's bnw/ beside the generator bundle (a player's game:
 # BepInEx/WorldsCollide/bnw), else the development PC's build/wc-bnw/bnw (tools/wc_bnw_overlay.py build)
@@ -492,13 +499,14 @@ BNW_DIR = os.environ.get("WC_BNW_DIR") or next(
 
 def wc_flags_only(flags):
     """The flags WC itself takes (the port's own taken out)."""
-    return " ".join(f for f in shlex.split(flags) if f not in PORT_FLAGS)
+    return " ".join(f for f in wc_options.split(flags)[0] if f not in PORT_FLAGS)
 
 
 def port_flags_of(flags):
     """The port's own flags in these flags, in a fixed order (whatever order they were typed in)."""
-    given = set(shlex.split(flags))
-    return " ".join(f for f in sorted(PORT_FLAGS) if f in given)
+    rest, options = wc_options.split(flags)
+    given = {f: "" for f in PORT_FLAGS if f in rest} | options
+    return " ".join(f"{f} {given[f]}".rstrip() for f in sorted(given))
 
 
 def generate(a, flags, out):
@@ -533,6 +541,10 @@ def generate(a, flags, out):
     # natural_lv1: a Terra learner's level-1 spell has its learning row (port_spells.py; WcSpells
     # keeps the PR's built-in Cure for a learner Terra only in seeds made before that)
     info = {"seed": a.seed, "flags": flags.strip(), "preset": a.preset, "hash": "", "natural_lv1": True}
+    # what the seed's flags allow (tools/wc_options.py). Not in a multiworld seed: its flags come from a YAML that doesn't
+    # know these, so its players keep their own settings, as in the seeds made before there were any
+    if not getattr(a, "ap", ""):
+        info["options"] = wc_options.seed_options(flags)
     for line in wc_out.splitlines():
         if line.startswith("Hash"):
             info["hash"] = line.split(None, 1)[1].strip()

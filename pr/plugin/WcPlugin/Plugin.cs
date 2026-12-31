@@ -143,7 +143,7 @@ namespace WorldsCollide.PR
                 // (the porter's linked statuses) leaves another piece's Auto-Regen on
                 ("worn statuses", h => PrKit.Ff6.EquipmentConditionPriority.Apply(h, () => WcMode, allWorn: true)),
                 ("ability sort", h => { if (WcMode) AbilitySorting(h); }),
-                ("ability scaling", WcAbilityScaling.Patch), ("atb", SnesAtb.Patch), ("status ticks", SnesStatusTicks.Patch), ("encounters", WcEncounters.Patch), ("entrances", WcEntrances.Patch), ("warp", WcWarp.Patch), ("minimap", WcMinimap.Patch), ("map places", WcMapPlaces.Patch), ("enemy ai", WcEnemyAi.Patch),
+                ("ability scaling", WcAbilityScaling.Patch), ("atb", SnesAtb.Patch), ("status ticks", SnesStatusTicks.Patch), ("encounters", WcEncounters.Patch), ("entrances", WcEntrances.Patch), ("warp", WcWarp.Patch), ("minimap", WcMinimap.Patch), ("map places", WcMapPlaces.Patch), ("options", WcOptions.Patch), ("enemy ai", WcEnemyAi.Patch),
                 ("snes rules", WcSnesRules.Patch), ("join levels", WcJoinLevels.Patch), ("swdtech", WcSwdTech.Patch),
                 ("bnw rules", WcBnwRules.Patch),   // last: BNW's rules keep WC's kit settings for when they're off (-bnw)
             })
@@ -220,6 +220,7 @@ namespace WorldsCollide.PR
                 Plugin.Features?.Update(); t = WcPerf.Lap(0, "kit", t);
                 InputDiag.Update(); t = WcPerf.Lap(1, "inputlog", t);
                 WcSeeds.Update(); t = WcPerf.Lap(2, "seeds", t);
+                WcOptions.Update();    // what the seed's flags allow of Extra Options
                 WcPrCombat.Update();   // -prc: the PR's combat rules follow the active seed (before BNW's: its HostHitRates reads it)
                 WcBnwRules.Update();   // -bnw: BNW's rules follow the active seed
                 if (++sceneCheck % 10 == 1) onTitle = GameScene.OnTitle();
