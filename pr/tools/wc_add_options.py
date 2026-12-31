@@ -6,7 +6,7 @@ The second zip is Extra Options' own FF VI release (github.com/thomasjteachey/ff
 their own places, so a standalone install and this one are the same install: whichever is extracted last is the one that
 runs. Its README goes beside its art, because Nexus's check (publish-nexus.yml) wants ours alone at the top.
 
-It must be a version that follows a seed's rules (WcOptions.cs, 0.5.117 or later): an older one is refused here, as the
+It must be a version that follows a seed's rules (WcOptions.cs; data/wc_companion.json has the first): an older one is refused here, as the
 plugin refuses to start a seed beside one. Run it on the packed zip, before the release gate tests that zip.
 """
 import argparse
