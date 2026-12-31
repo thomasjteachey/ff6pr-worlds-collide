@@ -6,7 +6,7 @@
     "loaded_key: the AppDomain data every version sets as it loads, so an older one is seen too."
   ],
   "name": "Extra Options",
-  "first_version": "0.5.117",
+  "first_version": "0.5.118",
   "loaded_key": "pr.battleoptions.present",
   "repo": "thomasjteachey/ffpr-battle-options",
   "dll": "BepInEx/plugins/BattleOptions/BattleOptions.PR.dll",

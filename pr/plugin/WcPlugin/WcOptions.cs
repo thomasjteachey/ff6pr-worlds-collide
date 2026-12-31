@@ -13,7 +13,7 @@ namespace WorldsCollide.PR
     // files are data (data/wc_companion.json). A seed made before there were such flags has no "options" and changes nothing, nor does a
     // multiworld one.
     //
-    // An Extra Options from before 0.5.117 doesn't know the rules: with one installed over ours, such a seed doesn't start.
+    // An Extra Options from before first_version there doesn't know the rules: with one installed over ours, such a seed doesn't start.
     static class WcOptions
     {
         internal static readonly string Name = Companion("name");

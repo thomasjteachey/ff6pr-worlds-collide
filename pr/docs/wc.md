@@ -17,7 +17,7 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
     Retry Battle off whatever the flags say: before, it worked in such a seed.
   - Seeds made before this have no "options" and change nothing; multiworld seeds don't get them (their YAML can't say them).
   - Extra Options is in the player zip: `tools/wc_add_options.py <our zip> <its release zip>`, after packing and before the gate.
-    An Extra Options that doesn't follow rules (before 0.5.117) is refused there; with one installed the screen says so, makes no seed,
+    An Extra Options that doesn't follow rules (before `first_version` in that file) is refused there; with one installed the screen says so, makes no seed,
     and New Game and Load are held back in a seed with rules. A seed whose flags need it isn't started without it either.
   - Not covered: the Pixel Remaster's own boosters (EXP, Magic AP and gil multipliers, random battles off) are still the
     player's, as before.
