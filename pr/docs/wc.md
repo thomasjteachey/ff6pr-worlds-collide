@@ -4,6 +4,10 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
 
 ## Live progress (newest first)
 
+- 2026-12-31: **`ff6pr-bnw-rules` is public** (issue 132: nobody else could build Worlds Collide). A plain
+  `--recurse-submodules` clone brings it (no `update = none` any more). Not everyone can read the releases the `-bnw`
+  data is made from, so `wc_bnw_overlay.py make` also takes a Worlds Collide release as `BNW_PACKAGE` and copies its finished
+  data. That is for others' builds: a release of ours is packed without `BNW_PACKAGE`, from BNW's newest release.
 - 2026-12-27: **`-bnw` compiles BNW's own source; nothing is synced any more.** BNW's rules moved to a repository of their own,
   `ff6pr-bnw-rules` (private), which Brave New World and Worlds Collide both have as their `bnw-rules/` submodule. The
   generated copy (`pr/plugin/BnwRules`) and its sync tool are gone. This brings `-bnw` from the sync of 01f9224 to BNW main
