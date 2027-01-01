@@ -37,6 +37,8 @@ namespace WorldsCollide.PR
                 Enabled = () => Plugin.WcMode && WcSeeds.Active != null && !WcBnwRules.On && !WcPrCombat.On,
             });
             OwnSideCriticals.Apply(h, "[wc]", () => Plugin.WcMode && WcSeeds.Active != null && !WcPrCombat.On);
+            SnesSneeze.Apply(h, "[wc]", () => Plugin.WcMode && WcSeeds.Active != null && !WcPrCombat.On);
+            MagicEvadeOnPages.Apply(h, "[wc]");   // the Status and Equip pages count a character's own part once
             SnesSuplex.Apply(h, new SnesSuplexMod
             {
                 Name = "WC", NoSuplex = SnesSuplexRules.VanillaWithCopies,
