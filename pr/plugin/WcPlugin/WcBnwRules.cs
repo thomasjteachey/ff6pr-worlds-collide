@@ -84,6 +84,7 @@ namespace WorldsCollide.PR
                 Standalone = false, DataPath = DataPath,
                 ImageDir = Plugin.WcMode ? PrKit.MagiciteDir.FolderPath("WorldsCollide") : null,
                 ImageSwitchDir = Path.Combine(WcDataDir.Root, "bnw", "images"),
+                HoldXpGain = () => WcOptions.HoldXpGain,
             };
         }
 
@@ -114,6 +115,7 @@ namespace WorldsCollide.PR
             {
                 flagsFor = flags;
                 seedHasFlag = HasFlag(flags);
+                if (seedHasFlag) Plugin.L.LogInfo($"[wc] options: XP Gain {(WcOptions.HoldXpGain ? "locked on" : "the player's")}");
             }
             Switch(seedHasFlag);
             // a -bnw seed randomizes BNW's espers (tools/wc_bnw_random.py): its own esper section while it's active;
