@@ -60,6 +60,7 @@ namespace WorldsCollide.PR
             public Dictionary<string, string> Options;
             public string OptionsHelp;
             public bool QuickSave;
+            public bool NoBoosters;          // the remaster's own boosters are locked (WcOptions); false: a seed from before that
             public ApSeed Archipelago;       // a multiworld seed (tools/wc_ap.py, WcArchipelago): null for a normal one
         }
 
@@ -245,6 +246,7 @@ namespace WorldsCollide.PR
                     s.Options = opt.GetProperty("settings").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString());
                     s.OptionsHelp = opt.GetProperty("help").GetString();
                     s.QuickSave = opt.GetProperty("quick_save").ValueKind == JsonValueKind.True;
+                    s.NoBoosters = opt.TryGetProperty("boosters", out var boost) && boost.ValueKind == JsonValueKind.False;
                 }
                 if (r.TryGetProperty("natural_lv1", out var nl1)) s.NaturalLv1 = nl1.ValueKind == JsonValueKind.True;
                 if (r.TryGetProperty("ability_scaling", out var asc) && asc.ValueKind == JsonValueKind.Object)
