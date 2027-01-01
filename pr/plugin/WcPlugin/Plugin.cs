@@ -18,7 +18,7 @@ namespace WorldsCollide.PR
     public class Plugin : BasePlugin
     {
         public const string Guid = "ff6mod.worldscollide";
-        public const string Version = "0.6.86";
+        public const string Version = "0.6.87";
         internal static ManualLogSource L;
         internal static string Folder;
         internal static bool WcMode;
@@ -83,7 +83,9 @@ namespace WorldsCollide.PR
             FlagSet defs;
             try
             {
-                defs = FlagSet.Load(File.ReadAllText(Path.Combine(Folder, "wc_flags.json")));
+                var flagFile = File.ReadAllText(Path.Combine(Folder, "wc_flags.json"));
+                defs = FlagSet.Load(flagFile);
+                WcScreen.ReadTurnedOff(flagFile);
             }
             catch (Exception e)
             {
