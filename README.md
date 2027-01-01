@@ -41,8 +41,9 @@ seed, so everyone on a seed plays the same game:
   map, as on the SNES. The autosave stays.
 - **The Pixel Remaster's boosters are locked**: Boost leaves the Config menu, and the button that turns random battles off
   does nothing. No flag allows them.
+- **Brave New World's XP Gain is locked on** in a `-bnw` seed: the row leaves the Config menu.
 - These flags change the seed and its hash. A seed with none of them is still the website's.
-- Seeds made before this, and Archipelago seeds, leave every setting, Quick Save and the boosters to the player.
+- Seeds made before this, and Archipelago seeds, leave every setting, Quick Save, the boosters and XP Gain to the player.
 
 A separately installed Extra Options works too, from version 0.5.125. With an older one Worlds Collide makes no seed and
 starts none that has these rules, and its screen says so: extract `WorldsCollide-PR.zip` again.

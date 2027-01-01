@@ -14,7 +14,8 @@ kit's OptionRules.cs, which says what a rule means. A gameplay setting that isn'
 Magic AP and Gil Gain: -xpm -mpm -gpm; Split EXP: -nxppd) and any that Extra Options gets later need nothing here.
 
 The Pixel Remaster's own boosters (EXP, Magic AP and gil multipliers, random battles off) are locked in every seed made since
-that was decided ("boosters": false), and no flag allows them.
+that was decided ("boosters": false), and no flag allows them. So is Brave New World's XP Gain row ("xp_gain_off": false), which
+only a -bnw seed has: off, it gives no EXP and twice the gil.
 """
 import shlex
 
@@ -117,8 +118,8 @@ def split(flags):
 
 
 def seed_options(flags):
-    """What wc_seed.json holds for these flags: {"quick_save": allowed, "boosters": False, "settings": {setting: "player" or its value},
-    "help": ...}."""
+    """What wc_seed.json holds for these flags: {"quick_save": allowed, "boosters": False, "xp_gain_off": False,
+    "settings": {setting: "player" or its value}, "help": ...}."""
     rest, ours = split(flags)
     no_saves = "-nosaves" in rest or "--no-saves" in rest
     rules = {setting: "true" if flag == RETRY else "player" for flag, setting, _, _ in ALLOW
@@ -127,4 +128,5 @@ def seed_options(flags):
         if flag in ours:
             value = default if choices is None else choices[ours[flag]] if isinstance(choices, dict) else ours[flag]
             rules[setting] = value
-    return {"quick_save": QUICK_SAVE in ours and not no_saves, "boosters": False, "settings": rules, "help": HELP_LINE}
+    return {"quick_save": QUICK_SAVE in ours and not no_saves, "boosters": False, "xp_gain_off": False,
+            "settings": rules, "help": HELP_LINE}
