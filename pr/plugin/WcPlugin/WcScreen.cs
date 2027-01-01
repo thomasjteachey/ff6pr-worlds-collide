@@ -57,7 +57,7 @@ namespace WorldsCollide.PR
             var active = WcSeeds.Active;
             if (active != null)
             {
-                values.Parse(active.Flags);
+                ParseFlags(active.Flags);
                 seedText = active.SeedText;
                 presetName = active.Preset ?? "";
             }
@@ -67,6 +67,26 @@ namespace WorldsCollide.PR
                 values.Parse(defs.Presets[presetName]);
                 seedText = RandomSeed();
             }
+        }
+
+        // flag -> why it isn't offered for now (wc_flags.json "turned_off", from wc_seed.py): no seed can be made with it
+        internal static readonly Dictionary<string, string> TurnedOff = new Dictionary<string, string>();
+
+        internal static void ReadTurnedOff(string json)
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            if (!doc.RootElement.TryGetProperty("turned_off", out var off)) return;
+            foreach (var p in off.EnumerateObject()) TurnedOff[p.Name] = p.Value.GetString();
+        }
+
+        // flags from outside the screen (typed, pasted, an earlier seed's), without those turned off; returns what to say
+        static string ParseFlags(string text)
+        {
+            values.Parse(text);
+            var said = "";
+            foreach (var (flag, why) in TurnedOff)
+                if (values.Unknown.RemoveAll(t => t == flag) > 0) said += $" {why}: {flag} was left out.";
+            return said;
         }
 
         static string RandomSeed()
@@ -420,9 +440,9 @@ namespace WorldsCollide.PR
                 {
                     var clip = GUIUtility.systemCopyBuffer ?? "";
                     if (!clip.Contains("-")) { Say("The clipboard has no flags."); return; }
-                    values.Parse(clip);
+                    var left = ParseFlags(clip);
                     presetName = "";
-                    Say($"{values.Count} flags pasted{(values.Unknown.Count > 0 ? $"; {values.Unknown.Count} unknown tokens kept as typed" : "")}.");
+                    Say($"{values.Count} flags pasted{(values.Unknown.Count > 0 ? $"; {values.Unknown.Count} unknown tokens kept as typed" : "")}.{left}", left == "" ? 6 : 12);
                 },
             });
             rows.Add(new UiRow
@@ -460,10 +480,10 @@ namespace WorldsCollide.PR
                        $"Flags: {active.Flags}\nMade {active.Created} (WC {active.WcVersion}). {SavesLine(active)}{RunLine(active)}A: copy its seed and flags into the fields above.",
                 Activate = active == null ? (Action)null : () =>
                 {
-                    values.Parse(active.Flags);
+                    var left = ParseFlags(active.Flags);
                     seedText = active.SeedText;
                     presetName = "";
-                    Say("Seed and flags copied from the current seed.");
+                    Say("Seed and flags copied from the current seed." + left, left == "" ? 6 : 12);
                 },
             });
             var saved = WcSeeds.All().Where(s => s.Id != active?.Id).ToList();
@@ -700,7 +720,7 @@ namespace WorldsCollide.PR
             if (what == "seed") seedText = new string(editBuffer.Trim().Where(c => char.IsLetterOrDigit(c) || c == '-' || c == '_').ToArray());
             else if (what == "ap_room") StartRoomJoin(editBuffer);
             else if (what.StartsWith("ap_", StringComparison.Ordinal)) WcArchipelago.Edited(what, editBuffer);
-            else if (what == "flags") { values.Parse(editBuffer); presetName = ""; Say($"{values.Count} flags set."); }
+            else if (what == "flags") { var left = ParseFlags(editBuffer); presetName = ""; Say($"{values.Count} flags set.{left}", left == "" ? 6 : 12); }
             else if (Defs.Flags.TryGetValue(what, out var d)) { values.SetText(d, editBuffer); presetName = ""; }
         }
 
