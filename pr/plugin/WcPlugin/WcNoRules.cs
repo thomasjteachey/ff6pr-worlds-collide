@@ -7,8 +7,9 @@ using PrKit.Ff6;
 
 namespace WorldsCollide.PR
 {
-    // Worlds Collide built without Brave New World's rules (-p:SharedRules=false): WcBnwRules.cs with nothing behind it.
-    // The rules are the submodule bnw-rules/. Released builds always have them.
+    // Worlds Collide built without Brave New World's rules (the default since 0.6.88): WcBnwRules.cs with nothing behind it.
+    // The rules are the submodule bnw-rules/, compiled in with SharedRules=true. Released builds don't have them while the
+    // flag is turned off. A seed made with them isn't played (WcOptions.Problem): its monsters' pictures are theirs too.
     static class WcBnwRules
     {
         internal const string Flag = "-bnw";
@@ -18,7 +19,7 @@ namespace WorldsCollide.PR
 
         internal static bool On => false;
         internal static string DataPath => Path.Combine(WcDataDir.Root, "bnw", "bnw_data.json");
-        internal static void Patch(Harmony h) => Plugin.L.LogWarning($"[bnw] BNW rules unavailable: {Error}");
+        internal static void Patch(Harmony h) => Plugin.L.LogInfo($"[bnw] {Error}");
         internal static void MakeImages() { }
         internal static void Switch(bool on) { }
 
@@ -27,7 +28,7 @@ namespace WorldsCollide.PR
             var flags = Plugin.WcMode ? WcSeeds.Active?.Flags : null;
             if (flags == warned) return;
             warned = flags;
-            if (HasFlag(flags)) Plugin.L.LogWarning($"[bnw] this seed was made with -bnw, and {Error}: it plays by the normal ones");
+            if (HasFlag(flags)) Plugin.L.LogWarning($"[bnw] this seed was made with -bnw, and {Error}: it can't be played");
         }
 
         internal static int GilTotal(int gil) => gil;

@@ -19,6 +19,7 @@ import glob
 import json
 import os
 import re
+import subprocess
 import shutil
 import sys
 import tempfile
@@ -3594,6 +3595,49 @@ class WcTurnedOff(unittest.TestCase):
                     else:
                         wc_seed.main()
                 self.assertEqual(made.called, flag is None)
+
+
+class WcWithoutRules(unittest.TestCase):
+    """A package without the shared rules (the default): no scripts of theirs, and the Nexus upload refuses any part of them."""
+
+    def theirs(self):
+        import fnmatch
+        import wc_bundle
+        return {n[:-3] for n in os.listdir(os.path.join(PR, "tools")) if any(fnmatch.fnmatch(n, p) for p in wc_bundle.RULES_TOOLS)}
+
+    def test_their_scripts_ship_only_when_asked(self):
+        shipped = {}
+        for asked in ("", "false", "true"):
+            r = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, 'tools'); import wc_bundle as B; "
+                                "print(*B.generator_tools())"], cwd=PR, capture_output=True, text=True,
+                               env={**os.environ, "SharedRules": asked})
+            shipped[asked] = set(r.stdout.split())
+            self.assertIn("wc_seed", shipped[asked], r.stderr[-400:])
+        self.assertEqual(shipped["true"] - shipped[""], self.theirs())
+        self.assertTrue(self.theirs())
+        self.assertEqual(shipped[""], shipped["false"])
+
+    def test_nexus_refuses_them(self):
+        import textwrap
+        import zipfile
+        with open(os.path.join(PR, "..", ".github", "workflows", "publish-nexus.yml"), encoding="utf-8") as f:
+            step = f.read().split("- name: Check the zip", 1)[1].split("run: |\n", 1)[1].split("\n      - name:", 1)[0]
+        plugins = re.findall(r'"(BepInEx/plugins/[^"]+[.]dll)" not in names', step)
+        self.assertEqual(len(plugins), 2)
+        mark = re.search(r'b"([\w.]+)" in archive', step).group(1).encode()
+        # the rules' data folder, as the package has it
+        data = next(to for src, to in load(os.path.join(PR, "modkit.json"))["mods"]["wc"]["plugin"]["dirs"] if "/WorldsCollide/" not in src)
+        good = {"WorldsCollide-README.txt": b"", **{p: b"MZ" for p in plugins}}
+        bad = [{f"BepInEx/WorldsCollide/{data}/overlay.json": b"{}"}, {plugins[0]: b"MZ.." + mark + b".Rules.."}]
+        bad += [{f"BepInEx/WorldsCollide/generator/tools/{t}.py": b""} for t in self.theirs()]
+        for extra in [{}] + bad:
+            with tempfile.TemporaryDirectory() as tmp:
+                os.makedirs(os.path.join(tmp, "release"))
+                with zipfile.ZipFile(os.path.join(tmp, "release", "WorldsCollide-PR.zip"), "w") as z:
+                    for name, body in {**good, **extra}.items():
+                        z.writestr(name, body)
+                r = subprocess.run([sys.executable, "-c", textwrap.dedent(step)], cwd=tmp, capture_output=True, text=True)
+                self.assertEqual(r.returncode == 0, not extra, f"{list(extra)}: {r.stdout}{r.stderr}")
 
 
 class WcPortFlagsHash(unittest.TestCase):
