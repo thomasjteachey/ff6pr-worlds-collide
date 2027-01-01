@@ -1,4 +1,4 @@
-"""The seed's say over how a run may be played: Extra Options' gameplay settings and the Pixel Remaster's Quick Save.
+"""The seed's say over how a run may be played: Extra Options' gameplay settings and the Pixel Remaster's Quick Save and boosters.
 
 Two people racing one seed used to be able to play it with different Extra Options settings (issue 133). A seed made since
 then decides them: a setting with a flag here is off (or at 100%, 1x: the game's own) unless the flag is on. The flags are
@@ -12,6 +12,9 @@ Two kinds:
 wc_seed.py writes what they come to into wc_seed.json ("options"); WcOptions.cs hands it to Extra Options through the
 kit's OptionRules.cs, which says what a rule means. A gameplay setting that isn't named there is off, so the ones WC has flags of its own for (EXP,
 Magic AP and Gil Gain: -xpm -mpm -gpm; Split EXP: -nxppd) and any that Extra Options gets later need nothing here.
+
+The Pixel Remaster's own boosters (EXP, Magic AP and gil multipliers, random battles off) are locked in every seed made since
+that was decided ("boosters": false), and no flag allows them.
 """
 import shlex
 
@@ -114,7 +117,8 @@ def split(flags):
 
 
 def seed_options(flags):
-    """What wc_seed.json holds for these flags: {"quick_save": allowed, "settings": {setting: "player" or its value}, "help": ...}."""
+    """What wc_seed.json holds for these flags: {"quick_save": allowed, "boosters": False, "settings": {setting: "player" or its value},
+    "help": ...}."""
     rest, ours = split(flags)
     no_saves = "-nosaves" in rest or "--no-saves" in rest
     rules = {setting: "true" if flag == RETRY else "player" for flag, setting, _, _ in ALLOW
@@ -123,4 +127,4 @@ def seed_options(flags):
         if flag in ours:
             value = default if choices is None else choices[ours[flag]] if isinstance(choices, dict) else ours[flag]
             rules[setting] = value
-    return {"quick_save": QUICK_SAVE in ours and not no_saves, "settings": rules, "help": HELP_LINE}
+    return {"quick_save": QUICK_SAVE in ours and not no_saves, "boosters": False, "settings": rules, "help": HELP_LINE}

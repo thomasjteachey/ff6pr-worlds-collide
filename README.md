@@ -39,8 +39,10 @@ seed, so everyone on a seed plays the same game:
   Magic AP and Gil Gain stay at 100%: Worlds Collide has `-xpm`, `-mpm` and `-gpm`. Smooth Walking is always on.
 - **Quick Save is off** unless the seed has `-eoqs`: it leaves the main menu, so you save at save points and on the world
   map, as on the SNES. The autosave stays.
+- **The Pixel Remaster's boosters are locked**: Boost leaves the Config menu, and the button that turns random battles off
+  does nothing. No flag allows them.
 - These flags change the seed and its hash. A seed with none of them is still the website's.
-- Seeds made before this, and Archipelago seeds, leave every setting and Quick Save to the player.
+- Seeds made before this, and Archipelago seeds, leave every setting, Quick Save and the boosters to the player.
 
 A separately installed Extra Options works too, from version 0.5.125. With an older one Worlds Collide makes no seed and
 starts none that has these rules, and its screen says so: extract `WorldsCollide-PR.zip` again.
