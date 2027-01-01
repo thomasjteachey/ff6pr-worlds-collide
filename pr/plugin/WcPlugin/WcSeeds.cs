@@ -61,6 +61,7 @@ namespace WorldsCollide.PR
             public string OptionsHelp;
             public bool QuickSave;
             public bool NoBoosters;          // the remaster's own boosters are locked (WcOptions); false: a seed from before that
+            public bool HoldXpGain;          // -bnw: BNW's XP Gain can't be turned off (WcOptions); false: a seed from before that
             public ApSeed Archipelago;       // a multiworld seed (tools/wc_ap.py, WcArchipelago): null for a normal one
         }
 
@@ -247,6 +248,7 @@ namespace WorldsCollide.PR
                     s.OptionsHelp = opt.GetProperty("help").GetString();
                     s.QuickSave = opt.GetProperty("quick_save").ValueKind == JsonValueKind.True;
                     s.NoBoosters = opt.TryGetProperty("boosters", out var boost) && boost.ValueKind == JsonValueKind.False;
+                    s.HoldXpGain = opt.TryGetProperty("xp_gain_off", out var gain) && gain.ValueKind == JsonValueKind.False;
                 }
                 if (r.TryGetProperty("natural_lv1", out var nl1)) s.NaturalLv1 = nl1.ValueKind == JsonValueKind.True;
                 if (r.TryGetProperty("ability_scaling", out var asc) && asc.ValueKind == JsonValueKind.Object)
