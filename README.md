@@ -48,14 +48,8 @@ seed, so everyone on a seed plays the same game:
 A separately installed Extra Options works too, from version 0.5.125. With an older one Worlds Collide makes no seed and
 starts none that has these rules, and its screen says so: extract `WorldsCollide-PR.zip` again.
 
-Brave New World randomizer: the flag screen's last page, **Combat Rules > Brave New World** (`-bnw`),
-makes Brave New World the seed's base game: Esper Levels and Spell Points, BNW's monsters with their
-AI and spells, its items, statuses, formulas, commands and ATB. WC's flags then randomize BNW's version
-of what they randomize: esper spells and SP costs, EL and equip bonuses, who may equip each esper,
-natural magic, character stats, spell, Lore and summon MP, dances, who equips what (BNW's command relics
-and shield rules kept) and prices. A flag that's off leaves BNW's. Characters, commands, checks, rewards,
-shops, bosses and scaling are WC's. With the spoiler log on, the BNW espers, natural magic and dances are
-listed after WC's sections. Seeds without the flag play exactly as before.
+Brave New World rules (`-bnw`) are turned off for now: the flag screen doesn't offer them, and a flag string with `-bnw`
+makes no seed until it is taken out. Seeds already made with it still play.
 
 Pixel Remaster combat: **Combat Rules > Pixel Remaster** (`-prc`) fights by the Pixel Remaster's
 own battle rules instead of the SNES rules Worlds Collide puts back: the PR's ATB and command waits,
@@ -121,9 +115,9 @@ connection. Choose **New Game** for a fresh run, or load a save for the same see
 - `kit/`: the [modding kit](https://github.com/thomasjteachey/ffpr-kit) this mod builds on (a
   submodule): the porter, the build/package/deploy tools, the harnesses. `kit/pr/PORTING.md`
   is the project's status and index, `kit/pr/MODDING.md` the tooling guide.
-- `bnw-rules/`: Brave New World's rules, for seeds made with "Use BNW rules" (`-bnw`): a
-  [submodule](https://github.com/thomasjteachey/ff6pr-bnw-rules). To leave them out, set the environment variable
-  `SharedRules=false`, or add `-p:SharedRules=false` to the plugin's build. Everything else works the same.
+- `bnw-rules/`: Brave New World's rules, for seeds already made with `-bnw`. A private submodule, which a clone skips:
+  without access to it, set the environment variable `SharedRules=false` before you build (or add `-p:SharedRules=false` to
+  the plugin's build). Everything else works the same.
 - `pr/docs/wc.md`: this port's development log (what was built, tested and decided, by date).
 - No ROM and no game files: `pr/tools/wc_gamedata.py` + the kit's `pr_bundle.py` make the copies
   the mod works from on the player's machine at first start.
@@ -139,16 +133,13 @@ SDKs can't build it: use the .NET 8 SDK or newer.
     git clone --recurse-submodules <this repo>
     cd pr && python -m venv .venv && .venv/Scripts/pip install -r requirements.txt
     .venv/Scripts/python ../kit/pr/tools/extract.py --game "<your FF6 PR folder>"   # pr/vanilla
+    set SharedRules=false                                                          # without the private bnw-rules/ (PowerShell: $env:SharedRules = "false")
     .venv/Scripts/python ../kit/pr/tools/kit.py deploy wc --pc                                       # build + install
     .venv/Scripts/python ../kit/pr/tools/package_mod.py wc                         # build/dist zip
     .venv/Scripts/python -m unittest tests.test_wc                                 # offline tests
 
 The plugin builds against your game's BepInEx (`-p:GameDir=<folder>` if it isn't
 `D:\SteamLibrary\steamapps\common\FINAL FANTASY VI PR`).
-
-The data behind `-bnw` isn't made from this repository alone. Before `deploy` or `package_mod`, download
-`WorldsCollide-PR.zip` from this repository's [latest release](https://github.com/thomasjteachey/ff6pr-worlds-collide/releases/latest)
-and set `BNW_PACKAGE` to its path: the data is taken from there.
 
 What another mod could use belongs in the kit. This repository holds only what is Worlds Collide's own, and never uses another
 mod's code: see the kit's [three levels](https://github.com/thomasjteachey/ffpr-kit/blob/main/pr/docs/layers.md). CI checks it, and so

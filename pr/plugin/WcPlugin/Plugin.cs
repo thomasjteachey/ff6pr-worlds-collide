@@ -83,7 +83,9 @@ namespace WorldsCollide.PR
             FlagSet defs;
             try
             {
-                defs = FlagSet.Load(File.ReadAllText(Path.Combine(Folder, "wc_flags.json")));
+                var flagFile = File.ReadAllText(Path.Combine(Folder, "wc_flags.json"));
+                defs = FlagSet.Load(flagFile);
+                WcScreen.ReadTurnedOff(flagFile);
             }
             catch (Exception e)
             {

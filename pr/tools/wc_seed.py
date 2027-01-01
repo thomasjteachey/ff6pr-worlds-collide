@@ -454,7 +454,10 @@ def main():
         multi = (manifest, locations, sen)
         say(f"Archipelago: slot {manifest.get('player_name')} ({len(locations)} locations in the patch)")
     try:
-        wc_options.split(flags)
+        given = wc_options.split(flags)[0]
+        for flag, why in TURNED_OFF.items():
+            if flag in given:
+                raise ValueError(f"{why}. Take {flag} out of the flags to make this seed.")
     except ValueError as e:
         say(f"error: {e}")
         raise SystemExit(1)
@@ -490,7 +493,11 @@ def box_pools():
 # them), kept in the seed's flags (the plugin reads them there). -bnw: BNW's combat (tools/wc_bnw_overlay.py).
 # -prc: the PR's combat rules (the plugin's WcPrCombat; nothing to generate).
 # The Extra Options pages' flags (tools/wc_options.py): what the seed's players may use; the plugin and Extra Options act on them.
-PORT_FLAGS = {"-bnw", "-prc"}
+# The text beside a flag: why it is turned off for now ("": it isn't). A flag that is off has no row on the flag screen
+# (wc_flags_export.py) and makes no new seed; seeds already made with it still play. To offer it again, empty its text and
+# run wc_flags_export.py. (The user, 2027-01-01.)
+PORT_FLAGS = {"-bnw": "Brave New World rules are turned off for now", "-prc": ""}
+TURNED_OFF = {flag: why for flag, why in PORT_FLAGS.items() if why}
 # BNW's data for -bnw: WC_BNW_DIR, else the WC data folder's bnw/ beside the generator bundle (a player's game:
 # BepInEx/WorldsCollide/bnw), else the development PC's build/wc-bnw/bnw (tools/wc_bnw_overlay.py build)
 BNW_DIR = os.environ.get("WC_BNW_DIR") or next(

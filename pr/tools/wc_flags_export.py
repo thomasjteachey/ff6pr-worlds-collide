@@ -16,6 +16,7 @@ import os
 import sys
 
 import wc_options
+import wc_seed
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.dirname(os.path.dirname(HERE))
@@ -73,17 +74,21 @@ OLD_PORT_SECTIONS = {"Brave New World", "Pixel Remaster"}
 
 
 def add_port_flags(data):
-    """The port's own flags into an exported flag set (idempotent)."""
+    """The port's own flags into an exported flag set (idempotent), but for those turned off (wc_seed.TURNED_OFF)."""
     titles = OLD_PORT_SECTIONS | {s["title"] for s in PORT_SECTIONS}
     data["sections"] = [x for x in data["sections"] if x["title"] not in titles]
+    data["turned_off"] = dict(wc_seed.TURNED_OFF)   # the screen takes these out of a pasted flag string, and says why
+    for flag in wc_seed.TURNED_OFF:
+        data["flags"].pop(flag, None)
     for s in PORT_SECTIONS:
-        for f in s["flags"]:
+        offered = [f for f in s["flags"] if f["flag"] not in wc_seed.TURNED_OFF]
+        for f in offered:
             data["flags"][f["flag"]] = dict(f)
         if s.get("choice"):
             rows = [{"kind": "choice", "label": s["choice"],
-                     "options": [{"flag": f["flag"], "label": s["labels"][f["flag"]]} for f in s["flags"]]}]
+                     "options": [{"flag": f["flag"], "label": s["labels"][f["flag"]]} for f in offered]}]
         else:
-            rows = [{"kind": "flag", "flag": f["flag"]} for f in s["flags"]]
+            rows = [{"kind": "flag", "flag": f["flag"]} for f in offered]
         data["sections"].append({"title": s["title"], "rows": rows, "port": s["port"]})
     return data
 
@@ -249,7 +254,7 @@ def main():
         data = add_port_flags(json.load(open(path, encoding="utf-8")))
         with open(path, "w", encoding="utf-8") as f:
             json.dump(data, f, indent=1, ensure_ascii=False)
-        print(f"port flags {sorted(PORT_FLAGS)} -> {path}")
+        print(f"port flags {sorted(PORT_FLAGS - set(wc_seed.TURNED_OFF))} -> {path}")
         return
     out = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(PROJECT, "pr", "plugin", "WcPlugin", "wc_flags.json")
     presets = json.load(open(PRESETS, encoding="utf-8")) if os.path.exists(PRESETS) else {}
