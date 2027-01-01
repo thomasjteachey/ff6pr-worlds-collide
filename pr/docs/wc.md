@@ -4,6 +4,15 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
 
 ## Live progress (newest first)
 
+- 2027-01-01: **`-bnw` is turned off, and `ff6pr-bnw-rules` is private again**, until the user says otherwise.
+  - The text beside the flag in `wc_seed.PORT_FLAGS` is the switch. A flag with one (`TURNED_OFF`) has no row
+    (`wc_flags_export.py`) and makes no seed (`wc_seed.py` stops with the reason, whatever wrote the flags: a paste, a patch, the harness's `wcseed`). The screen takes `-bnw` out of
+    flags that are pasted, typed or copied from an earlier seed, and says so.
+  - Seeds already made with `-bnw` play as before: the rules and their data are still compiled in and packed.
+  - To offer it again: empty that text, run `wc_flags_export.py`, and put the README's section back.
+  - A clone skips `bnw-rules/` (`update = none`), and others build with `SharedRules=false`. Ours needs
+    `git submodule update --init --checkout bnw-rules`.
+  - Batches that make a `-bnw` seed (`wc-bnw-*`, `wc-shared-rules*`, `wc-xp-gain-new`, the gate's) can't until then.
 - 2027-01-01: **Brave New World's XP Gain is locked on in a `-bnw` seed** (the user: "New -bnw seeds fix XP Gain at its normal
   setting; no seed flag for it"). Off gave no EXP and twice the gil, so two racers on one seed could play by different rules.
   - `wc_seed.json` "options" has `"xp_gain_off": false`; a seed without it (made before, or multiworld) leaves it to the player.
