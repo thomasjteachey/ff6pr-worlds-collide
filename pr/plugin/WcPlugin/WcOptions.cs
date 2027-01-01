@@ -10,8 +10,9 @@ namespace WorldsCollide.PR
     // The seed's say over how it may be played (issue 133; tools/wc_options.py has the flags): Extra Options, which comes with
     // Worlds Collide, takes its gameplay settings from the seed's flags, and Quick Save leaves the main menu unless a flag
     // keeps it (WcTrack). The two mods meet in the kit's OptionRules, so neither needs the other's code; its name and
-    // files are data (data/wc_companion.json). A seed made before there were such flags has no "options" and changes nothing, nor does a
-    // multiworld one.
+    // files are data (data/wc_companion.json). The remaster's own boosters (EXP, Magic AP and gil multipliers, random battles
+    // off) are locked in every such seed, with no flag for them: the kit's BoosterLock. A seed made before there were such
+    // flags has no "options" and changes nothing, nor does a multiworld one.
     //
     // An Extra Options from before first_version there doesn't know the rules: with one installed over ours, such a seed doesn't start.
     static class WcOptions
@@ -52,11 +53,15 @@ namespace WorldsCollide.PR
         // the main menu's Quick Save is taken out in this game
         internal static bool NoQuickSave => Plugin.WcMode && WcSeeds.Active is { Options: not null, QuickSave: false } && InGame;
 
+        // the remaster's own boosters are locked in this game
+        internal static bool NoBoosters => Plugin.WcMode && WcSeeds.Active is { NoBoosters: true } && InGame;
+
         static bool InGame => WcEvents.Flag(Last.Interpreter.DataStorage.Category.kScenarioFlag4, WcEvents.WcGameFlag) == 1;
 
         // each frame (WcRunner): Extra Options hears about a seed as it becomes the running game's
         internal static void Update()
         {
+            BoosterLock.Update();
             var seed = Plugin.WcMode ? WcSeeds.Active : null;
             if (toldAny && ReferenceEquals(seed, told)) return;
             toldAny = true;
@@ -64,11 +69,12 @@ namespace WorldsCollide.PR
             OptionRules.Give(seed?.Options, seed?.OptionsHelp);
             if (seed != null)
                 Plugin.L.LogInfo(seed.Options == null ? "[wc] options: this seed leaves them to the player"
-                    : $"[wc] options: Quick Save {(seed.QuickSave ? "on" : "off")}; {Name} {(TooOld ? "TOO OLD" : Missing ? "not installed" : "follows")} [{string.Join(", ", seed.Options.Select(o => $"{o.Key}={o.Value}"))}]");
+                    : $"[wc] options: Quick Save {(seed.QuickSave ? "on" : "off")}; boosters {(seed.NoBoosters ? "locked" : "the player's")}; {Name} {(TooOld ? "TOO OLD" : Missing ? "not installed" : "follows")} [{string.Join(", ", seed.Options.Select(o => $"{o.Key}={o.Value}"))}]");
         }
 
         public static void Patch(Harmony h)
         {
+            BoosterLock.Patch(h, () => NoBoosters);
             // after the kit's hook on the same method, which notes a New Game as chosen
             var set = AccessTools.Method(typeof(Last.UI.KeyInput.TitleWindowController), "SetCommand");
             if (set == null || !Hooks.Patch(h, set, typeof(WcOptions), prefix: nameof(SetCommand_Prefix), priority: Priority.Last))
