@@ -494,8 +494,8 @@ def box_pools():
 # -prc: the PR's combat rules (the plugin's WcPrCombat; nothing to generate).
 # The Extra Options pages' flags (tools/wc_options.py): what the seed's players may use; the plugin and Extra Options act on them.
 # The text beside a flag: why it is turned off for now ("": it isn't). A flag that is off has no row on the flag screen
-# (wc_flags_export.py) and makes no new seed; seeds already made with it still play. To offer it again, empty its text and
-# run wc_flags_export.py. (The user, 2027-01-01.)
+# (wc_flags_export.py) and makes no new seed. To offer it again, empty its text and run wc_flags_export.py; -bnw also needs
+# its rules, data and scripts in the package, which are left out unless SharedRules=true. (The user, 2027-01-01.)
 PORT_FLAGS = {"-bnw": "Brave New World rules are turned off for now", "-prc": ""}
 TURNED_OFF = {flag: why for flag, why in PORT_FLAGS.items() if why}
 # BNW's data for -bnw: WC_BNW_DIR, else the WC data folder's bnw/ beside the generator bundle (a player's game:
@@ -538,7 +538,8 @@ def generate(a, flags, out):
     # BNW left some of vanilla's items empty: WC deals others for them (tools/wc_absent_items.py)
     bnw = "-bnw" in shlex.split(flags)
     import wc_absent_items
-    import wc_bnw_overlay, wc_bnw_random  # noqa: E401
+    # (a package without the rules doesn't have these two: wc_bundle.RULES_TOOLS)
+    if bnw: import wc_bnw_overlay, wc_bnw_random  # noqa: E401,E701
     os.environ[wc_absent_items.ENV] = " ".join(map(str, wc_bnw_random.ABSENT if bnw else ()))
     wc_out = run([sys.executable, os.path.join(HERE, "wc_run.py"), dump, "-i", P.VANILLA_ROM, "-o", rom, "-s", a.seed]
                  + shlex.split(wc_flags_only(flags)), WC, log)

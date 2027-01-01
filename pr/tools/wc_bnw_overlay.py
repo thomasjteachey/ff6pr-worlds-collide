@@ -444,9 +444,9 @@ def make(package=None):
     out = os.path.join(work, "bnw")
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(out)
-    left_out = os.environ.get("SharedRules", "").lower() == "false"     # MSBuild reads the same variable (WcPlugin.csproj)
+    left_out = os.environ.get("SharedRules", "").lower() != "true"     # MSBuild reads the same variable (WcPlugin.csproj)
     if left_out or not os.path.exists(os.path.join(P.ROOT, "..", "bnw-rules", "rules.props")):
-        print(f"wc_bnw_overlay: {'SharedRules=false' if left_out else 'bnw-rules/ is empty'}: a package without Brave New World's rules, and without their data")
+        print(f"wc_bnw_overlay: {'SharedRules is not true' if left_out else 'bnw-rules/ is empty'}: a package without Brave New World's rules, and without their data")
         return
     package = os.path.abspath(package or os.environ.get("BNW_PACKAGE") or newest_release(os.path.join(work, "packages")))
     if from_wc(package, out):

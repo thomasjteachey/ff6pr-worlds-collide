@@ -49,7 +49,8 @@ A separately installed Extra Options works too, from version 0.5.125. With an ol
 starts none that has these rules, and its screen says so: extract `WorldsCollide-PR.zip` again.
 
 Brave New World rules (`-bnw`) are turned off for now: the flag screen doesn't offer them, and a flag string with `-bnw`
-makes no seed until it is taken out. Seeds already made with it still play.
+makes no seed until it is taken out. Since 0.6.88 the rules aren't in the download, so a seed made with them earlier can't be
+played in it either: the Worlds Collide screen says so.
 
 Pixel Remaster combat: **Combat Rules > Pixel Remaster** (`-prc`) fights by the Pixel Remaster's
 own battle rules instead of the SNES rules Worlds Collide puts back: the PR's ATB and command waits,
@@ -115,9 +116,8 @@ connection. Choose **New Game** for a fresh run, or load a save for the same see
 - `kit/`: the [modding kit](https://github.com/thomasjteachey/ffpr-kit) this mod builds on (a
   submodule): the porter, the build/package/deploy tools, the harnesses. `kit/pr/PORTING.md`
   is the project's status and index, `kit/pr/MODDING.md` the tooling guide.
-- `bnw-rules/`: Brave New World's rules, for seeds already made with `-bnw`. A private submodule, which a clone skips:
-  without access to it, set the environment variable `SharedRules=false` before you build (or add `-p:SharedRules=false` to
-  the plugin's build). Everything else works the same.
+- `bnw-rules/`: Brave New World's rules, for `-bnw`. A private submodule, which a clone skips. A build leaves the rules out
+  unless the environment variable `SharedRules` is `true`, and so do the releases. Everything else works the same.
 - `pr/docs/wc.md`: this port's development log (what was built, tested and decided, by date).
 - No ROM and no game files: `pr/tools/wc_gamedata.py` + the kit's `pr_bundle.py` make the copies
   the mod works from on the player's machine at first start.
@@ -133,7 +133,6 @@ SDKs can't build it: use the .NET 8 SDK or newer.
     git clone --recurse-submodules <this repo>
     cd pr && python -m venv .venv && .venv/Scripts/pip install -r requirements.txt
     .venv/Scripts/python ../kit/pr/tools/extract.py --game "<your FF6 PR folder>"   # pr/vanilla
-    set SharedRules=false                                                          # without the private bnw-rules/ (PowerShell: $env:SharedRules = "false")
     .venv/Scripts/python ../kit/pr/tools/kit.py deploy wc --pc                                       # build + install
     .venv/Scripts/python ../kit/pr/tools/package_mod.py wc                         # build/dist zip
     .venv/Scripts/python -m unittest tests.test_wc                                 # offline tests
