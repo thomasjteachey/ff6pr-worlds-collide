@@ -3562,6 +3562,40 @@ class WcOptions(unittest.TestCase):
         self.assertTrue(taken)
 
 
+class WcTurnedOff(unittest.TestCase):
+    """wc_seed.TURNED_OFF: port flags that aren't offered for now."""
+
+    def test_not_on_the_screen(self):
+        import wc_flags_export
+        import wc_seed
+        shipped = load(os.path.join(PR, "plugin", "WcPlugin", "wc_flags.json"))
+        old = {"flags": {f: {} for f in wc_seed.TURNED_OFF}, "sections": []}
+        for defs in (shipped, wc_flags_export.add_port_flags(old)):
+            rows = [r for s in defs["sections"] for r in s["rows"]]
+            shown = {o["flag"] for r in rows for o in r.get("options", [r])}
+            self.assertEqual((shown | set(defs["flags"])) & set(wc_seed.TURNED_OFF), set())
+            self.assertIn("-prc", shown)
+            self.assertEqual(defs["turned_off"], wc_seed.TURNED_OFF)
+
+    def test_no_seed_is_made(self):
+        import contextlib
+        import io
+        from unittest import mock
+        import wc_seed
+        with tempfile.TemporaryDirectory() as tmp:
+            for flag, why in list(wc_seed.TURNED_OFF.items()) + [(None, None)]:
+                argv = ["wc_seed.py", "--seed", "x", "--flags", f"-cg -prc {flag or ''}", "--out", os.path.join(tmp, "s")]
+                said = io.StringIO()
+                with mock.patch.object(sys, "argv", argv), mock.patch.object(wc_seed, "generate") as made, \
+                        contextlib.redirect_stdout(said):
+                    if flag:
+                        self.assertRaises(SystemExit, wc_seed.main)
+                        self.assertIn(why, said.getvalue())
+                    else:
+                        wc_seed.main()
+                self.assertEqual(made.called, flag is None)
+
+
 class WcPortFlagsHash(unittest.TestCase):
     """The port's own flags (-bnw, -prc) change a seed's hash and its game, as WC's own flags do: a race
     can't drop one unseen (player report 2026-12-11: one Moogle Cup seed had one hash with and without them)."""
