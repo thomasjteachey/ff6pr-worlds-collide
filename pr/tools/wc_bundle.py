@@ -91,8 +91,11 @@ EXE_SKIP = {"pythonw.exe"}
 ENTRY_TOOLS = ["wc_seed", "wc_gamedata", "pr_script", "port_chests", "wc_live", "wc_ap"]   # wc_ap: wc_seed --ap (lazy import)
 # The import walk also runs in the development checkout, beside other projects' tools.
 # Skip optional modules used only by other porting profiles.
-OTHER_MOD_TOOLS = ("bnw_*.py", "port_bnw*.py", "profile_bnw.py", "port_boss_events.py",
+RULES_TOOLS, OTHER_MOD_TOOLS = ("wc_bnw_*.py",), ("bnw_*.py", "port_bnw*.py", "profile_bnw.py", "port_boss_events.py",
                    "port_events.py", "bc_*.py", "ted_*.py", "profile_tedition.py")
+# RULES_TOOLS: the shared rules' own scripts, which wc_seed imports for such a seed alone. They ship only with the rules:
+# SharedRules=true, the variable the plugin's build and the rules' data follow (WcPlugin.csproj).
+WITH_RULES = os.environ.get("SharedRules", "").lower() == "true"
 # A kit module every port uses despite a name above: port_events, a mod's story-fight formations (port_ai imports it);
 # without it the generator fails "No module named ..." (WC 0.6.71's gate).
 KIT_SHARED_TOOLS = ("port_events",)
@@ -101,7 +104,7 @@ KIT_SHARED_TOOLS = ("port_events",)
 def _other_mod(name):
     if name in KIT_SHARED_TOOLS:
         return False
-    return any(fnmatch.fnmatch(name + ".py", pattern) for pattern in OTHER_MOD_TOOLS)
+    return any(fnmatch.fnmatch(name + ".py", pattern) for pattern in OTHER_MOD_TOOLS + (() if WITH_RULES else RULES_TOOLS))
 
 
 def copytree(src, dst, skip_dirs=(), skip_files=()):
@@ -175,6 +178,7 @@ def _listing(d):
 def _key(out):
     """What isn't a file but changes the bundle: the Python copied into it, where it's built, FF6_* settings."""
     return {"python": sys.version, "base": _norm(sys.base_prefix), "out": _norm(out),
+            "rules": WITH_RULES,
             "env": {k: v for k, v in sorted(os.environ.items()) if k.upper().startswith("FF6_")}}
 
 
