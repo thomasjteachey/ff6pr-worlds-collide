@@ -150,6 +150,7 @@ def port_in_process(rom, name, log, out=None, status_links=None, flags="", tiers
         prof.dance_descriptions = "-dda" in flags.split()   # each dance lists its steps
         port_ai.SNES_AI = True           # monsters run WC's own scripts in the plugin (port_ai shims)
         prof.rom_dialogue = False        # WC's text is its own (WC's dialog changes), not the porter's ROM dialogue step
+        prof.scene_checks = False        # which checks its scenes lose is wc_events' and the plugin's
         if status_links is not None:
             prof.status_links = status_links
         with contextlib.redirect_stdout(log):
