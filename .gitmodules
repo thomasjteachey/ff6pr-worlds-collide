@@ -7,3 +7,4 @@
 [submodule "bnw-rules"]
 	path = bnw-rules
 	url = https://github.com/thomasjteachey/ff6pr-bnw-rules.git
+	update = none
