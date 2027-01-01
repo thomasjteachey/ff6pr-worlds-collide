@@ -11,7 +11,8 @@ namespace WorldsCollide.PR
     // Worlds Collide, takes its gameplay settings from the seed's flags, and Quick Save leaves the main menu unless a flag
     // keeps it (WcTrack). The two mods meet in the kit's OptionRules, so neither needs the other's code; its name and
     // files are data (data/wc_companion.json). The remaster's own boosters (EXP, Magic AP and gil multipliers, random battles
-    // off) are locked in every such seed, with no flag for them: the kit's BoosterLock. A seed made before there were such
+    // off) are locked in every such seed, with no flag for them: the kit's BoosterLock. So is BNW's XP Gain in a -bnw
+    // seed (WcBnwRules): it stays on. A seed made before there were such
     // flags has no "options" and changes nothing, nor does a multiworld one.
     //
     // An Extra Options from before first_version there doesn't know the rules: with one installed over ours, such a seed doesn't start.
@@ -55,6 +56,9 @@ namespace WorldsCollide.PR
 
         // the remaster's own boosters are locked in this game
         internal static bool NoBoosters => Plugin.WcMode && WcSeeds.Active is { NoBoosters: true } && InGame;
+
+        // BNW's XP Gain stays on and leaves the Config menu (-bnw; WcBnwRules asks)
+        internal static bool HoldXpGain => Plugin.WcMode && WcSeeds.Active is { HoldXpGain: true };
 
         static bool InGame => WcEvents.Flag(Last.Interpreter.DataStorage.Category.kScenarioFlag4, WcEvents.WcGameFlag) == 1;
 

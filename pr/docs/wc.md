@@ -4,6 +4,11 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
 
 ## Live progress (newest first)
 
+- 2027-01-01: **Brave New World's XP Gain is locked on in a `-bnw` seed** (the user: "New -bnw seeds fix XP Gain at its normal
+  setting; no seed flag for it"). Off gave no EXP and twice the gil, so two racers on one seed could play by different rules.
+  - `wc_seed.json` "options" has `"xp_gain_off": false`; a seed without it (made before, or multiworld) leaves it to the player.
+  - `WcOptions.HoldXpGain` answers the rules' `BnwHost.Options.HoldXpGain`: no XP Gain row, and EXP and gil as with it on. The
+    player's own choice isn't touched, so it still holds in their other seeds.
 - 2026-12-31: **The Pixel Remaster's own boosters are locked in a seed** (issue 133: asked, and the reporter said yes). The EXP,
   Magic AP and gil multipliers stay at 1x and random battles on. There is no flag to allow them: `-xpm`, `-mpm`, `-gpm` and
   `-eoef` are the seed's own.

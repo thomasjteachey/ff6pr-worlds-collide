@@ -3535,6 +3535,11 @@ class WcOptions(unittest.TestCase):
         for flags in ("-cg", " ".join(sorted(wc_options.ON_OFF))):
             self.assertIs(wc_options.seed_options(flags)["boosters"], False)
 
+    def test_no_flag_allows_xp_gain_off(self):
+        import wc_options
+        for flags in ("-cg", " ".join(sorted(wc_options.ON_OFF))):
+            self.assertIs(wc_options.seed_options(flags)["xp_gain_off"], False)
+
     def test_no_saves_wins(self):
         self.assertEqual(self.rules("-eoqs -eorb -nosaves"), (False, []))
 
