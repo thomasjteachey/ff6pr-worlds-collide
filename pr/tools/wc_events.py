@@ -2855,6 +2855,16 @@ def lete_river():
     assert ms[16]["mnemonic"] == "FadeOut" and ms[22]["operands"]["sValues"][0] == "sc_e_0065_2", "Lete River changed"
     out = S.copy_ops(S.load("sc_e_0143_1"), 31, 33)
     assert [o["mnemonic"] for o in out] == ["FadeOut", "ChangeMap"], "raft exit changed"
+    # no Sabin in the water, drifting away (he falls in in the old story, in the party or not): the party on the raft
+    assert ms[4]["mnemonic"] == "BranchByLeader" and ms[41]["operands"]["iValues"][:3] == [1, -1001, 47] and \
+        ms[6]["mnemonic"] == "FadeIn", "Lete River's end changed"
+    S.hook(sc, 4, "wc_no_sabin", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("Call", i=["@aboard"]),
+        S.op("Jump", i=[5]),                      # the fade in...
+        S.label("aboard"), S.op("SetPuppet", i=[0, -1001, 47]), S.op("ExecPuppet"), S.op("Return"),
+    ])
+    wc_jump(sc, 7, 15, "wc_no_drift")             # ...and the reward
     S.hook(sc, 16, "wc_reward", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
     ] + give("lete_river") + [

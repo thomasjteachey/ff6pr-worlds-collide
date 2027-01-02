@@ -931,6 +931,13 @@ class WcScripts(unittest.TestCase):
             self.assertFalse([t[2][1] for t in r.did("SetPuppet") if t[2][1] in (-6, 298)], name)
             self.assertFalse([t for t in r.did("SysCall") if "カイエン" in t[3][0]], name)
 
+    def test_lete_river_has_no_sabin(self):
+        st, _ = self.new_game()
+        r = Run(self.script("sc_e_0065_1"), st)
+        self.assertNotIn(-6, [t[2][1] for t in r.did("SetPuppet")], "nobody in the water after Ultros")
+        self.assertEqual(len(r.did("FadeIn")), 1)
+        self.assertTrue(r.did("SetVehicle") and r.end[0] == "ChangeMap", "the reward, and off the river")
+
     def test_opera_success_is_the_quest(self):
         st, _ = self.new_game()
         r = Run(self.script("sc_e_0320_1"), st)
