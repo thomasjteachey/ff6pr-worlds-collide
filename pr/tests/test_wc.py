@@ -2636,21 +2636,21 @@ class WcScripts(unittest.TestCase):
         self.assertEqual(r.did("Msg"), [])
         self.assertEqual(len(r.did("SysCall", E.TWO_PARTIES)), 1)
 
-    def test_ifrit_shiva_battle_gives_reward_and_clears_both(self):
-        """WC rewards this check after the battle, before PR's talk-to-both/magicite state."""
+    def test_ifrit_shiva_reward_comes_when_talked_to(self):
+        """As on the SNES: the battle is won without a word, both espers stay, and talking to either gives the reward."""
         st, _ = self.new_game()
         start = Run(self.script("sc_e_0394"), st,
                     syscalls={"WC:gate magitek_factory": gate(True)})
         self.assertEqual([t[2][0] for t in start.did("EncountBoss")], [440])
 
-        won = Run(self.script("sc_e_0394_1"), st,
-                  syscalls={"WC:reward magitek_factory 0": lambda state: None})
-        self.assertEqual(len(won.did("SysCall", "WC:reward magitek_factory 0")), 1)
+        won = Run(self.script("sc_e_0394_1"), st)
+        self.assertEqual((won.did("SysCall", "WC:reward magitek_factory 0"), won.did("Msg")), ([], []), "won without a word")
+        self.assertEqual((st.get(E.WC_FLAGS, E.CHECK_FLAGS["magitek_factory"]), st.get("ScenarioFlag1", 184)), (0, 1))
+        talk = Run(self.script("sc_e_0397"), st, syscalls={"WC:reward magitek_factory 0": lambda state: None})
+        self.assertEqual(len(talk.did("SysCall", "WC:reward magitek_factory 0")), 1)
         self.assertEqual(st.get(E.WC_FLAGS, E.CHECK_FLAGS["magitek_factory"]), 1)
         self.assertEqual([st.get("ScenarioFlag1", f) for f in (184, 188, 189, 190)], [1, 1, 1, 1])
-        self.assertEqual([t[2][0] for t in won.did("Call")],
-                         [next(i for i, m in enumerate(self.script("sc_e_0394_1")["Mnemonics"])
-                               if m.get("label") == "wc_hide_espers")])
+        self.assertEqual({t[2][1] for t in talk.did("SetPuppet")}, {12, 13, 14}, "both gone")
 
         room = Run(self.script("sc_map_30521_3"), st)
         shown = [t[3][0] for t in room.did("SetEntities")]
@@ -2666,9 +2666,9 @@ class WcScripts(unittest.TestCase):
         self.assertEqual(repaired.did("Msg")[0][3][0], "WC_REWARD")
 
     def test_magitek_factory_end_is_wc_s(self):
-        # WC event/magitek_factory.py: the tube switch gives no reward. It skips the tube/Celes,
-        # Cid and elevator scenes into the mine cart; reward 3 is at the former Setzer meetup,
-        # followed by the Cranes and the airship outside Vector.
+        # WC event/magitek_factory.py: the tube switch gives no reward. The tube scene and Celes's are cut,
+        # the elevator goes straight down, and talking to Cid starts the mine cart, which comes out in Vector; reward 3 is at the
+        # former Setzer meetup on the way out of town, followed by the Cranes and the airship in flight.
         st, _ = self.new_game()
         st.party = [7, 1]                                   # Celes in the party
         st.set(E.WC_FLAGS, E.CHECK_FLAGS["magitek_factory"], 1)
@@ -2676,11 +2676,11 @@ class WcScripts(unittest.TestCase):
         r = Run(self.script("sc_e_0402"), st, syscalls={"WC:gate magitek_factory": gate(True)})
         self.assertEqual(r.did("SysCall", "WC:reward magitek_factory 2"), [], "no reward at the tubes")
         self.assertEqual(r.did("SysCall", "メンバー離脱：セリス"), [], "Celes doesn't leave")
-        self.assertEqual(r.did("Msg"), [], "no tube story")
+        self.assertEqual([t[3][0] for t in r.did("Msg")], ["E0402_00_403_a_26"], "only the line WC keeps")
         self.assertEqual(r.did("GetItem"), [], "no tube espers")
-        self.assertEqual([st.get("ScenarioFlag1", f) for f in (192, 193, 177)], [1, 1, 1])
+        self.assertEqual([st.get("ScenarioFlag1", f) for f in (192, 193, 177)], [1, 0, 0])
         self.assertEqual(st.get(E.WC_FLAGS, E.CHECK_FLAGS["magitek_factory_3"]), 0)
-        self.assertEqual(r.end, ("ChangeMap", 578, 1, "sc_e_0404_1"), "straight into the mine cart")
+        self.assertEqual(r.end, ("Exit",), "the party walks on to the elevator")
 
         # The user's old port save already received reward 3 in the tube room; it still escapes
         # without receiving it twice.
@@ -2689,7 +2689,7 @@ class WcScripts(unittest.TestCase):
         old = Run(self.script("sc_e_0402"), repaired,
                   syscalls={"WC:gate magitek_factory": gate(True)})
         self.assertEqual(old.did("SysCall", "WC:reward magitek_factory 2"), [])
-        self.assertEqual(old.end, ("ChangeMap", 578, 1, "sc_e_0404_1"))
+        self.assertEqual(old.end, ("Exit",))
 
         r = Run(self.script("sc_e_0403"), st)
         self.assertEqual((r.end, st.get("ScenarioFlag1", 193)), (("ChangeMap", 404, 1, ""), 1), "straight down to Cid")
@@ -2697,26 +2697,34 @@ class WcScripts(unittest.TestCase):
         self.assertEqual((r.did("Msg"), r.end), ([], ("ChangeMap", 578, 1, "sc_e_0404_1")), "talking to Cid: the cart")
         self.assertEqual(st.get("ScenarioFlag1", 194), 0, "no escape state (it brings Setzer's scene back to Vector)")
 
-        r = Run(self.script("sc_e_0404_8"), st,
+        st.set("AreaLocalVariable", 1, 2)                   # (the map has changed already)
+        r = Run(self.script("sc_e_0404_2"), st, black=True)
+        self.assertEqual([t[3][0] for t in r.did("Encount")], ["sc_e_0404_4"], "WC's shorter ride: two stretches less")
+        r = Run(self.script("sc_e_0404_4"), st)
+        self.assertEqual(r.end, ("ChangeMap", 586, 2, "sc_e_0404_5"))
+
+        r = Run(self.script("sc_e_0404_8"), st, black=True)
+        self.assertEqual((r.did("SysCall", "WC:reward magitek_factory 2"), r.did("EncountBoss"), r.end, r.black),
+                         ([], [], ("Exit",), False), "the cart leaves the party free in Vector")
+        self.assertEqual(len(r.did("SetEntities", "ev_e_0405")), 1, "the way out's scene is set")
+        r = Run(self.script("sc_e_0405"), st,
                 syscalls={"WC:reward magitek_factory 2": lambda state: None})
-        self.assertEqual(len(r.did("SysCall", "WC:reward magitek_factory 2")), 1,
-                         "reward 3 is after the mine cart")
+        self.assertEqual(len(r.did("SysCall", "WC:reward magitek_factory 2")), 1, "reward 3 is on the way out of Vector")
         self.assertEqual([t[3][0] for t in r.did("Msg")], ["WC_REWARD"])
         self.assertEqual(st.get(E.WC_FLAGS, E.CHECK_FLAGS["magitek_factory_3"]), 1)
-        self.assertEqual(r.did("SetEntities", "ev_e_0405"), [], "no Setzer in Vector")
-        boss = r.did("EncountBoss")
-        self.assertEqual([(t[2][0], t[3][0]) for t in boss], [(E.CRANES, "sc_e_0405")], "the Cranes, then out")
+        walks = {t[2][1] for t in r.did("SetPuppet")}
+        self.assertTrue(E.REWARD_PERSON in walks and -10 not in walks, "the reward's person comes up, not Setzer")
+        self.assertEqual([(t[2][0], t[3][0]) for t in r.did("EncountBoss")], [(E.CRANES, "sc_e_0404_8")], "the Cranes, then out")
         self.assertFalse(r.black, "the fight starts from the field")
 
-        already = Run(self.script("sc_e_0404_8"), st)
+        already = Run(self.script("sc_e_0405"), st)
         self.assertEqual(already.did("SysCall", "WC:reward magitek_factory 2"), [], "no duplicate reward")
-        self.assertEqual([(t[2][0], t[3][0]) for t in already.did("EncountBoss")],
-                         [(E.CRANES, "sc_e_0405")])
-        r = Run(self.script("sc_e_0405"), st)
-        self.assertEqual(r.did("SysCall"), [], "Setzer doesn't join")
+        self.assertEqual([(t[2][0], t[3][0]) for t in already.did("EncountBoss")], [(E.CRANES, "sc_e_0404_8")])
+        r = Run(self.script("sc_e_0404_8"), st)
+        self.assertEqual(r.did("SysCall", "メンバー加入：セッツァー"), [], "Setzer doesn't join")
         ship = r.did("SetVehicle")
         self.assertEqual([t[2][:4] for t in ship], [[E.BLACKJACK, E.WOB_MAP, 121, 189]], "the Blackjack outside Vector")
-        self.assertEqual(r.end, ("ChangeMap", E.WOB_MAP, 27, ""))
+        self.assertEqual(r.end, ("ChangeMap", E.WOB_MAP, 1, "sc_e_BJoutboard_1"), "in flight")
         self.assertEqual(st.flag(BLACKJACK_RELEASED), 1)
 
         vanilla = State()
@@ -2756,6 +2764,8 @@ class WcScripts(unittest.TestCase):
         self.assertEqual((len(r.offered), len(r.did("RecoveryHP")), r.end), (1, 1, ("Exit",)), "later meals: asked, then fed")
         r = Run(self.script("sc_e_0202"), st)
         self.assertEqual((r.did("Msg"), [t[2][0] for t in r.did("EncountBoss")]), ([], [480]), "Siegfried's fight")
+        r = Run(self.script("sc_e_0206"), st)
+        self.assertEqual((r.did("Call"), r.did("Msg"), r.end), ([], [], ("Exit",)), "no ghosts, so nobody says goodbye")
         vanilla = State()
         self.assertTrue(Run(self.script("sc_e_0161_1"), vanilla).did("Msg", "E0161_01_357_a_01"), "vanilla keeps the scene")
 

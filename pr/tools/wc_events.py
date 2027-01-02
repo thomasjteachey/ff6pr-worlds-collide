@@ -1644,6 +1644,8 @@ def magitek_tubes():
 
 VECTOR_MAP, VECTOR_POINT = 143, 9       # Vector, where the mine cart comes out (sc_e_0404_7)
 VECTOR_WORLD = (WOB_MAP, 27, 121, 189)  # the WoB outside Vector: point 27 at (121, 189)
+REWARD_PERSON = 56                      # ev_e_0405's Setzer in the room, who looks like the reward (wc_npcs.py); vanilla's
+                                        # scene walks the character himself (-10) up instead, who would always be Setzer
 CRANES = 441                            # the Cranes' party (sc_e_0405_4's EncountBoss)
 
 
@@ -1661,8 +1663,8 @@ def magitek_escape():
       * the ride is WC's shorter one, three fights before Number 128 instead of five;
       * the cart's arrival in Vector plays as it is (sc_e_0404_8) and leaves the party free there;
       * the way out of Vector (sc_e_0405, its three tiles) brings the reward's person instead of
-        Setzer, the reward and the Cranes, and after them the party stands outside Vector with the
-        Blackjack under them (moved there, as WC does). The fight's follow-up is the arrival's
+        Setzer, the reward and the Cranes, and after them the party is in the air over Vector on the
+        Blackjack (moved there, as WC does). The fight's follow-up is the arrival's
         script, which is in Vector's map package (a battle's follow-up loads from the map it
         starts on, vanilla's sc_e_0405_5 is the deck's) and runs only once before the reward: the
         check's done flag tells the two apart."""
@@ -1717,15 +1719,18 @@ def magitek_escape():
     ms = sc["Mnemonics"]
     assert ms[1]["mnemonic"] == "RemoveTelepoCache" and ms[3]["operands"]["iValues"][0] == 20 and \
         ms[14]["operands"]["sValues"][0].endswith("セッツァー"), "Setzer's meet-up changed"
+    assert ms[21]["operands"]["iValues"][:2] == [0, -10] and ms[26]["label"] == "1_00" and ms[31]["label"] == "1_01" and \
+        ms[37]["label"] == "1_02", "Setzer's walk changed"
     S.hook(sc, 1, "wc_cranes", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
         if_flag(WC_FLAGS, CHECK_FLAGS["magitek_factory_3"], 1, "@fight"),
-        *S.copy_ops(sc, 3, 4),              # the person comes up to the party
+        S.op("Call", i=["@wc_meet"]),       # the person comes up to the party
     ] + give("magitek_factory", n=2, check="magitek_factory_3") + [
         S.label("fight"),
         cranes,
         S.op("Exit"),
-    ])
+    ] + puppets("wc_meet", (REWARD_PERSON, -1001, 0),
+                lambda k: S.copy_ops(sc, *((27, 30), (32, 36), (38, 39))[k])))
     out.append((sc, S.path("sc_e_0405")))
 
     after = S.load("sc_e_0405_5")["Mnemonics"][4]     # vanilla's way out after the Cranes
@@ -1733,14 +1738,15 @@ def magitek_escape():
     sc = S.load("sc_e_0404_8")
     ms = sc["Mnemonics"]
     assert ms[2]["operands"]["sValues"][0] == "ev_e_0405" and ms[7]["mnemonic"] == "FadeIn", "Vector arrival changed"
-    world, point, x, y = VECTOR_WORLD
+    world, _, x, y = VECTOR_WORLD
     S.hook(sc, 1, "wc_after_cranes", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
         if_flag(WC_FLAGS, CHECK_FLAGS["magitek_factory_3"], 0, "@vanilla"),     # the cart's arrival
-        # as the Serpent Trench's arrival: the Blackjack on the party's tile (layer 1, facing 3)
+        # the Blackjack to Vector and, as on the SNES, the party in flight (the wheel's own arrival)
         S.op("SetVehicle", i=[BLACKJACK, world, x, y, 1, 3]),
         flag("TreasureFlag4", 135),
-        S.op("ChangeMap", i=[world, point]),
+        S.op("SysCall", s=[GPS_TO_PLAYER]),
+        S.op("ChangeMap", i=[world, 1, 0, 0, 1, 0], s=["sc_e_BJoutboard_1"]),
         S.op("Exit"),
     ])
     out.append((sc, S.path("sc_e_0404_8")))
@@ -5992,6 +5998,7 @@ WC_REMOVED_LINES = [
 WC_REMOVED_STAGING = [
     # (script, from, goes on at, what is there, WC's event module: the scene)
     ("sc_e_0539", 1, 6, ("Call", "Encount"), "burning_house.py: approach flame eater dialog"),
+    ("sc_e_0206", 1, 55, ("Call", "Exit"), "phantom_train.py: ghosts leave party event (WC deletes the event: no ghost ever joins)"),
 ]
 
 
