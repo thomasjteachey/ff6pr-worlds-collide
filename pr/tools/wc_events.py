@@ -820,7 +820,6 @@ def kohlingen_wor():
     ] + reward_line() + [
         flag(WC_FLAGS, CHECK_FLAGS["kohlingen"]),
         flag("ScenarioFlag1", 147),
-        flag("ScenarioFlag2", 83),
     ] + pick_party() + [
         S.op("Exit"),
         S.label("hide_check"),
@@ -1962,10 +1961,13 @@ def daryl_tomb_entrance():
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
     ] + gate("daryl_tomb", "@closed") + [
         S.op("PlayBGM", i=[16, 1]),
+        S.op("Call", i=["@wc_step_out"]),          # the three others, round the leader, as on both consoles
+        S.op("Wait", r=[0.35]),
         S.op("Call", i=["@wc_leader_opens"]),
         S.op("Wait", r=[0.7]),
     ] + S.copy_ops(sc, 10, 14) + [
         S.op("Wait", r=[0.7]),
+        S.op("Call", i=["@wc_step_in"]),
         S.op("SetEntities", s=["ev_e_0682_1"]),
         flag("ScenarioFlag2", 84),
         S.op("Exit"),
@@ -1973,6 +1975,13 @@ def daryl_tomb_entrance():
         S.op("Exit"),
     ] + puppets("wc_leader_opens", (-1001,), lambda k: [
         S.op("PlayAnim", i=[0, 1], s=["HandUpB"], kind=2),
+    ]) + puppets("wc_step_out", (-1002, -1003, -1004), lambda k: [
+        S.op("SetPos", i=[0, 0, 0, 1], s=["Default"], kind=2),
+        S.op("Move", i=[(1, 3, 2)[k], 1, -1], kind=2),
+        S.op("LookAt", i=[0], kind=2),
+    ]) + puppets("wc_step_in", (-1002, -1003, -1004), lambda k: [
+        S.op("Move", i=[(3, 1, 0)[k], 1, 6], kind=2),
+        S.op("Hide", kind=2),
     ]))
     out.append((sc, S.path("sc_e_0682")))
     return out
@@ -2427,6 +2436,21 @@ def wrexsoul_battle():
     return [(sc, f)]
 
 
+def boss_dies(sc, at, unit):
+    """A boss whose own battle script ends the fight (BattleForceExit, BattleForceExitOnSave at `at`) leaves no spoils: the
+    PR pays a fight only when its monsters die. On the SNES the same bosses die after their scene (F5 in their AI), and WC
+    gives them experience, magic points and a prize, so its players are paid (2027-01-01, beside the SNES: Ultros in the
+    Flame Eater's place, 8100 each). In a WC game the script lets the fight go on with the boss dead and is over: won."""
+    assert sc["Mnemonics"][at]["mnemonic"] in ("BattleForceExit", "BattleForceExitOnSave"), f"{sc.get('Name')}[{at}] changed"
+    S.hook(sc, at, "wc_boss_dies", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("BattleCondition", i=[2, unit, 5, 1]),
+        S.op("BattleInteractive", i=[1]),
+        S.op("BattlePause", i=[0]),
+        S.op("Exit"),
+    ])
+
+
 def ultros_battles():
     """Ultros' fights' battle-script scenes (the user's Deck, 2026-11-12: "i was also getting
     dialogue during an ultros battle"; the boss shuffle had put Ultros 1, with his Lete River
@@ -2453,6 +2477,7 @@ def ultros_battles():
         and ms[91]["mnemonic"] == "Wait" and ms[92]["mnemonic"] == "BattleForceExit", "Lete River Ultros' battle script changed"
     S.hook(sc, 24, "wc_no_ultros_lines", [if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"), S.op("Jump", i=[26])])
     S.hook(sc, 30, "wc_no_raft_talk", [if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"), S.op("Jump", i=[90])])
+    boss_dies(sc, 92, 5)
     out.append((sc, f))
 
     f = os.path.join(base, "sc_b_0547.json")
@@ -2464,6 +2489,7 @@ def ultros_battles():
         ["E0547_01_425_b_29", "E0547_01_425_b_30", "E0547_01_425_b_31"], "Esper Mountain Ultros' battle script changed"
     S.hook(sc, 18, "wc_no_relm", [if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"), S.op("Jump", i=[87])])
     S.hook(sc, 94, "wc_no_ultros_lines", [if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"), S.op("Jump", i=[96])])
+    boss_dies(sc, 101, 5)
     out.append((sc, f))
     return out
 
@@ -2510,6 +2536,7 @@ def boss_battle_events():
     skip(sc, 27, 105, "wc_no_sabin")              # on at 106: the event done (1)
     skip(sc, 109, 130, "wc_no_blitz_lesson")      # on at 131: done (2)
     skip(sc, 138, 140, "wc_no_pummel_lines")      # on at 141: Vargas falls, the fight ends
+    boss_dies(sc, 145, 9)
     out.append((sc, f))
 
     sc, f = script("sc_b_0086")
@@ -4450,8 +4477,8 @@ def story_scenes():
     # sc_e_0701/sc_e_0702 by talking to a Setzer there) before the Falcon scene (sc_e_0703, where
     # this port gave the reward; the hangar has no way out). WC (event/daryl_tomb.py) gives the
     # reward after Dullahan and makes the stairs the way back to the World of Ruin, Falcon
-    # scenes cut. In a WC game: the reward on the stairs (gate met, not done), then out to the
-    # World of Ruin at the tomb.
+    # scenes cut. In a WC game: out to the World of Ruin at the tomb (and the reward on the stairs
+    # for a save whose Dullahan fell before the gravestone gave it: gate met, not done).
     sc = S.load("sc_e_0700")
     ms = sc["Mnemonics"]
     assert ms[2]["operands"]["sValues"][0].endswith("セッツァー") and \
@@ -4465,6 +4492,37 @@ def story_scenes():
         S.op("Exit"),
     ])
     out.append((sc, S.path("sc_e_0700")))
+
+    # The gravestone (sc_e_0699) and after the fight (sc_e_0699_1), as WC's daryl_tomb.py: the stone names the reward
+    # ("FENRIR SLEEPS HERE"), which is given where the party stands, before the wall opens; no look up at the wall.
+    sc = S.load("sc_e_0699")
+    ms = sc["Mnemonics"]
+    assert ms[2]["mnemonic"] == "Msg" and ms[7]["operands"]["sValues"][0] == "sc_e_0699_1", "Darill's gravestone changed"
+    S.hook(sc, 2, "wc_sleeps", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("SysCall", s=[f"WC:sleeps daryl_tomb 0 {ms[2]['operands']['sValues'][0]}"]),
+        S.op("Jump", i=["@vanilla"]),
+    ])
+    out.append((sc, S.path("sc_e_0699")))
+    sc = S.load("sc_e_0699_1")
+    ms = sc["Mnemonics"]
+    assert [ms[n]["mnemonic"] for n in (4, 5, 6, 12, 14)] == ["Wait", "Call", "PlaySE", "Call", "SetFlag"] and \
+        ms[36]["mnemonic"] == "Move" and ms[51]["mnemonic"] == "Move" and ms[47]["operands"]["iValues"][:2] == [1, 6], \
+        "after Dullahan changed"
+    S.hook(sc, 4, "wc_reward", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("Call", i=["@wc_up"]),
+        if_flag(WC_FLAGS, CHECK_FLAGS["daryl_tomb"], 1, "@wc_given"),
+    ] + give("daryl_tomb") + [
+        S.label("wc_given"),
+        S.op("Jump", i=[5]),
+    ] + puppets("wc_up", (-1001,), lambda k: [S.op("LookAt", i=[0], kind=2)]))
+    S.hook(sc, 12, "wc_wall", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("Call", i=["@wc_open"]),
+        S.op("Jump", i=[12]),
+    ] + puppets("wc_open", (6,), lambda k: [S.op("Hide", kind=2)]))
+    out.append((sc, S.path("sc_e_0699_1")))
     return out
 
 
@@ -4826,6 +4884,13 @@ def thamasa_inn():
             S.op("Exit"),
         ])
         assert ms[20]["mnemonic"] == "RemoveCondition" and ms[22]["mnemonic"] == "FadeIn", f"{name}: the wake-up changed"
+        # the night of the fire: the leader walks over to the beds and the screen goes dark; nobody lies down (CB/D73F on)
+        assert ms[13]["mnemonic"] == "Call" and ms[ms[13]["operands"]["iValues"][0]]["label"] == "sleep_0001", f"{name}: the beds changed"
+        S.hook(sc, 13, "wc_no_beds", [
+            if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+            if_flag(WC_FLAGS, CHECK_FLAGS["burning_house"], 1, "@vanilla"),
+            S.op("Jump", i=[13]),
+        ])
         S.hook(sc, 21, "wc_burning_house", [
             if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
             if_flag(WC_FLAGS, CHECK_FLAGS["burning_house"], 1, "@vanilla"),
@@ -4853,7 +4918,17 @@ def burning_house_wake_files(out_root):
     ], "Thamasa's post-fire recovery changed"
     wake = S.load("sc_map_20461_4")
     wake.update(Name=BURNING_HOUSE_WAKE_SCRIPT, Mnemonics=[], Segments=[])
-    S.append(wake, "Main", S.copy_ops(morning, 67, 70) + [fade_in()] + S.copy_ops(morning, 70, 73))
+    # as WC's wake_up: the party lies in the beds for two seconds after the fade in, then gathers round the leader (the same
+    # steps as the inn's own morning, GATHER_AFTER_INN)
+    beds = ((15, 14), (11, 14), (15, 18), (11, 18))
+    party = tuple(-1001 - k for k in range(4))
+    up = lambda k: [S.op("Move", i=[3 if k % 2 == 0 else 1, 1, 2], s=["WalkL" if k % 2 == 0 else "WalkR"], kind=2),
+                    S.op("Lerp", i=[13, 16], s=["Default" if k < 2 else "WalkB"], r=[0.4], kind=2),
+                    S.op("Hide", kind=2) if k else S.op("LookAt", i=[2], kind=2)]
+    S.append(wake, "Main", [S.op("Call", i=["@wc_beds"])] + S.copy_ops(morning, 67, 70) + [
+        fade_in(), S.op("Wait", r=[2]), S.op("Call", i=["@wc_up"])] + S.copy_ops(morning, 70, 73)
+        + puppets("wc_beds", party, lambda k: [S.op("SetPos", i=list(beds[k]), s=["Default"], kind=2)])
+        + puppets("wc_up", party, up))
 
     out = []
     for name, _ in THAMASA_INNS:
@@ -5267,8 +5342,11 @@ def ebots_rock_chest():
 
 
 def burning_house():
-    """After the Flame Eater (sc_e_0539_1, map 420): the seed's reward before the scene moves on to
-    the Thamasa inn."""
+    """After the Flame Eater (sc_e_0539_1, map 420), as WC's character_mod and esper_item_mod leave it: no Strago jumping
+    about. An item or an esper is given at once. For a character the rescue plays on (from the back room's fade in): the
+    leader lies where Strago does, Relm beside him, and the one who comes in with Interceptor, calls off the flames and
+    throws the smoke bomb is the reward (the layer's Strago, whom nobody else needs: wc_npcs.py paints him), without the
+    smoke bomb's line; then the dark and the party menu. Either way the party wakes in the inn."""
     sc = S.load("sc_e_0539_1")
     ms = sc["Mnemonics"]
     assert ms[50]["mnemonic"] == "ChangeMap" and ms[50]["operands"]["iValues"][0] == 186, "Flame Eater changed"
@@ -5283,13 +5361,26 @@ def burning_house():
     puppeted = {m["operands"]["iValues"][1] for m in ms if m["mnemonic"] == "SetPuppet"}
     assert {-1, -2, -4, -9} <= puppeted and not (puppeted - set(FIRE_ACTORS)) & set(range(-16, 0)), \
         "the fire's actors changed"
-    S.hook(sc, 2, "wc_finish", [
+    assert ms[31]["mnemonic"] == "Call" and ms[45]["operands"]["sValues"][0] == "E0539_00_180_a_05" and \
+        [ms[n]["operands"]["iValues"][1] for n in (247, 248, 249, 250, 251)] == [11, -9, -1, -2, 3], "the rescue changed"
+    rescue = S.recast_story(sc, S.op("Jump", i=["@vanilla"]), {11: -1001, -4: 11}, [45, 249, 250], "wc_rescue")
+    reward = give("burning_house")
+    assert reward[1]["mnemonic"] == "SysCall", "give changed"
+    gone = [S.op("Call", i=["@wc_fire_actors_gone"]), S.op("SysCall", s=["WC:park_actors"])]
+    S.hook(sc, 1, "wc_finish", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
-        S.op("Call", i=["@wc_fire_actors_gone"]),
-        S.op("SysCall", s=["WC:park_actors"]),
+    ] + gone + [
         if_flag(WC_FLAGS, CHECK_FLAGS["burning_house"], 1, "@return"),
+    ] + reward[:2] + [
+        if_flag(WC_FLAGS, PICK_PARTY, 1, "@wc_to_rescue"),
         fade_in(),
-    ] + give("burning_house") + [
+        S.op("Jump", i=["@wc_rewarded"]),
+        S.label("wc_to_rescue"),
+        S.op("Jump", i=[rescue + 29]),
+        S.label("wc_rescued"),
+    ] + gone + [
+        S.label("wc_rewarded"),
+    ] + reward[2:] + [
         fade_out(),
         S.label("return"),
         S.op("StopEnvSe"),
@@ -5303,6 +5394,7 @@ def burning_house():
         S.op("Exit"),
     ] + puppets("wc_fire_actors_gone", FIRE_ACTORS,
                 lambda k: [S.op("Show" if FIRE_ACTORS[k] == -1001 else "Hide", kind=2)]))
+    ms[rescue + 48] = S.op("Jump", i=[next(n for n, m in enumerate(ms) if m["label"] == "wc_rescued")])
     return sc
 
 

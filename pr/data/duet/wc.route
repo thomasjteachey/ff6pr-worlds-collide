@@ -321,8 +321,9 @@ c249,223 skip=port a rock of chance: each step leads to a room drawn by lot
 roam404e0/e1/e2/e3/e4 until=7:22 skip=port a rock of chance: each step leads to a room drawn by lot
 roam405c23,19 skip=port a rock of chance: each step leads to a room drawn by lot
 port do fixture give 47 24      # (the coral the SNES party gathered in there)
-c23,19
-c23,7
+port do warp 540 1               # (the chest's room: a room of its own on the remaster, the rock's others are drawn by lot)
+c23,19 port=c25,24
+c23,7 port=c25,12
 e3
 ride
 

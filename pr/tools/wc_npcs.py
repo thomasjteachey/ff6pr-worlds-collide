@@ -45,6 +45,7 @@ PAIRS = {
     (278, 0x10): [(f"map_30791/{_M}/Map_30791/Map_30791_8/ev_e_0865.json", 3)],   # zone_eater, Gogo
     (305, 0x11): [(f"map_20330/{_M}/Map_20330/Map_20330/ev_e_0636_1.json", 167)], # collapsing_house, Sabin
     (313, 0x10): [(f"map_30781/{_M}/Map_30781/Map_30781_2/ev_e_0828.json", 68)],  # phoenix_cave, Locke
+    (351, 0x1D): [(f"map_30541/{_M}/Map_30541/Map_30541_9/ev_e_0539.json", 203)], # burning_house, Shadow after the Flame Eater
     (353, 0x12): [(f"map_30761/{_M}/Map_30761/Map_30761_4/ev_e_0744.json", 18)],  # veldt_cave_wor, Shadow
     (353, 0x13): [(f"map_30761/{_M}/Map_30761/Map_30761_4/ev_e_0745.json", 20)],  # veldt_cave_wor, Relm
     (362, 0x13): [(f"map_30700/{_M}/Map_30700/Map_30700/ev_e_0001.json", 72)],    # fanatics_tower, Strago

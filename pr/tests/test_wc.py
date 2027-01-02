@@ -698,7 +698,10 @@ class WcScripts(unittest.TestCase):
             r = Run(built, st, start=event)
             lines = [t[3][0] for t in r.did("Msg")]
             self.assertEqual(len(lines), 0 if wc else 20, f"Lete River, WC game {wc}: {lines}")
-            self.assertTrue(r.did("SysCall", "オルトロス潜る") and r.did("BattleForceExit"), f"Lete River, WC game {wc}: the dive, the end")
+            self.assertTrue(r.did("SysCall", "オルトロス潜る"), f"Lete River, WC game {wc}: the dive")
+            # WC: he dies (the SNES pays his experience; a forced end pays nothing)
+            self.assertEqual((len(r.did("BattleForceExit")), [t[2][:4] for t in r.did("BattleCondition")]),
+                             (0, [[2, 5, 5, 1]]) if wc else (1, []), f"Lete River, WC game {wc}: the end")
             effects = [t for t in r.did("PlayBattleEffect") if t[2][0] == 1]    # the party's animations
             self.assertEqual(bool(effects), not wc, f"Lete River, WC game {wc}: the raft talk's animations")
         built, _ = self.battle_script("sc_b_0547")
@@ -712,7 +715,8 @@ class WcScripts(unittest.TestCase):
             self.assertEqual(st.get("ScriptLocalVariable", 2), 1, "the event marked done (on to the defeat's check)")
             r = Run(built, st, start=labels["Event_01"])
             self.assertEqual(len(r.did("Msg")), 0 if wc else 3, f"Esper Mountain's defeat, WC game {wc}")
-            self.assertTrue(r.did("BattleForceExitOnSave"), "the fight still ends")
+            self.assertEqual((len(r.did("BattleForceExitOnSave")), [t[2][:4] for t in r.did("BattleCondition")]),
+                             (0, [[2, 5, 5, 1]]) if wc else (1, []), f"Esper Mountain, WC game {wc}: the end")
 
     def test_wrexsoul_no_zinger_releases_battle_control(self):
         """PR's forced Fury must not run when WC's -wnz removed that opening Zinger."""
@@ -778,7 +782,7 @@ class WcScripts(unittest.TestCase):
         cases = [   # script, event, lines outside WC, what must still run (op, sValue or None)
             ("sc_b_0055", "Event00", 16, ("Calc", None)),
             ("sc_b_0055", "Event01", 10, ("Calc", None)),
-            ("sc_b_0055", "Event02", 2, ("BattleForceExitOnSave", None)),
+            ("sc_b_0055", "Event02", 2, ("BattleCondition", None)),
             ("sc_b_0086", "Event00", 5, ("SysCall", "ATBリセット(ディッグアーマー)")),
             ("sc_b_0011", "Event00", 6, ("SysCall", "ShowBattleUI")),
             ("sc_b_0460_1", "Event00", 8, ("SysCall", "ShowBattleUI")),
@@ -2132,6 +2136,23 @@ class WcScripts(unittest.TestCase):
             self.assertIn("WC:park_actors", order, f"done {done}: the fire's actors parked")
             self.assertLess(order.index("WC:park_actors"), order.index("ChangeMap"), f"done {done}: before the inn")
 
+    def test_burning_house_rescue_plays_for_a_character(self):
+        # 2027-01-01, beside the SNES: the one who pulls the party out after the Flame Eater was cut for every reward. WC
+        # cuts him for an item or an esper only; a character comes in, drives the flames off and throws the smoke bomb.
+        script = self.script("sc_e_0539_1")
+        for person in (0, 1):
+            st, _ = self.new_game()
+            pick = lambda s: s.set(E.WC_FLAGS, E.PICK_PARTY, person)
+            run = Run(script, st, black=True, syscalls={"WC:reward burning_house 0": pick})
+            self.assertEqual(run.end[:1], ("ChangeMap",))
+            who = {t[2][1] for t in run.did("SetPuppet")}
+            self.assertEqual(11 in who and 3 in who, bool(person), "the reward's person and Interceptor")
+            self.assertFalse(run.did("Msg", "E0539_00_180_a_05"), "WC cuts the smoke bomb's line")
+            order = [t[3][0] for t in run.did("SysCall")]
+            self.assertEqual(order.count("WC:park_actors"), 1 + person, "nobody of the scene is left standing")
+            self.assertEqual(E.PARTY_MENU in order, bool(person))
+            self.assertEqual(run.black_lines, [])
+
     def test_tritoch_beaten_leaves_the_lone_wolf_chase_in_the_wob(self):
         # The user's Deck, 2026-11-14: "killing tritech blocks me from doing the moogle lone wolf
         # check". Narshe's cliffs (sc_map_20040) asked "Tritoch done" first, in either world.
@@ -2603,6 +2624,26 @@ class WcScripts(unittest.TestCase):
         r = Run(self.script("sc_e_0281"), st)
         self.assertEqual((r.did("Msg"), r.did("ChangeScript"), r.end), ([], [], ("Exit",)))
         self.assertEqual(st.get("MapLocalVariable", 1), 1, "once a visit, as vanilla")
+
+    def test_daryl_tomb_gives_its_reward_at_the_gravestone(self):
+        # 2027-01-01, beside the SNES: the stone names the reward and the party has it as soon as Dullahan falls, before
+        # the wall opens; the port gave it on the stairs behind the wall, under "HERE LIES DARILL"
+        st, _ = self.new_game()
+        stone = Run(self.script("sc_e_0699"), st)
+        calls = [t[3][0] for t in stone.did("SysCall")]
+        self.assertEqual(calls, ["WC:sleeps daryl_tomb 0 E0699_00_648_a_01"])
+        self.assertTrue(stone.did("Msg", "E0699_00_648_a_01"))
+        self.assertTrue(stone.did("EncountBoss"))
+        after = self.script("sc_e_0699_1")
+        r = Run(after, st, black=True)
+        order = [t[1] for t in r.trace if t[1] in ("SysCall", "Msg", "Shake")]
+        self.assertEqual(order[:2], ["SysCall", "Msg"], "the reward, then the wall")
+        self.assertEqual(len(r.did("SysCall", "WC:reward daryl_tomb 0")), 1)
+        self.assertEqual((st.get(E.WC_FLAGS, E.CHECK_FLAGS["daryl_tomb"]), st.get("ScenarioFlag2", 96), r.black), (1, 1, False))
+        self.assertFalse([t for t in r.did("SetPuppet") if t[2][1] == 0], "the camera stays")
+        vanilla = Run(after, State(), black=True)
+        self.assertEqual(vanilla.did("SysCall"), [])
+        self.assertEqual(len([t for t in vanilla.did("SetPuppet") if t[2][1] == 0]), 2)
 
     def test_daryl_tomb_stairs_give_the_reward_and_lead_out(self):
         # WC event/daryl_tomb.py: the reward after Dullahan, the stairs back to the World of Ruin;

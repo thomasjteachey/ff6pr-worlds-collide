@@ -25,6 +25,7 @@ namespace WorldsCollide.PR
     //   WC:reward <module> [n]      the seed's n-th reward for that check (character joins, esper
     //              or item added); the text "WC_REWARD" becomes its "Obtained ..." line
     //   WC:announce <module> <n> <key>   message <key> names the check's n-th reward (auction)
+    //   WC:sleeps <module> <n> <key>     message <key> is the gravestone's "... SLEEPS HERE" (Darill's tomb)
     //   WC:hasflag <flag>  ScenarioFlag4 131 = 1 when the seed's flags have <flag> (-etr...)
     //   WC:auction_hint <key> <done flags...>   -adeh: the auction's greeting hints at unsold espers
     //   WC:gate <module>   ScenarioFlag4 131 = 1 when the check's gating character has joined
@@ -780,6 +781,7 @@ namespace WorldsCollide.PR
                         return;
                     }
                 case "announce": Announce(args[1], int.Parse(args[2]), args[3]); return;
+                case "sleeps": Sleeps(args[1], int.Parse(args[2]), args[3]); return;
                 case "lone_wolf_taunt": LoneWolfTaunt(args[1]); return;
                 case "hasflag": SetWcFlag(Scratch, WcSeeds.Active?.Flags.Split(' ').Contains(args[1]) == true ? 1 : 0); return;
                 case "brl":
@@ -1068,6 +1070,16 @@ namespace WorldsCollide.PR
             if (c == null || c.Rewards.Count <= n) return;
             var (kind, id) = c.Rewards[n];
             SetText(key, kind == "ap" ? $"...{WcArchipelago.RemoteName(c, n)}!" : kind == "esper" ? $"...a piece of {ContentName(id)} magicite!" : $"...the {ContentName(id)}!");
+        }
+
+        // Darill's gravestone in WC (daryl_tomb.py daryl_sleeps_here_mod) says who or what lies there: the check's reward
+        static void Sleeps(string module, int n, string key)
+        {
+            var c = CheckOf(module);
+            if (c == null || c.Rewards.Count <= n) return;
+            var (kind, id) = c.Rewards[n];
+            string who = kind == "ap" ? WcArchipelago.RemoteName(c, n) : kind == "character" ? NameTags[id] : ContentName(id).ToUpperInvariant();
+            SetText(key, $"<CT>{who} SLEEPS HERE");
         }
 
         static void LoneWolfTaunt(string key)
