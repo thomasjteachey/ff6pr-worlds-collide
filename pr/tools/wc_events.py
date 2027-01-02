@@ -656,6 +656,28 @@ def tzen_wor():
     return tzen_seller("sc_e_0640", 3, 1, "E0427_01_132_a_01", after=20)
 
 
+def mobliz_letters():
+    """The soldier's five letters (sc_e_0225, Maranda's post; WC event/mobliz_wob.py): each costs what the seed says."""
+    sc = S.load("sc_e_0225")
+    ms = sc["Mnemonics"]
+    for n, at in enumerate((5, 16, 27, 38, 49)):
+        key = ms[at]["operands"]["sValues"][0]
+        assert ms[at]["mnemonic"] == "Msg" and ms[at + 3]["mnemonic"] == "RemoveGil" and \
+            ms[at + 4]["operands"]["sValues"][0] == "MapLocalVariable", "Maranda's post changed"
+        S.hook(sc, at, f"wc_postage_{n}", [
+            if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+            S.op("SysCall", s=[f"WC:offer mobliz_wob {n} {key}"]),
+            S.op("Msg", s=[key]),
+            S.op("Jump", i=[at]),
+        ])
+        S.hook(sc, at + 3, f"wc_post_{n}", [
+            if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+            S.op("SysCall", s=[f"WC:pay mobliz_wob {n}"]),      # sets what the next step asks (RemoveGil's own answer)
+            S.op("Jump", i=[at + 3]),
+        ])
+    return sc
+
+
 def gate(module, closed):
     """WC's character gate (with -cg): WC:gate sets SCRATCH to 1 when the check's gating
     character has been recruited (or the seed has no gating); else go to `closed`."""
@@ -6287,7 +6309,7 @@ def kt_demon_drop():
     return [(sc, f[0])]
 
 
-SCRIPTS = [opening, blackjack_helm, falcon_helm, blackjack_party_npc, falcon_party_npc_grounded, falcon_party_npc, tzen_wob, tzen_wor, tzen_map, ancient_castle, ancient_castle_room,
+SCRIPTS = [opening, blackjack_helm, falcon_helm, blackjack_party_npc, falcon_party_npc_grounded, falcon_party_npc, tzen_wob, tzen_wor, mobliz_letters, tzen_map, ancient_castle, ancient_castle_room,
            gau_father_house_map, gau_father_house, kohlingen_map, kohlingen_wor_map, kohlingen, kohlingen_wor, tritoch, tritoch_map, zozo_map, zozo,
            owzer_mansion_start, owzer_mansion, zone_eater, mt_zozo_way_in, mt_zozo, umaro_cliff, umaro_cave, umaro_carving_line, umaro_carving_item,
            esper_mountain_start, esper_mountain, figaro_castle_wor_start, figaro_castle_wor,

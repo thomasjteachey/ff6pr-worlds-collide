@@ -1059,7 +1059,8 @@ namespace WorldsCollide.PR
         static void Pay(string module, int world)
         {
             var c = CheckOf(module);
-            int price = c != null && c.Prices.Length > world ? c.Prices[world] : 0;
+            int price = c != null && c.Prices.Length > world ? c.Prices[world]
+                : module == "mobliz_wob" ? 500 : 0;      // a seed made before its letters had prices: the game's own
             var udm = UserDataManager.Instance();
             bool paid = udm.OwendGil >= price;
             if (paid) new OwnedItemClient().RemoveGil(price);

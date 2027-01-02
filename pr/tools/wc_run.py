@@ -251,6 +251,7 @@ def main():
             "gate": None if gate is None else int(gate),
             "rewards": rewards,
             "log": list(e.rewards_log),
+            "prices": [int(x) for x in getattr(e, "prices", [])],      # Mobliz's soldier: the postage of his five letters
         })
     with open(dump, "w", encoding="utf-8") as f:
         json.dump(out, f, indent=1)

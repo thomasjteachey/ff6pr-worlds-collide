@@ -442,6 +442,8 @@ def event_rewards(dump):
             m = re.search(r"\(([\d,]+) WOB, ([\d,]+) WOR\)", " ".join(e.get("log", [])))
             if m:
                 entry["prices"] = [int(m.group(1).replace(",", "")), int(m.group(2).replace(",", ""))]
+        elif e.get("prices"):
+            entry["prices"] = e["prices"]
         checks.append(entry)
     return start, checks
 
@@ -720,7 +722,8 @@ def generate(a, flags, out):
                     a = (d[a + 1] | d[a + 2] << 8 | d[a + 3] << 16) + 0x0A0000
                 return M.item_content(d[a + 1]) if d[a] == 0x80 else 0
             info["auction_items"] = {str(van_c): sale_item(a) for van_c, a in
-                                     ((287, 0xB5012), (288, 0xB55A4), (300, 0xB56FF), (291, 0xB5C9F))
+                                     ((287, 0xB5012), (288, 0xB55A4), (300, 0xB56FF), (291, 0xB5C9F),
+                                      (328, 0xC6883))       # ...and what Mobliz's soldier gives for the letters
                                      if sale_item(a) not in (0, van_c)}
             info["timers"] = {name: int.from_bytes(d[at:at + 2], "little") // 60
                               for name, at in (("sc_e_0638", 0xC5925), ("sc_e_0341", 0xABA03), ("sc_e_1059", 0xAE3F6))}

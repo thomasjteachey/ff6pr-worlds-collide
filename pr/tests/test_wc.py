@@ -3079,6 +3079,28 @@ class WcScripts(unittest.TestCase):
             r = Run(sc, st, answers=[answer], syscalls={"WC:gate ebots_rock": gate(True)})
             self.assertEqual(([t[3][0] for t in r.did("Msg")], [t[2][0] for t in r.did("Call")]), (said, [47, 138]))
 
+    def test_the_soldiers_letters_cost_what_the_seed_says(self):
+        # WC event/mobliz_wob.py: a price of its own for each of the five
+        sc = self.script("sc_e_0225")
+
+        def post(letter, paid, wc=True):
+            st = self.new_game()[0] if wc else State()
+            for n in range(letter):
+                st.set(*[("ScenarioFlag2", 248), ("ScenarioFlag2", 251), ("ScenarioFlag2", 254), ("ScenarioFlag3", 1)][n], 1)
+            st.set(*[("ScenarioFlag2", 247), ("ScenarioFlag2", 250), ("ScenarioFlag2", 253), ("ScenarioFlag3", 0),
+                     ("ScenarioFlag3", 3)][letter], 1)
+            for n in range(letter):
+                st.set(*[("ScenarioFlag2", 247), ("ScenarioFlag2", 250), ("ScenarioFlag2", 253), ("ScenarioFlag3", 0)][n], 1)
+            return Run(sc, st, answers=[0], syscalls={
+                f"WC:pay mobliz_wob {letter}": lambda state: state.set("MapLocalVariable", 0, 1 if paid else 0)})
+        for letter in range(5):
+            r = post(letter, True)
+            self.assertEqual(([1], [], []), ([len(r.did("SysCall", f"WC:pay mobliz_wob {letter}"))], r.did("RemoveGil"),
+                                             [t for t in r.did("Msg") if t[3][0] == E.NOT_ENOUGH_GIL]))
+            self.assertEqual(1, len([t for t in r.did("SysCall") if t[3][0].startswith("WC:offer")]))
+            self.assertIn(E.NOT_ENOUGH_GIL, [t[3][0] for t in post(letter, False).did("Msg")])
+        self.assertTrue(post(0, True, wc=False).did("RemoveGil"), "the remaster's own game pays as ever")
+
     def test_ebots_rock_teleporters_lead_out_with_enough_coral(self):
         # WC event/ebots_rock.py warp_to_chest_mod: the chest half of the time, else the save point or the entrance
         copies = E.ebots_rock_teleporters()

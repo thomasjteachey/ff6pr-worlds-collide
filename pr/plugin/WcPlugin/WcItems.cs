@@ -95,6 +95,8 @@ namespace WorldsCollide.PR
         static bool WcGame() => Plugin.WcMode && WcSeeds.Active != null &&
                                 WcEvents.Flag(global::Last.Interpreter.DataStorage.Category.kScenarioFlag4, WcEvents.WcGameFlag) == 1;
 
+        const int SoldierGift = 328;      // the Tintinnabulum, which only Mobliz's soldier gives: always the seed's (mobliz_wob.py)
+
         static int? AuctionContent(int content, int count)
         {
             if (!WcGame()) return null;
@@ -110,6 +112,8 @@ namespace WorldsCollide.PR
             foreach (var kv in s.AuctionItems)
                 if (AuctionAnnounce.TryGetValue(kv.Key, out var key))
                     WcEvents.SetText(key, $"...a fine {WcEvents.ContentName(kv.Value)}!");
+            if (s.AuctionItems.TryGetValue(SoldierGift, out int gift))
+                WcEvents.SetText("E0238_00_090_a_02", $"<CT>Obtained {WcEvents.ContentName(gift)}!");
         }
         internal static string LastWeapons => SnesCommandWeapons.Last;
         static string appliedFor;
