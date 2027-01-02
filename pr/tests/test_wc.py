@@ -923,6 +923,14 @@ class WcScripts(unittest.TestCase):
         self.assertTrue({2, 3, 4} <= moved, "the reward's person, and Celes carried off")
         self.assertNotIn(5, moved, "Locke doesn't come up afterwards")
 
+    def test_camp_fights_are_the_leaders(self):
+        """Beside Cyan stands the party's leader, no Sabin in his place; Cyan doesn't join."""
+        for name in ("sc_e_0125", "sc_e_0125_1", "sc_e_0127", "sc_e_0127_1", "sc_e_0128"):
+            st, _ = self.new_game()
+            r = Run(self.script(name), st)
+            self.assertFalse([t[2][1] for t in r.did("SetPuppet") if t[2][1] in (-6, 298)], name)
+            self.assertFalse([t for t in r.did("SysCall") if "カイエン" in t[3][0]], name)
+
     def test_opera_success_is_the_quest(self):
         st, _ = self.new_game()
         r = Run(self.script("sc_e_0320_1"), st)

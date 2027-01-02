@@ -2719,6 +2719,11 @@ def event_timers():
     for name, at in (("sc_e_0330_4", 17), ("sc_e_0636", 24)):
         sc = S.load(name)
         no_timer(sc, at)
+        if name == "sc_e_0636":
+            # WC: "enter collapsing house dialog" goes, with Celes stepping out of the party to speak it if she's there
+            assert sc["Mnemonics"][1]["operands"]["iValues"][:4] == [7, 1, 0, 14] and \
+                sc["Mnemonics"][22]["operands"]["iValues"][0] == 54, "the collapsing house changed"
+            wc_jump(sc, 1, 21)
         out.append((sc, S.path(name)))
     return out
 
@@ -3801,13 +3806,20 @@ def imperial_camp_walk():
 
 
 def camp_no_join(name, *at):
-    """Cyan's fights: no Cyan joining, no condition on him, no move to the reserve."""
-    sc = S.load(name)
+    """Cyan's fights: no Cyan joining, no condition on him, no move to the reserve; and the leader himself beside Cyan
+    (the remaster hides the leader and puts Sabin in his place, in the party or not; SNES WC: "change sabin to current
+    party leader")."""
+    sc = leader_as(name, 6) if name != "sc_e_0128" else S.load(name)
     ms = sc["Mnemonics"]
+    copied = next((n + 1 for n, m in enumerate(ms) if m["label"] == "wc_leader"), 0)
     for i in at:
         m = ms[i]
         assert m["mnemonic"] == "AddCondition" or "カイエン" in m["operands"]["sValues"][0], f"{name}[{i}] changed"
-        skip_at(sc, i)
+        skip_at(sc, copied + i)
+    if not copied:          # the last fight: a Sabin of the room's own (298)
+        assert ms[2]["mnemonic"] == "BranchByLeader" and ms[2]["operands"]["iValues"][:2] == [6, 12] and \
+            ms[21]["operands"]["iValues"][1] == 298, "Cyan's last fight changed"
+        wc_jump(sc, 2, 12)
     return sc
 
 
