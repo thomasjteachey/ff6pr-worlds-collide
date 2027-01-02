@@ -2135,9 +2135,8 @@ class WcScripts(unittest.TestCase):
         self.assertNotIn(29, calls, "not vanilla's placing")
         self.assertNotIn(77, calls, "not vanilla's gathering")
         self.assertIn(100, calls, "the leader shown again")
-        order = [t[3][0] if t[1] == "SysCall" else t[1] for t in run.trace if t[1] in ("SysCall", "Msg")]
+        order = [t[3][0] for t in run.did("SysCall")]
         self.assertIn("WC:park_actors", order, "Cyan's actor parked")
-        self.assertLess(order.index("WC:park_actors"), order.index("Msg"), "before the reward's line")
 
     def test_burning_house_leaves_no_one_standing(self):
         # The user, 2026-12-17: Terra, Strago and Locke standing after the Burning House check. The
@@ -2900,12 +2899,24 @@ class WcScripts(unittest.TestCase):
         r = Run(self.script("sc_map_30850"), st)
         self.assertEqual(r.did("SetEntities", "ev_e_0936") + r.did("SetEntities", "ev_e_0937"), [], "no flashbacks")
         self.assertEqual(Run(self.script("sc_e_0938"), st).end, ("ChangeMap", 536, 1, ""), "the door is a door")
-        r = Run(self.script("sc_e_0939_1"), st, black=True)
-        self.assertEqual((r.did("Msg"), r.end), ([], ("ChangeMap", 300, 1, "sc_e_0939_2")), "after Wrexsoul: Cyan wakes")
-        self.assertEqual(len(r.did("RecoveryHP")), 1)
+        # after Wrexsoul (2027-01-02, beside the SNES): the sword comes down, then the reward, then the waking; a character
+        # has joined before it, by the party menu
+        theme = f"WC:theme doma_wor 0 {','.join(map(str, E.CHARACTER_THEMES))}"
+        for person in (0, 1):
+            st.set(E.WC_FLAGS, E.CHECK_FLAGS["doma_wor"], 0)
+            pick = lambda s: s.set(E.WC_FLAGS, E.PICK_PARTY, person)
+            r = Run(self.script("sc_e_0939_1"), st, black=True,
+                    syscalls={theme: lambda s: s.set(E.WC_FLAGS, E.SCRATCH, person), "WC:reward doma_wor 0": pick})
+            self.assertEqual(([t[3][0] for t in r.did("Msg")], r.end, r.black_lines),
+                             ([] if person else ["WC_REWARD"], ("ChangeMap", 300, 1, "sc_e_0939_2"), []))
+            self.assertEqual([len(r.did("SysCall", n)) for n in ("WC:reward doma_wor 0", E.PARTY_MENU)], [1, person])
+            order = [(t[1], t[3][0]) for t in r.trace if t[1] in ("SysCall", "Flash")]
+            self.assertEqual(order.index(("SysCall", "WC:reward doma_wor 0")) < order.index(("Flash", "")), bool(person))
+            self.assertIn(13, [t[2][1] for t in r.did("SetPuppet")], "the sword")
+            self.assertEqual(st.get(E.WC_FLAGS, E.CHECK_FLAGS["doma_wor"]), 1)
+            self.assertEqual(len(r.did("RecoveryHP")), 1)
         r = Run(self.script("sc_e_0939_2"), st, black=True, syscalls={"WC:gate doma_wor": gate(True)})
-        self.assertEqual([t[3][0] for t in r.did("Msg")], ["WC_REWARD"], "the reward only")
-        self.assertEqual(len(r.did("SysCall", "WC:reward doma_wor 0")), 1)
+        self.assertEqual((r.did("Msg"), r.did("SysCall", "WC:reward doma_wor 0")), ([], []), "the waking has none of its own")
         self.assertFalse(r.black)
         r = Run(self.script("sc_e_0895"), st, answers=[0])
         self.assertEqual((r.did("Msg", "E0895_00_300_a_01"), len(r.did("RecoveryHP")), r.end),

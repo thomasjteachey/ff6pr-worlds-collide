@@ -521,6 +521,12 @@ def falcon_party_npc():
 _picks = 0
 
 
+def if_person(module, target, n=0):
+    """On to `target` when the seed's n-th reward of that WC event is a character (WC:theme, asked for all of them)."""
+    return [S.op("SysCall", s=[f"WC:theme {module} {n} {','.join(map(str, CHARACTER_THEMES))}"]),
+            if_flag(WC_FLAGS, SCRATCH, 1, target)]
+
+
 def pick_party():
     """WC's RecruitAndSelectParty: after a character reward (WC:reward set PICK_PARTY) the party
     select screen, as the PR's party-switch points open it (black, the field's figures hidden),
@@ -1263,7 +1269,7 @@ def narshe_wor_doors():
 
 def doma_wor():
     """Doma Castle in the WoR (WC event/doma_wor.py, gate Cyan; map 300): when Cyan wakes from the
-    dream (sc_e_0939_2) the seed's first reward instead of his join. (The dream starts as WC's
+    dream (sc_e_0939_2) no join of his: the seed's first reward came with the sword (doma_dream). (The dream starts as WC's
     does, with any party once Cyan is recruited: doma_dream. Cyan stays in the party through it.)"""
     sc = S.load("sc_e_0939_2")
     ms = sc["Mnemonics"]
@@ -1306,7 +1312,10 @@ def doma_wor():
         S.op("Jump", i=["@vanilla"]),
     ] + puppets("wc_cyan_hide", (-3,), lambda k: [S.op("Hide", kind=2)]))
     # also skip 21, Cyan learning every Bushido: the game looks Cyan up and throws if he never joined
-    reward_at(sc, 20, "doma_wor", then=22)
+    S.hook(sc, 20, "wc_awake", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("Jump", i=[21]),
+    ])
     return sc
 
 
@@ -1426,8 +1435,9 @@ def doma_dream():
     "do you love me?" scene). In a WC game:
       * arriving in the dream's Doma (sc_e_0935_1, map 530): its save point and flags, no scene;
       * the flashbacks (sc_map_30850 doesn't place the first two; sc_e_0938's door is a door);
-      * after Wrexsoul (sc_e_0939_1): straight to the castle where Cyan wakes (sc_e_0939_2,
-        the reward), with vanilla's recovery."""
+      * after Wrexsoul (sc_e_0939_1): WC cuts Cyan, his wife and his son out of the throne room. The leader stands there
+        alone, two lights meet over the throne and the sword comes down; then the reward, and the castle where the party
+        wakes (sc_e_0939_2), with vanilla's recovery. A character joins before it, with the party menu."""
     out = []
     sc = S.load("sc_e_0935_1")
     ms = sc["Mnemonics"]
@@ -1507,7 +1517,39 @@ def doma_dream():
     sc = S.load("sc_e_0939_1")
     ms = sc["Mnemonics"]
     assert ms[89]["mnemonic"] == "FadeOut" and ms[93]["operands"]["sValues"][0] == "sc_e_0939_2", "after Wrexsoul changed"
-    S.hook(sc, 1, "wc_no_scene", [if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla")] + S.copy_ops(sc, 89, 95))
+    assert [ms[n]["operands"]["iValues"][0] for n in (60, 66, 75, 77)] == [306, 331, 351, 360] and \
+        [ms[n]["operands"]["iValues"][1] for n in (99, 104, 105, 106, 107, 310, 311, 332, 333)] == \
+        [17, 9, 10, 1, 14, 18, 20, 20, 18] and ms[325]["mnemonic"] == "PlayAnim", "the sword's coming changed"
+    light = lambda x: [S.op("SetPos", i=[x, 12], s=["kirakira_anime"], kind=2)] + S.copy_ops(sc, 325, 326)
+    meet = S.copy_ops(sc, 337, 339)
+    meet[0]["operands"]["iValues"][:2] = [25, 7]
+    hide, stand = [S.op("Hide", kind=2)], [S.op("SetPos", i=[25, 16], s=["WalkB"], kind=2)]
+    places = [(17, hide), (-1001, stand), (0, S.copy_ops(sc, 123, 124)), (9, S.copy_ops(sc, 126, 127)),
+              (10, S.copy_ops(sc, 129, 130)), (1, hide), (14, S.copy_ops(sc, 135, 136))]
+    S.hook(sc, 1, "wc_sword", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+    ] + if_person("doma_wor", "@wc_joins") + [
+        S.op("Jump", i=["@wc_throne"]),
+        S.label("wc_joins"),
+    ] + give("doma_wor") + [
+        S.label("wc_throne"),
+        S.op("Call", i=["@wc_sword_places"]),
+    ] + S.copy_ops(sc, 2, 4) + [
+        S.op("Wait", r=[0.35]),
+    ] + S.copy_ops(sc, 57, 60) + [
+        S.op("Call", i=["@wc_lights"]),
+    ] + S.copy_ops(sc, 61, 63) + S.copy_ops(sc, 64, 66) + [
+        S.op("Call", i=["@wc_lights_meet"]),
+    ] + S.copy_ops(sc, 67, 71) + [
+        S.op("Wait", r=[0.7]),
+    ] + S.copy_ops(sc, 75, 80) + [                  # the three lights come down, and the sword
+        if_flag(WC_FLAGS, CHECK_FLAGS["doma_wor"], 1, "@wc_told"),
+    ] + give("doma_wor") + [
+        S.label("wc_told"),
+    ] + S.copy_ops(sc, 86, 95)
+      + puppets("wc_sword_places", [e for e, _ in places], lambda k: places[k][1])
+      + puppets("wc_lights", (18, 20), lambda k: light((26, 24)[k]))
+      + puppets("wc_lights_meet", (18, 20), lambda k: copy.deepcopy(meet)))
     out.append((sc, S.path("sc_e_0939_1")))
     return out
 
@@ -5878,8 +5920,7 @@ def mt_zozo():
     person = S.recast_story(sc, S.op("Jump", i=["@vanilla"]), {-3: ZOZO_PERSON_ENTITY}, [14, 16, 19], "wc_person")
     S.hook(sc, 1, "wc_mt_zozo", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
-        S.op("SysCall", s=[f"WC:theme mt_zozo 0 {','.join(map(str, CHARACTER_THEMES))}"]),
-        if_flag(WC_FLAGS, SCRATCH, 1, "@wc_to_person"),
+    ] + if_person("mt_zozo", "@wc_to_person") + [
         S.op("Jump", i=["@wc_dropped"]),
         S.label("wc_to_person"),
         S.op("Jump", i=[person]),

@@ -11,8 +11,7 @@ party's (port.port_character_art).
 
 The pairs were found from the SNES NPC's vanilla sprite and position, the PR map group of the
 check, and the PR entity showing that character there (2026-11-06; positions agree within a
-row where the PR kept the SNES layout). SNES NPCs without a pair keep the PR's art: Doma WoR's
-Cyans, Baren Falls' Gau, the Serpent Trench Edgar,
+row where the PR kept the SNES layout). SNES NPCs without a pair keep the PR's art: Baren Falls' Gau, the Serpent Trench Edgar,
 the Magitek Factory's others and the Opera House's, Zozo's esper, Mt. Kolts (a palette only), Ebot's
 Rock (Gungho's table), Imperial Camp's Cyan, Mobliz's other Terras, Deathgaze's magicite.
 """
@@ -35,6 +34,13 @@ PAIRS = {
     (64, 0x1A): [(f"map_30621/{_M}/Map_30621/Map_30621_6/ev_e_0672.json", 7)],   # figaro_castle_wor, Gerad in the engine room
     (83, 0x13): [(f"map_20071/{_M}/Map_20071/Map_20071_12/ev_e_0079.json", 14)],  # south_figaro, Celes
     (115, 0x10): [(f"map_20090/{_M}/Map_20090/Map_20090/ev_e_0097.json", 25)],    # gau_father_house, Shadow
+    (125, 0x11): [(f"map_30850/{_M}/Map_30850/Map_30850/ev_e_0937.json", 27)],    # doma_wor: Cyan in his dream, fishing,
+    (125, 0x13): [(f"map_30850/{_M}/Map_30850/Map_30850/ev_e_0936.json", 26)],    # training,
+    (126, 0x14): [(f"map_30851/{_M}/Map_30851/Map_30851_6/ev_e_0938.json", 13)],  # in the bedroom,
+    (126, 0x17): [(f"map_30851/{_M}/Map_30851/Map_30851_8/ev_e_0939.json", 22)],  # in the throne room,
+    (143, 0x10): [(f"map_30830/{_M}/Map_30830/Map_30830/ev_e_0903.json", 27)],    # on the train,
+    (319, 0x10): [(f"map_30841/{_M}/Map_30841/Map_30841_2/ev_e_0934.json", 148)],  # before the mines
+    (320, 0x11): [(f"map_30841/{_M}/Map_30841/Map_30841_1/ev_e_0933.json", 148)],  # and in them
     (150, 0x10): [(f"map_20340/{_M}/Map_20340/Map_20340/ev_e_0650.json", 60)],    # mobliz_wor, Terra
     (152, 0x10): [(f"map_30440/{_M}/Map_30440/Map_30440/ev_e_0189.json", 423)],   # phantom_train, the ghost
     (191, 0x10): [(f"map_20131/{_M}/Map_20131/Map_20131_1/ev_e_0285.json", 10),   # kohlingen, Shadow
