@@ -80,6 +80,13 @@ jobs:
           # its seeds decide Extra Options' settings, so it comes along (pr/tools/wc_add_options.py)
           if "BepInEx/plugins/BattleOptions/BattleOptions.PR.dll" not in names:
               raise SystemExit("The zip has no Extra Options")
+          # Brave New World's rules are private: none of their data, scripts or code goes to Nexus
+          with zipfile.ZipFile("release/WorldsCollide-PR.zip") as archive:
+              theirs = [name for name in names if name.startswith("BepInEx/WorldsCollide/bnw/")
+                        or pathlib.PurePosixPath(name).name.startswith("wc_bnw_")
+                        or (name.endswith(".dll") and b"BraveNewWorld.PR" in archive.read(name))]
+          if theirs:
+              raise SystemExit(f"Brave New World's rules in the zip ({len(theirs)} files): {theirs[:5]}")
           print(f"{len(names)} files ok")
 
       - name: Read the release notes for the Nexus changelog

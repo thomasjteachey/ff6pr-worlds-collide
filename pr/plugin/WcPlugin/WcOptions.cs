@@ -40,16 +40,28 @@ namespace WorldsCollide.PR
 
         // why this seed can't be played here, or null
         internal static string Problem(WcSeeds.Seed s) =>
-            s?.Options == null ? null
+            OffRules(s) is { } off ? $"This seed can't be played: {off}."
+            : s?.Options == null ? null
             : TooOld ? $"This seed needs a newer {Name} than the one installed."
             : Missing && NeedsIt(s) ? $"This seed's flags need {Name}, which isn't installed."
             : null;
 
-        internal static readonly string[] Remedy =
+        internal static string[] Remedy => OffRules(WcSeeds.Active) != null ? new[] { "Make a new seed below, or play another one." } : new[]
         {
             "It comes with Worlds Collide: extract WorldsCollide-PR.zip into the game folder",
             $"again, or get the latest {Name}. Then restart the game.",
         };
+
+        // The seed was made with a flag that is turned off now (wc_flags.json "turned_off"), and this build doesn't have
+        // that flag's rules (WcNoRules.cs): the seed's tables and monster pictures need them. Why it is off, or null.
+        static string OffRules(WcSeeds.Seed s)
+        {
+#if !SHARED_RULES
+            foreach (var flag in (s?.Flags ?? "").Split((char[])null, StringSplitOptions.RemoveEmptyEntries))
+                if (WcScreen.TurnedOff.TryGetValue(flag, out var why)) return why;
+#endif
+            return null;
+        }
 
         // the main menu's Quick Save is taken out in this game
         internal static bool NoQuickSave => Plugin.WcMode && WcSeeds.Active is { Options: not null, QuickSave: false } && InGame;

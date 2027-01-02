@@ -8,10 +8,15 @@ Owner: the Cross-mod coordinator. Moved verbatim from `pr/PORTING.md` on 2026-11
   - The text beside the flag in `wc_seed.PORT_FLAGS` is the switch. A flag with one (`TURNED_OFF`) has no row
     (`wc_flags_export.py`) and makes no seed (`wc_seed.py` stops with the reason, whatever wrote the flags: a paste, a patch, the harness's `wcseed`). The screen takes `-bnw` out of
     flags that are pasted, typed or copied from an earlier seed, and says so.
-  - Seeds already made with `-bnw` play as before: the rules and their data are still compiled in and packed.
-  - To offer it again: empty that text, run `wc_flags_export.py`, and put the README's section back.
-  - A clone skips `bnw-rules/` (`update = none`), and others build with `SharedRules=false`. Ours needs
-    `git submodule update --init --checkout bnw-rules`.
+  - **Since 0.6.88 the rules aren't in the download either** (the user: "ensure the release to nexus doesn't have the bnw rules").
+    `SharedRules` is now `false` unless the environment says `true`, and one variable decides all three parts: the rules in the
+    plugin (`WcPlugin.csproj`), their data (`wc_bnw_overlay.py make`) and their scripts in the generator (`wc_bundle.RULES_TOOLS`).
+    `publish-nexus.yml` refuses a zip that has any of them.
+  - A seed made with `-bnw` before that isn't played: New Game and Load are held back and the screen says why
+    (`WcOptions.Problem`). Its monster pictures are made by the rules, so it would be a broken game, not a plain one.
+  - To offer it again: empty that text, run `wc_flags_export.py`, build with `SharedRules=true`, take the check out of
+    `publish-nexus.yml`, and put the README's section back.
+  - A clone skips `bnw-rules/` (`update = none`). Ours needs `git submodule update --init --checkout bnw-rules`.
   - Batches that make a `-bnw` seed (`wc-bnw-*`, `wc-shared-rules*`, `wc-xp-gain-new`, the gate's) can't until then.
 - 2027-01-01: **Brave New World's XP Gain is locked on in a `-bnw` seed** (the user: "New -bnw seeds fix XP Gain at its normal
   setting; no seed flag for it"). Off gave no EXP and twice the gil, so two racers on one seed could play by different rules.
