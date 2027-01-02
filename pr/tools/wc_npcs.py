@@ -39,6 +39,7 @@ PAIRS = {
     (191, 0x10): [(f"map_20131/{_M}/Map_20131/Map_20131_1/ev_e_0285.json", 10),   # kohlingen, Shadow
                   (f"map_20381/{_M}/Map_20381/Map_20381_1/ev_e_0681.json", 10)],
     (208, 0x13): [(f"map_30631/{_M}/Map_30631/Map_30631_5/ev_e_0773.json", 16)],  # owzer_mansion, Relm
+    (233, 0x25): [(f"map_20161/{_M}/Map_20161/Map_20161_6/entity_default.json", 13)],  # opera_house_wob, Setzer on the stage
     (240, 0x18): [(f"map_20210/{_M}/Map_20210/Map_20210/ev_e_0405.json", 45)],    # magitek_factory, Setzer in Vector
     (278, 0x10): [(f"map_30791/{_M}/Map_30791/Map_30791_8/ev_e_0865.json", 3)],   # zone_eater, Gogo
     (305, 0x11): [(f"map_20330/{_M}/Map_20330/Map_20330/ev_e_0636_1.json", 167)], # collapsing_house, Sabin

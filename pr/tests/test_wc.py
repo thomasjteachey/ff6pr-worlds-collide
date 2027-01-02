@@ -910,6 +910,19 @@ class WcScripts(unittest.TestCase):
             self.assertFalse(r.did("Msg"), name)
         self.assertEqual({t[2][1] for t in r.did("SetPuppet")}, {0, -1001}, "nobody but the leader")
 
+    def test_opera_stage_is_the_leaders(self):
+        """The fall and the end on the stage: nobody of the old story who isn't in the party, no lines, the whole scene."""
+        for name, goes in (("sc_e_0344_1", "EncountBoss"), ("sc_e_0344_2", "ChangeMap")):
+            st, _ = self.new_game()
+            r = Run(self.script(name), st)
+            self.assertTrue(r.did(goes) or r.end[0] == goes, name)
+            self.assertFalse([t for t in r.did("Msg") if t[3][0] != "WC_REWARD"], name)
+            self.assertFalse([t[2][1] for t in r.did("SetPuppet") if -15 < t[2][1] < 0], name)
+            moved = {t[2][1] for t in r.did("SetPuppet")}
+            self.assertIn(-1001, moved, name)
+        self.assertTrue({2, 3, 4} <= moved, "the reward's person, and Celes carried off")
+        self.assertNotIn(5, moved, "Locke doesn't come up afterwards")
+
     def test_opera_success_is_the_quest(self):
         st, _ = self.new_game()
         r = Run(self.script("sc_e_0320_1"), st)

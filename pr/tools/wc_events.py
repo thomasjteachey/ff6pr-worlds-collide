@@ -3636,31 +3636,59 @@ def opera_no_join(name, *at):
     return sc
 
 
+def leader_as(name, *people, cut=()):
+    """The scene with the party's leader in the place of the story's `people` (the SNES scene moves party
+    member 1, the remaster Locke himself, there or not), without the instructions `cut`."""
+    sc = S.load(name)
+    for n in cut:
+        assert sc["Mnemonics"][n]["mnemonic"] == "Msg", f"{name}[{n}] is no line"
+    S.recast_story(sc, if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"), {-p: -1001 for p in people}, cut, "wc_leader")
+    return sc
+
+
+def opera_line(name, n, key):
+    """A line of the opera house that WC drops (dialog_mod)."""
+    sc = S.load(name)
+    assert sc["Mnemonics"][n]["operands"]["sValues"][0] == key, f"{name}[{n}] changed"
+    skip_at(sc, n)
+    return sc
+
+
 def opera_house():
-    """After Ultros on the stage (sc_e_0344_2, map 118): the seed's reward while the stage still
-    shows, then the opera's after state (ScenarioFlag1 177) and the flying Blackjack: no curtain,
-    no Setzer's cabin, no Celes joining (sc_e_0344_3-5). SNES WC sets AIRSHIP_FLYING before it
-    loads the airship interior. PR has no equivalent story flag: loading the deck directly leaves
-    its bird-view/parent-map state stale, so taking the wheel can render the party separately over
-    the ocean. Enter through the world map's native Blackjack outboard script instead; its
-    OnTheVehicle and bird-view setup are PR's equivalent of AIRSHIP_FLYING."""
-    sc = S.load("sc_e_0344_2")
+    """After Ultros on the stage (sc_e_0344_2, map 118), as WC's after_battle_mod leaves it: the leader (where the
+    remaster has Locke) laughs, the lights go down, the seed's person swings in (the stage's Setzer, who looks like the
+    reward: wc_npcs.py), takes Celes and leaves the impresario running about; no lines, the reward character's theme, and
+    the leader off the stage from the person's entrance on. Then the reward while the stage still shows, the opera's after
+    state (ScenarioFlag1 177) and the flying Blackjack: no curtain, no Setzer's cabin, no Celes joining (sc_e_0344_3-5).
+    SNES WC sets AIRSHIP_FLYING before it loads the airship interior. PR has no equivalent story flag: loading the deck
+    directly leaves its bird-view/parent-map state stale, so taking the wheel can render the party separately over the
+    ocean. Enter through the world map's native Blackjack outboard script instead; its OnTheVehicle and bird-view setup are
+    PR's equivalent of AIRSHIP_FLYING."""
+    sc = leader_as("sc_e_0344_2", 2, cut=(13, 21, 30, 31, 35, 39))
     ms = sc["Mnemonics"]
+    at = next(n for n, m in enumerate(ms) if m["label"] == "wc_leader") + 1      # the copy the WC game plays
     assert ms[40]["mnemonic"] == "Wait" and ms[43]["operands"]["sValues"][0] == "sc_e_0344_3", "opera end changed"
-    assert ms[5]["mnemonic"] == "Call" and ms[7]["mnemonic"] == "FadeIn", "opera's victory scene changed"
+    assert ms[5]["mnemonic"] == "Call" and ms[7]["mnemonic"] == "FadeIn" and ms[16]["operands"]["iValues"][0] == 42, \
+        "opera's victory scene changed"
+    who = lambda n: ms[n]["operands"]["iValues"][1]
+    assert [who(n) for n in (186, 190, 236, 309, 310)] == [-2, -1003, -2, -2, 5] and ms[233]["mnemonic"] == "Hide", \
+        "the swing's people changed"
+    ms[at + 186]["operands"]["iValues"][2] = at + 232           # the leader goes with the others...
+    for n in (236, 309, 310):                                   # ...and isn't seen again
+        ms[at + n] = S.op("Nop")
+    # poses every possible person has (a merchant or an imp has fewer than Setzer)
+    for n, pose, other in ((248, "Ding", "Dying"), (259, "回す", "HandUp"), (260, "回す", "HandUp"), (296, "挑発", "Win")):
+        assert ms[at + n]["operands"]["sValues"][0] == pose, f"the swing's pose at {n} changed"
+        ms[at + n]["operands"]["sValues"][0] = other
     # The PR post-battle script first asks the just-finished battle for its result.  WC does not
     # use the defeat branch (it would rejoin Locke/Celes and replay the opera), and keeping that
     # query alive after WC's shortened handoff can throw ErrorFactorBase when the field resumes.
     # Enter WC's victory path directly, as the SNES event does after Ultros is won.
-    wc_jump(sc, 2, 4)
-    # WC (opera_house_wob.py) cuts Ultros's fall, the impresario and Setzer's entrance down to the
-    # reward: the stage fades in, the reward (40), the deck (43)
-    S.hook(sc, 5, "wc_no_scene", [if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla")] + S.copy_ops(sc, 7, 8) + [
-        S.op("Jump", i=[39])])
+    wc_jump(sc, at + 2, at + 4)
     # WC ("Play Song Setzer" as Setzer comes in): Setzer's theme, or the reward character's
-    reward_at(sc, 40, "opera_house_wob", then="keep", theme=42)
-    S.hook(sc, 43, "wc_deck", [
-        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+    S.hook(sc, at + 16, "wc_theme", reward_theme("opera_house_wob", 42, 0) + [S.op("Jump", i=[at + 16])])
+    reward_at(sc, at + 40, "opera_house_wob", then="keep")
+    S.hook(sc, at + 43, "wc_deck", [
         flag("ScenarioFlag1", 177),
         S.op("ChangeMap", i=[WOB_MAP, 1, 0, 0, 1, 0], s=["sc_e_BJoutboard_1"]),
         S.op("Exit"),
@@ -3671,6 +3699,10 @@ def opera_house():
 def opera_scripts():
     return [(opera_start("sc_e_0330"), S.path("sc_e_0330")), (opera_start("sc_e_0343"), S.path("sc_e_0343")),
             (opera_no_join("sc_e_0330_3", 29), S.path("sc_e_0330_3")),
+            (opera_line("sc_e_0344", 4, "E0344_00_117_a_01"), S.path("sc_e_0344")),
+            # the fall on the stage: the leader, where the remaster has Locke, and no lines
+            (leader_as("sc_e_0344_1", 2, cut=(31, 37, 40, 44, 48, 53)), S.path("sc_e_0344_1")),
+            (opera_line("sc_e_0331", 8, "E0331_00_115_a_01"), S.path("sc_e_0331")),
             (opera_rafters(), S.path("sc_e_0343_1")), (opera_search(), S.path("sc_e_0343_2")),
             (opera_no_join("sc_e_0341_1", 21, 22), S.path("sc_e_0341_1")),
             (opera_house(), S.path("sc_e_0344_2"))]
