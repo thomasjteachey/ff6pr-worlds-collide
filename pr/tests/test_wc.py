@@ -897,12 +897,27 @@ class WcScripts(unittest.TestCase):
         self.assertEqual(r.end, ("ChangeScript", "sc_e_0330"),
                          "the original impresario advances only after the performance")
 
+    def test_opera_disruption_without_the_duel(self):
+        """start_event_mod: no talk, no opera: Ultros in the rafters, back with the leader alone, 5:00."""
+        st, _ = self.new_game()
+        r = Run(self.script("sc_e_0330"), st, syscalls={"WC:gate opera_house_wob": gate(False)})
+        self.assertEqual(r.end, ("Exit",), "the gate shut")
+        for name, to in (("sc_e_0330", ("ChangeMap", 117, 1, "sc_e_0343_1")),
+                         ("sc_e_0343_1", ("ChangeMap", 114, 1, "sc_e_0343_2")), ("sc_e_0343_2", ("Exit",))):
+            # (the search starts a map script beside itself at [7]: read on behind that)
+            r = Run(self.script(name), st, syscalls={"WC:gate opera_house_wob": gate(True)}, start=8 if name == "sc_e_0343_2" else 0)
+            self.assertEqual(r.end, to)
+            self.assertFalse(r.did("Msg"), name)
+        self.assertEqual({t[2][1] for t in r.did("SetPuppet")}, {0, -1001}, "nobody but the leader")
+
     def test_opera_success_is_the_quest(self):
         st, _ = self.new_game()
         r = Run(self.script("sc_e_0320_1"), st)
         self.assertEqual((st.get("ScenarioFlag1", 165), st.get(E.WC_FLAGS, E.QUEST_FLAG + E.QUEST_OPERA)), (1, 1))
         self.assertFalse(r.did("ChangePartySlot"), "the party stays the player's")
         self.assertFalse(self.stage(st), "performed once")
+        self.assertEqual([t[3][0] for t in r.did("Msg")], ["WC_WELL_DONE"])
+        self.assertIn(-1001, [t[2][1] for t in r.did("SetPuppet")], "in the dressing room")
 
     def test_opera_failure_is_game_over(self):
         st, _ = self.new_game()

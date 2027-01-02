@@ -270,6 +270,7 @@ MESSAGES = {
     "WC_SIEGFRIED_WAIT": "Pretty dangerous from here on. Wait here.",
     # WC event/narshe_battle.py (dialog 878, over the Mog tutorial)
     "WC_NARSHE_ALLY": "Hurry! Find another ally!",
+    "WC_WELL_DONE": "Well done.",
 }
 NOT_ENOUGH_GIL = "S9999_999_a_12"
 
@@ -2712,10 +2713,10 @@ def fc_statues():
 
 
 def event_timers():
-    """WC's -etn for the opera's 5:00 (sc_e_0330_4, retry sc_e_0343_2) and the collapsing
+    """WC's -etn for the opera's 5:00 (sc_e_0330_4; the retry sc_e_0343_2 in opera_search) and the collapsing
     house's 6:00 (sc_e_0636)."""
     out = []
-    for name, at in (("sc_e_0330_4", 17), ("sc_e_0343_2", 18), ("sc_e_0636", 24)):
+    for name, at in (("sc_e_0330_4", 17), ("sc_e_0636", 24)):
         sc = S.load(name)
         no_timer(sc, at)
         out.append((sc, S.path(name)))
@@ -3572,10 +3573,56 @@ def narshe_battle():
 
 
 def opera_start(name):
-    """The opera's disruption (WC event/opera_house_wob.py, gate Celes): the impresario's "What!?"
-    scene (sc_e_0330, or sc_e_0343 after a failure) only with the gate met."""
+    """The opera's disruption (WC event/opera_house_wob.py start_event_mod, gate Celes): with the gate
+    met the impresario says nothing and the opera doesn't play (init sets SAW_OPERA_DUEL_SCENE): the
+    look at Ultros in the rafters and back, which is PR's retry (sc_e_0343_1, _2), without its lines."""
     sc = S.load(name)
+    ms = sc["Mnemonics"]
+    if name == "sc_e_0330":
+        assert ms[1]["mnemonic"] == "Msg" and ms[3]["mnemonic"] == "StopBGM" \
+            and ms[8]["operands"]["sValues"][0] == "sc_e_0330_1", "the disruption's start changed"
+        wc_jump(sc, 1, 1, "wc_no_line")
+        S.hook(sc, 3, "wc_song", [if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+                                  S.op("PlayBGM", i=[40, 1]), S.op("Jump", i=[3])])
+        S.hook(sc, 8, "wc_rafters", [if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+                                     S.op("ChangeMap", i=[117, 1], s=["sc_e_0343_1"]), S.op("Exit")])
+    else:
+        assert ms[2]["mnemonic"] == "Msg", "the retry's start changed"
+        wc_jump(sc, 2, 2, "wc_no_line")
     gate_at(sc, 1, "opera_house_wob")
+    return sc
+
+
+def opera_rafters():
+    """The look at Ultros and his weight (sc_e_0343_1): no "4 tons" line, no free joins."""
+    sc = opera_no_join("sc_e_0343_1", 29)
+    assert sc["Mnemonics"][19]["operands"]["sValues"][0] == "E0330_00_114_a_14", "the rafters changed"
+    skip_at(sc, 19)
+    return sc
+
+
+def opera_search():
+    """Back at the seats (sc_e_0343_2; WC "after showing impresario ultros's note"): the leader alone,
+    no Locke and two more walking into the party, no lines."""
+    sc = S.load("sc_e_0343_2")
+    ms = sc["Mnemonics"]
+    assert ms[20]["label"] == "position" and ms[24]["operands"]["iValues"][:2] == [3, -1001] \
+        and ms[43]["label"] == "move_player" and ms[47]["operands"]["iValues"][1] == 0 \
+        and ms[17]["mnemonic"] == "PlayBGM" and ms[98]["mnemonic"] == "LookAt", "the search's start changed"
+    no_timer(sc, 18)
+    S.hook(sc, 21, "wc_leader", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("SetPuppet", i=[0, -1001, "@up"]), S.op("SetPuppet", i=[1, 0, 40]), S.op("ExecPuppet"), S.op("Return"),
+        S.label("up"), S.op("Show"), S.op("SetPos", i=[17, 45], s=["WalkB"]), S.op("Exit"),
+    ])
+    wc_jump(sc, 44, 46, "wc_camera")
+    S.hook(sc, 12, "wc_down", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("Call", i=["@turn"]), S.op("Jump", i=[17]),
+        S.label("turn"), S.op("SetPuppet", i=[0, -1001, "@down"]), S.op("ExecPuppet"), S.op("Return"),
+        S.label("down"), S.op("SetPos", i=[17, 45], s=["Default"]), S.op("LookAt", i=[2]),
+        S.op("Wait", r=[0.5]), S.op("Exit"),
+    ])
     return sc
 
 
@@ -3624,7 +3671,7 @@ def opera_house():
 def opera_scripts():
     return [(opera_start("sc_e_0330"), S.path("sc_e_0330")), (opera_start("sc_e_0343"), S.path("sc_e_0343")),
             (opera_no_join("sc_e_0330_3", 29), S.path("sc_e_0330_3")),
-            (opera_no_join("sc_e_0343_1", 29), S.path("sc_e_0343_1")),
+            (opera_rafters(), S.path("sc_e_0343_1")), (opera_search(), S.path("sc_e_0343_2")),
             (opera_no_join("sc_e_0341_1", 21, 22), S.path("sc_e_0341_1")),
             (opera_house(), S.path("sc_e_0344_2"))]
 
@@ -5861,7 +5908,11 @@ def opera_performance():
         S.op("RemoveCondition", i=ms[2]["operands"]["iValues"][:2]),
         flag("ScenarioFlag1", 165),
         flag(WC_FLAGS, QUEST_FLAG + QUEST_OPERA),
+        # in the dressing room, as both versions' scene ends (without Locke), and WC's words for it
+        S.op("SetPuppet", i=[0, -1001, 15]), S.op("SetPuppet", i=[1, 0, 19]), S.op("ExecPuppet"),
         S.op("FadeIn", i=fade["operands"]["iValues"][:4], r=fade["operands"]["rValues"][:1]),
+        S.op("Wait", r=[0.5]),
+        S.op("Msg", s=["WC_WELL_DONE"]),
         S.op("Exit"),
     ])
     out.append((sc, S.path("sc_e_0320_1")))
