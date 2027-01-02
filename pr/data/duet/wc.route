@@ -537,6 +537,13 @@ c18,5
 c8,11
 c48,11
 e0 loose secs=1500
+c51,40
+c22,10
+c44,55 secs=1500
+e2 secs=1500
+c12,21
+c35,56
+c9,11
 c56,16
 c36,15
 c25,30
@@ -1099,18 +1106,23 @@ c55,32
 ride
 
 leg auction Jidoor's auctions: Flame Shield (20,000) and Minerva (10,000)
-# (the lot is drawn: the port is told what the SNES drew)
+# (the lot is drawn: both checks, then the lot the Colosseum's bet comes from)
 fly27,131
 land
 c27,130
 c26,27
 port do snesev play rolls 1
-e11 secs=300 answer 0 0 0 0 0 0 0 0 0 0
+e11 gain=96 secs=300 answer 0 0 0 0 0 0 0 0 0 0
 c18,26
 c26,31
 c26,27
 port do snesev play rolls 2
-e11 secs=300 answer 0 0 0 0 0 0 0 0 0 0
+e11 gain=156 secs=300 answer 0 0 0 0 0 0 0 0 0 0
+c18,26
+c26,31
+c26,27
+port do snesev play rolls 4
+e11 gain=213 secs=300 answer 0 0 0 0 0 0 0 0 0 0
 c18,26
 c1,63
 ride
@@ -1168,6 +1180,7 @@ c87,12 loose
 c90,7 loose
 c23,47 loose
 c52,2 loose
+e0 loose
 c77,31 loose
 c55,41 loose
 c4,12 loose
@@ -1182,6 +1195,7 @@ c29,58 loose
 a33,53 side=right loose
 c37,51 loose
 c52,2 loose
+e4 loose
 c87,31 loose
 c63,41 loose
 c12,12 loose
