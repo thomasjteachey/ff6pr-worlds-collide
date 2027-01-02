@@ -6346,6 +6346,17 @@ WC_REMOVED_LINES = [
     ("sc_e_0744_1", "E7044_00_492_a_02", "veldt_cave_wor.py: look at those wounds"),
     ("sc_e_0745_1", "E7044_00_492_a_02", "veldt_cave_wor.py: look at those wounds"),
     ("sc_e_0789", "E0789_00_496_a_01", "umaro_cave.py: what's with this carving"),
+    ("sc_e_0789", "E0789_00_496_a_02", "umaro_cave.py: what's with this carving"),
+    # the sweep of 2027-01-02 (every dialog of the original game's events that the seed's ROM no longer shows, against the
+    # lines a WC game can reach here)
+    ("sc_e_0301", "E0301_00_383_a_01", "zozo.py: dadaluma good day, gentle folks dialog"),
+    ("sc_e_0202_1", "E0202_02_365_a_01", "phantom_train.py: phantom train ziegfried what a bag of wind"),
+    ("sc_e_0329", "E0329_00_113_a_01", "opera_house_wob.py: ultros's first opera house note"),
+    ("sc_e_0448_1", "E0448_00_408_a_01", "sealed_gate.py: sealed gate ninja i thought i had the monopoly"),
+    ("sc_e_0637", "E0637_00_434_a_02", "collapsing_house.py: collapsing house child dialog"),
+    ("sc_e_0998", "E0098_00_568_a_01", "kefka_tower.py: defeat the statues, and magical power will not disappear"),
+    ("sc_e_0998", "E0098_00_568_a_02", "kefka_tower.py: defeat the statues, and magical power will not disappear"),
+    ("sc_e_0998", "E0098_00_568_a_03", "kefka_tower.py: defeat the statues, and magical power will not disappear"),
     ("sc_e_0890", "E0890_00_519_a_01", "ancient_castle.py: even the queen was turned to stone"),
     ("sc_e_0890", "E0890_00_519_a_02", "ancient_castle.py: a tear comes from the stone"),
     ("sc_e_0890", "E0890_00_519_a_03", "ancient_castle.py: a tear comes from the stone"),
@@ -6375,6 +6386,7 @@ WC_REMOVED_LINES = [
 WC_REMOVED_STAGING = [
     # (script, from, goes on at, what is there, WC's event module: the scene)
     ("sc_e_0539", 1, 6, ("Call", "Encount"), "burning_house.py: approach flame eater dialog"),
+    ("sc_npc_20421_3_2", 6, 3, ("Branch", "Msg"), "coliseum.py: coliseum npc shadow striker dialog (his other line instead)"),
     ("sc_e_0949", 1, 4, ("Call", "SetFlag"), "ebots_rock.py: ebots rock that's hidon!"),
     ("sc_e_0949", 5, 6, ("Call", "Exit"), "ebots_rock.py: ebots rock that's hidon!"),
     ("sc_e_0206", 1, 55, ("Call", "Exit"), "phantom_train.py: ghosts leave party event (WC deletes the event: no ghost ever joins)"),
