@@ -213,6 +213,19 @@ def run(cmd, cwd, log):
 START_CALLS = 0x0C9A4F
 
 
+# WC gives some of an event's like fights a pack of their own (fixed_battles_mod of event/burning_house.py,
+# opera_house_wob.py and serpent_trench.py, unless the fixed encounters stay vanilla): {its pack: (the SNES battle
+# command, [(the PR's script, the first two parties its Encount lists)])}. Who of the flames and rats is who: by place.
+OWN_PACKS = {
+    415: (0x0BE6FF, [(f"sc_e_{n:04d}", 159, 160) for n in (526, 528, 530, 533, 535, 536)]),
+    414: (0x0AC37B, [("sc_e_0337", 113, 114), ("sc_e_0340", 113, 114)]),
+    411: (0x0A8C25, [("sc_e_0246_3", 87, 87)]),
+    413: (0x0A8C6C, [("sc_e_0246_6", 84, 84), ("sc_e_1501_1", 84, 84)]),
+    410: (0x0A8BB7, [("sc_e_0246_6", 87, 0), ("sc_e_1501_1", 87, 0)]),
+    412: (0x0A8BD0, [("sc_e_1501_3", 84, 84)]),
+}
+
+
 def battle_remap(p, parties, vanilla, seeded):
     """WC's event battles that changed, as PR monster parties (idmap.party): {party: [parties]}.
 
@@ -221,7 +234,8 @@ def battle_remap(p, parties, vanilla, seeded):
     encounters (-fer): the pack keeps its place, its formations change. The PR's events name the
     party directly, so the plugin swaps it where they start the battle (External.Misc.CallEncount);
     several candidates = one at random (a party shared by two changed packs, or a 2-formation pack).
-    Return the remap and the SNES formation IDs of any parties built here.
+    Return the remap, the SNES formation IDs of any parties built here, and OWN_PACKS' battles in this seed:
+    {pack: [parties]}.
     """
     import idmap as M
     import port_encounters as E
@@ -269,8 +283,10 @@ def battle_remap(p, parties, vanilla, seeded):
     for pack in p.get("fixed", []):
         if pack not in replaced and van[pack] != fin[pack]:
             add(pack, pack)
+    own = {pack: sorted({target(g, places[0][1]) for g in fin[pack]})
+           for pack, (at, places) in OWN_PACKS.items() if seeded.data[at + 1] == pack - 256}
     # a party mapped to itself among others stays a candidate; one mapped only to itself is dropped
-    return {str(k): sorted(v) for k, v in sorted(out.items()) if v != {k}}, added
+    return {str(k): sorted(v) for k, v in sorted(out.items()) if v != {k}}, added, own
 
 
 EVENT_LOOK_BASE = 20000  # parties for swapped event battles fought on the event's own background
@@ -619,7 +635,7 @@ def generate(a, flags, out):
     # the parties they fight on the event's own background are added to monster_party below
     packs = os.path.splitext(dump)[0] + "_packs.json"
     pk = json.load(open(packs, encoding="utf-8")) if os.path.exists(packs) else None
-    remap, event_formations = {}, {}
+    remap, event_formations, own_battles = {}, {}, []
     look_sources = {}
     parties_final = None
     for t in sorted(set(L.MANAGED_TABLES) | set(port_tables)):
@@ -627,8 +643,12 @@ def generate(a, flags, out):
         if t == "monster_party":
             parties_final = table
         if t == "monster_party" and pk:
-            remap, event_formations = battle_remap(pk, table, S.Rom(P.VANILLA_ROM), S.Rom(rom))
+            remap, event_formations, own = battle_remap(pk, table, S.Rom(P.VANILLA_ROM), S.Rom(rom))
             remap, looks = event_looks(remap, table, port_dir, look_sources)
+            for pack, to in own.items():
+                places = OWN_PACKS[pack][1]
+                to = event_looks({str(places[0][1]): to}, table, port_dir, look_sources)[0][str(places[0][1])]
+                own_battles += [{"script": script, "listed": [first, second], "parties": to} for script, first, second in places]
             changed.update(event_formations)
             log.write(f"swapped event battles: {len(remap)} parties, {len(event_formations)} new formations, "
                       f"{looks} fought on their event's background\n")
@@ -738,6 +758,7 @@ def generate(a, flags, out):
     import idmap as M
     if pk:
         info["battles"] = remap
+        info["own_battles"] = own_battles
         info["look_sources"] = look_sources    # event battles' copies -> their party (WcVeldt)
         # battle quests: the PR parties the quest's event starts (its vanilla formations)
         info["quests"] = {name: sorted({M.party(f) for f in pk["vanilla"][pack] if f or any(pk["vanilla"][pack])})

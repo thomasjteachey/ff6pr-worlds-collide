@@ -1,0 +1,31 @@
+{
+ "mod": "wc",
+ "game": "ff6",
+ "rom": "pr/build/duet/wc/wc.sfc",
+ "route": "wc.route",
+ "without": [
+  "kitmenu"
+ ],
+ "accepted": [
+  {
+   "stop": "ship.1",
+   "what": "^(ship\\.1: )?at the start: flag (1:(12|16|167|177|178|185|187|195|20|201|203|212|28|47|67|68|89|90|98)|2:(15|9|98|99)) ",
+   "why": "the start's flags are the remaster's own set (wc_events.py START_FLAGS: those that would start a vanilla scene or shut a check's place there stay off); the stops after tell whether one matters"
+  },
+  {
+   "stop": "factory.20",
+   "what": "flag 1:183 ",
+   "why": "SNES WC keeps 'Number 024 beaten' in bit 5F, vanilla's 'saw Kefka throw the espers in the trash'; the port keeps the remaster's own flag for Number 024 (1:191) and has cut Kefka's scene"
+  },
+  {
+   "stop": "factory.24",
+   "what": "flag 1:194 ",
+   "why": "the remaster's flag for the mine cart also starts the story's scenes in Vector on every later visit, so a WC game leaves it off"
+  },
+  {
+   "stop": "*",
+   "what": "other answers to choose from: SNES lift off",
+   "why": "the airship's wheel asks in the remaster's own words (take the wheel, never mind); the choices are the same"
+  }
+ ]
+}

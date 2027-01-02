@@ -124,7 +124,7 @@ namespace WorldsCollide.PR
             ["collapsing_house"] = (201, "sc_e_0639"), ["narshe_wor"] = (10, "sc_e_0873"),
             ["magitek_factory"] = (398, "sc_e_0400"), ["doma_wor"] = (300, "sc_e_0939_2"), ["doma_wor_throne"] = (304, "sc_e_0940"),
             ["mobliz_wor"] = (207, "sc_e_0709_3"), ["doom_gaze"] = (268, "sc_e_0964_2"),
-            ["magitek_factory_3"] = (143, "sc_e_0404_8"), // after the mine cart, at WC's former Setzer meetup
+            ["magitek_factory_3"] = (143, "sc_e_0405"), // after the mine cart, on the way out of Vector
             ["lone_wolf"] = (20, "sc_e_0438"), ["lone_wolf_2"] = (20, "sc_e_0439"), ["daryl_tomb"] = (577, "sc_e_0703"),
             ["baren_falls"] = (376, "sc_e_0218_2"), ["south_figaro"] = (50, "sc_e_0079"), ["figaro_castle_wob"] = (34, "sc_e_0029"),
             ["mt_kolts"] = (343, "sc_e_0055_1"), ["narshe_wor_2"] = (10, "sc_e_0873"), ["magitek_factory_2"] = (402, "sc_e_0401_1"),

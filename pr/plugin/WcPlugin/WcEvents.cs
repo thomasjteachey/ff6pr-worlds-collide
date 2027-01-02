@@ -1576,6 +1576,7 @@ namespace WorldsCollide.PR
             }
             var udm = UserDataManager.Instance();
             int before = udm.OwendGil;
+            DropOpeningGear();
             string grant;
             if (WcSeeds.FallbackGranted)
             {
@@ -1730,6 +1731,16 @@ namespace WorldsCollide.PR
             int given = GiveMorph();
             return $"wcmorph: given {given}; " + string.Join("; ", who.Select(c =>
                 $"character {c.characterStatusId} morph points {c.MagicLearningValue} commands [{string.Join(" ", c.CommandList.ToArray().Select(x => x?.Id ?? -1))}]"));
+        }
+
+        // The vanilla opening's party (Terra, Biggs, Wedge) is about to leave, and what it wears would stay in the bag: a WC
+        // game starts with the seed's own items and no others.
+        static void DropOpeningGear()
+        {
+            var all = UserDataManager.Instance()?.OwnedCharacterList?.ToArray();
+            if (all == null) return;
+            foreach (var who in all) if (who != null) PrKit.Engine.Wardrobe.Dress(who, Array.Empty<int>());
+            Plugin.L.LogInfo("[wc] WC start: the opening party's gear is gone");
         }
 
         static void Party(MainCore mc)

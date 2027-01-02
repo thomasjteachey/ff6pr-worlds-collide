@@ -35,6 +35,7 @@ namespace WorldsCollide.PR
             public List<int> ForgetTable = new List<int>();    // "Forget Spells": its own order
             public Dictionary<string, int> Timers = new Dictionary<string, int>();   // -etr: seconds by countdown script
             public Dictionary<int, int[]> Battles = new Dictionary<int, int[]>();
+            public Dictionary<(string Script, int First, int Second), int[]> OwnBattles = new();   // one script's fight, whatever the others with its parties became
             public List<int> RageTable = new List<int>();
             public int CursedShieldBattles = 256;   // -csb: battles to uncurse (the PR's: 256)
             public int[] Clock = { 2, 0, 4 };          // WC's Zozo clock (-rc): the menus' right options (vanilla 6:10:50)
@@ -236,6 +237,13 @@ namespace WorldsCollide.PR
                 if (r.TryGetProperty("battles", out var bts))
                     foreach (var p in bts.EnumerateObject())
                         s.Battles[int.Parse(p.Name)] = p.Value.EnumerateArray().Select(x => x.GetInt32()).ToArray();
+                if (r.TryGetProperty("own_battles", out var obs))
+                    foreach (var p in obs.EnumerateArray())
+                    {
+                        var listed = p.GetProperty("listed");
+                        s.OwnBattles[(p.GetProperty("script").GetString(), listed[0].GetInt32(), listed[1].GetInt32())] =
+                            p.GetProperty("parties").EnumerateArray().Select(x => x.GetInt32()).ToArray();
+                    }
                 if (r.TryGetProperty("timers", out var tms))
                     foreach (var p in tms.EnumerateObject()) s.Timers[p.Name] = p.Value.GetInt32();
                 if (r.TryGetProperty("forget_table", out var ftb))

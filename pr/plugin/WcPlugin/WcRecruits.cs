@@ -146,7 +146,7 @@ namespace WorldsCollide.PR
             p.BaseMaxHp += Math.Max(0, expectedHp - (p.BaseMaxHp + p.AddtionalMaxHp));
             p.BaseMaxMp += Math.Max(0, expectedMp - (p.BaseMaxMp + p.AddtionalMaxMp));
             foreach (var kv in mm.GetList<ExpTable>())
-                if (kv.Value != null && kv.Value.GroupId == 1 && kv.Value.Lv == target && c.saveData != null) c.saveData.currentExp = kv.Value.TotalExp;
+                if (kv.Value != null && kv.Value.GroupId == 1 && kv.Value.Lv == target) c.AdditionalExp = kv.Value.TotalExp - (c.CurrentExp - c.AdditionalExp);   // (CurrentExp has the starting row's own in it)
             var taught = new List<int>();
             foreach (var kv in mm.GetList<Learning>())
             {

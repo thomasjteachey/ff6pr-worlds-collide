@@ -1600,27 +1600,42 @@ def doom_gaze():
 def magitek_tubes():
     """The Magitek Research Facility's tube switch (sc_e_0402, map 403).
 
-    SNES WC's esper_tubes_mod gives no reward here. It removes the tube/Celes story, keeps Celes,
-    moves the party and elevator, and branches directly into Cid's automatic escape sequence.
-    The factory's third reward is later, at the former Setzer meetup after the mine cart. PR splits
-    that continuous sequence into an interactive elevator and an interactive Cid; go straight to
-    its mine-cart map instead, with the same completion flags and recovery. This also repairs saves
-    stranded in the tube room by the old port after receiving reward 3 too early."""
+    SNES WC's esper_tubes_mod gives no reward here, and skips the story of the tubes: the leader steps back two cells, the
+    lift brings Cid up, he says "Quick! Over here!" (the one line left) and goes back to it. The party walks there, rides down
+    (sc_e_0403) and talks to him (sc_e_0404) for the mine cart: magitek_escape() below. Cid's way in and out are vanilla's
+    own (ops 219-223, 227-228 and 1113-1116), as is what the room is left with (123, 130-136).
+    The factory's third reward is later, at the former Setzer meetup after the mine cart."""
     sc = S.load("sc_e_0402")
     ms = sc["Mnemonics"]
     assert [ms[i]["mnemonic"] for i in range(124, 130)] == ["GetItem"] * 6 and ms[123]["operands"]["iValues"][0] == 192 and \
         ms[130]["operands"]["sValues"][0] == "ev_e_0403" and ms[132]["operands"]["sValues"][0].endswith("セリス") and \
-        [ms[i]["mnemonic"] for i in range(133, 136)] == ["RemoveCondition", "RecoveryHP", "RecoveryMP"], "factory tubes changed"
+        [ms[i]["mnemonic"] for i in range(133, 136)] == ["RemoveCondition", "RecoveryHP", "RecoveryMP"] and \
+        ms[203]["operands"]["iValues"][:3] == [2, 6, 218] and ms[1109]["operands"]["iValues"][:3] == [0, 6, 1112] and \
+        ms[1]["operands"]["iValues"][0] == 142 and ms[131]["operands"]["iValues"][0] == 1118, "factory tubes changed"
     S.hook(sc, 1, "wc_tubes", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
     ] + gate("magitek_factory", "@closed") + [
+    ] + S.copy_ops(sc, 1, 4) + [                                     # the switch goes over
+        S.op("StopBGM", r=[0.7]),
+        S.op("SetPuppet", i=[0, -1001, "@leader"], kind=2),
+        S.op("SetPuppet", i=[1, 6, "@cid"], kind=2),
+        S.op("SetPuppet", i=[2, 4, "@lift"], kind=2),
+        S.op("ExecPuppet"),
+    ] + S.copy_ops(sc, 120, 121) + S.copy_ops(sc, 1109, 1111) + [    # Quick! Over here!
         flag("ScenarioFlag1", 192),
-        flag("ScenarioFlag1", 193),
-    ] + S.copy_ops(sc, 133, 136) + [
-        fade_out(),
-        flag("ScenarioFlag1", 177),
-        S.op("ChangeMap", i=[578, 1, 0, 0, 0, 0], s=["sc_e_0404_1"]),
+    ] + S.copy_ops(sc, 130, 132) + S.copy_ops(sc, 133, 136) + [
         S.op("Exit"),
+        S.label("leader", kind=2),
+        S.op("Move", i=[2, 2, 1], kind=2),
+        S.op("LookAt", i=[1], kind=2),
+        S.op("Exit", kind=2),
+        S.label("cid", kind=2),
+    ] + S.copy_ops(sc, 219, 223) + [
+        S.op("Move", i=[3, 8, 6], kind=2),
+        S.op("LookAt", i=[3], kind=2),
+        S.op("Exit", kind=2),
+        S.label("lift", kind=2),
+    ] + S.copy_ops(sc, 227, 230) + [
         S.label("closed"),
         S.op("Exit"),
     ])
@@ -1643,12 +1658,14 @@ def magitek_escape():
       * the elevator (sc_e_0403, map 403) takes the party straight down to Cid (map 404; the
         elevator's done flag, ScenarioFlag1 193);
       * talking to Cid (sc_e_0404) starts the mine cart at once, without the escape flag;
-      * the cart's arrival in Vector (sc_e_0404_8) is the Cranes fight (no Setzer, no cart
-        scene), and after it the party stands outside Vector with the Blackjack under them
-        (moved there, as WC does). The fight's follow-up is Setzer's own meet-up script
-        (sc_e_0405, in Vector's map package: a battle's follow-up loads from the map it starts
-        on, vanilla's sc_e_0405_5 is the deck's), which a WC game reaches no other way now; a
-        game that set the escape flag before this change gets the same exit there."""
+      * the ride is WC's shorter one, three fights before Number 128 instead of five;
+      * the cart's arrival in Vector plays as it is (sc_e_0404_8) and leaves the party free there;
+      * the way out of Vector (sc_e_0405, its three tiles) brings the reward's person instead of
+        Setzer, the reward and the Cranes, and after them the party stands outside Vector with the
+        Blackjack under them (moved there, as WC does). The fight's follow-up is the arrival's
+        script, which is in Vector's map package (a battle's follow-up loads from the map it
+        starts on, vanilla's sc_e_0405_5 is the deck's) and runs only once before the reward: the
+        check's done flag tells the two apart."""
     out = []
     sc = S.load("sc_e_0403")
     ms = sc["Mnemonics"]
@@ -1673,41 +1690,60 @@ def magitek_escape():
     ])
     out.append((sc, S.path("sc_e_0404")))
 
-    sc = S.load("sc_e_0404_8")
+    # the ride: WC's is shorter, three fights before Number 128 instead of five. The second fight is followed by the
+    # fifth stretch (its own scripts are in map 586's package: sc_e_0404_4 is the one that goes there).
+    sc = S.load("sc_e_0404_2")
     ms = sc["Mnemonics"]
-    assert ms[2]["operands"]["sValues"][0] == "ev_e_0405" and ms[7]["mnemonic"] == "FadeIn", "Vector arrival changed"
+    assert ms[44]["mnemonic"] == "Encount" and ms[44]["operands"]["sValues"][0] == "sc_e_0404_3", "the cart's second fight changed"
+    fight = copy.deepcopy(ms[44])
+    fight["operands"]["sValues"][0] = "sc_e_0404_4"
+    S.hook(sc, 44, "wc_short_ride", [if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"), fight, S.op("Exit")])
+    out.append((sc, S.path("sc_e_0404_2")))
+
+    fifth = S.load("sc_e_0404_5")
+    assert fifth["Mnemonics"][3]["mnemonic"] == "ChangeMap" and \
+        fifth["Mnemonics"][3]["operands"]["sValues"][0] == "sc_e_0404_5", "the cart's fifth stretch changed"
+    sc = S.load("sc_e_0404_4")
+    S.hook(sc, 1, "wc_short_ride", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"), *S.copy_ops(fifth, 2, 4), S.op("Exit")])
+    out.append((sc, S.path("sc_e_0404_4")))
+
     boss = S.load("sc_e_0405_4")["Mnemonics"][236]
     assert boss["mnemonic"] == "EncountBoss" and boss["operands"]["iValues"][0] == CRANES and \
         boss["operands"]["sValues"][0] == "sc_e_0405_5", "the Cranes changed"
     cranes = copy.deepcopy(boss)
-    cranes["operands"]["sValues"][0] = "sc_e_0405"
+    cranes["operands"]["sValues"][0] = "sc_e_0404_8"
+    sc = S.load("sc_e_0405")
+    ms = sc["Mnemonics"]
+    assert ms[1]["mnemonic"] == "RemoveTelepoCache" and ms[3]["operands"]["iValues"][0] == 20 and \
+        ms[14]["operands"]["sValues"][0].endswith("セッツァー"), "Setzer's meet-up changed"
     S.hook(sc, 1, "wc_cranes", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
-        fade_in(),
         if_flag(WC_FLAGS, CHECK_FLAGS["magitek_factory_3"], 1, "@fight"),
+        *S.copy_ops(sc, 3, 4),              # the person comes up to the party
     ] + give("magitek_factory", n=2, check="magitek_factory_3") + [
         S.label("fight"),
         cranes,
         S.op("Exit"),
     ])
-    out.append((sc, S.path("sc_e_0404_8")))
+    out.append((sc, S.path("sc_e_0405")))
 
     after = S.load("sc_e_0405_5")["Mnemonics"][4]     # vanilla's way out after the Cranes
     assert after["operands"]["iValues"][:2] == list(VECTOR_WORLD[:2]), "after the Cranes changed"
-    sc = S.load("sc_e_0405")
+    sc = S.load("sc_e_0404_8")
     ms = sc["Mnemonics"]
-    assert ms[1]["mnemonic"] == "RemoveTelepoCache" and ms[14]["operands"]["sValues"][0].endswith("セッツァー"), \
-        "Setzer's meet-up changed"
+    assert ms[2]["operands"]["sValues"][0] == "ev_e_0405" and ms[7]["mnemonic"] == "FadeIn", "Vector arrival changed"
     world, point, x, y = VECTOR_WORLD
     S.hook(sc, 1, "wc_after_cranes", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        if_flag(WC_FLAGS, CHECK_FLAGS["magitek_factory_3"], 0, "@vanilla"),     # the cart's arrival
         # as the Serpent Trench's arrival: the Blackjack on the party's tile (layer 1, facing 3)
         S.op("SetVehicle", i=[BLACKJACK, world, x, y, 1, 3]),
         flag("TreasureFlag4", 135),
         S.op("ChangeMap", i=[world, point]),
         S.op("Exit"),
     ])
-    out.append((sc, S.path("sc_e_0405")))
+    out.append((sc, S.path("sc_e_0404_8")))
     return out
 
 
@@ -5251,13 +5287,12 @@ def magitek_shiva():
 
 
 def magitek_ifrit_shiva():
-    """The first Magitek Factory check, matching WC's ifrit_shiva_mod: winning the battle gives
-    the reward immediately and removes both espers.  PR normally requires a two-NPC conversation
-    after the fight before they become separately collectible magicite; that state sat before the
-    old pickup-only hooks, so the reward never ran and both sprites remained.
+    """The first Magitek Factory check, as WC's ifrit_shiva_mod has it: the battle is won without a word and both espers
+    stay; talking to either gives the reward and takes them away (the SNES game played beside the port, 2027-01-01; before
+    that the reward came right after the battle). PR normally wants both talked to and then makes them two magicite
+    pickups.
 
-    The two talk scripts are retained as an old-save repair for a battle already won under the old
-    port.  The map initializer also repairs completed saves whose old reward flags did not include
+    The map initializer also repairs completed saves whose old reward flags did not include
     PR's conversation-finished bit.
     """
     out = []
@@ -5276,17 +5311,14 @@ def magitek_ifrit_shiva():
     assert am[1]["operands"]["sValues"][0] == "図鑑登録：シヴァ・イフリート" \
         and am[7]["mnemonic"] == "SetFlag" and am[7]["operands"]["iValues"][0] == 184, \
         "Ifrit/Shiva battle callback changed"
-    S.hook(after, 1, "wc_ifrit_shiva_reward", [
+    S.hook(after, 1, "wc_ifrit_shiva_won", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
-        S.op("Call", i=["@wc_hide_espers"]),
-        fade_in(),
-    ] + give("magitek_factory", MAGITEK_IFRIT_SHIVA_DONE) + [
+    ] + S.copy_ops(after, 1, 4) + S.copy_ops(after, 6, 9) + [        # vanilla's, without the two lines
         S.op("Exit"),
-    ] + puppets("wc_hide_espers", (13, 12, 14), lambda k: [S.op("Hide", kind=2)]))
+    ])
     out.append((after, after_path))
 
-    # A save made after the broken callback has ScenarioFlag1 184 (battle won) but no WC reward.
-    # Talking to either remaining esper completes the check without PR's story handshake.
+    # Talking to either esper once the battle is won (184) completes the check without PR's story handshake.
     for name in ("sc_e_0395", "sc_e_0397"):
         path = S.path(name)
         talk = S.load_path(path)
@@ -5296,8 +5328,9 @@ def magitek_ifrit_shiva():
             if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
             if_flag("ScenarioFlag1", 184, 0, "@closed"),
             if_flag(WC_FLAGS, CHECK_FLAGS["magitek_factory"], 1, "@already"),
+            S.op("PlaySE", i=[138, 1]),
             S.op("Call", i=["@wc_hide_espers"]),
-            fade_in(),
+            S.op("Wait", r=[1.5]),
         ] + give("magitek_factory", MAGITEK_IFRIT_SHIVA_DONE) + [
             S.op("Exit"),
             S.label("already"),
@@ -5954,6 +5987,28 @@ WC_REMOVED_LINES = [
 ]
 
 
+# The staging WC cuts along with its line: the script goes straight on, in a WC game. Without the line there is nothing left
+# to step out for (the user, 2027-01-01: "in burning house, my party splits off for no reason and then comes back").
+WC_REMOVED_STAGING = [
+    # (script, from, goes on at, what is there, WC's event module: the scene)
+    ("sc_e_0539", 1, 6, ("Call", "Encount"), "burning_house.py: approach flame eater dialog"),
+]
+
+
+def cut_removed_staging(out_root):
+    """build()'s pass after cut_removed_lines: the scenes around those lines. Returns the files."""
+    written = []
+    for name, at, to, (first, then), why in WC_REMOVED_STAGING:
+        for f in S.all_paths(name):
+            built = os.path.join(out_root, *os.path.relpath(f, P.VANILLA).replace("\\", "/").split("/"))
+            sc = S.load_path(built if os.path.exists(built) else f)
+            ms = sc["Mnemonics"]
+            assert ms[at]["mnemonic"] == first and ms[to]["mnemonic"] == then, f"{name}[{at}..{to}] changed ({why})"
+            wc_jump(sc, at, to - 1, f"wc_removed_staging_{at}")
+            written.append(S.save_path(sc, out_root, f))
+    return written
+
+
 def cut_removed_lines(out_root):
     """build()'s last pass: in a WC game each WC_REMOVED_LINES line doesn't show, in every copy
     of its script (the port's own copy where a check already changed it). Returns the files."""
@@ -5991,6 +6046,7 @@ def build(out_root):
             S.save(made, out_root)
             written.append(S.rel(made["Name"]))
     written += [r for r in cut_removed_lines(out_root) if r not in written]
+    written += [r for r in cut_removed_staging(out_root) if r not in written]
     # Arvis's existing ev_e_0017 puppet in his house is scene-only in vanilla. Make that copy
     # talkable and point it at sc_e_0017_5, whose WC branch is the moogle-defense offer.
     arvis = os.path.join(P.VANILLA, "map_20011", "Assets", "GameAssets", "Serial", "Res", "Map",

@@ -226,6 +226,9 @@ namespace WorldsCollide.PR
             var mapped = new int[parties.Count];
             var origins = new Dictionary<int, int>();
             bool needsTower = false;
+            // some of an event's like fights have a pack of their own in WC (six of the burning house's flames)
+            int[] own = null;
+            if (script != null && parties.Count > 1) WcSeeds.Active.OwnBattles.TryGetValue((script, parties[0], parties[1]), out own);
             // the script's parties all keep the field's song and one was swapped: the fight keeps it too
             bool originalsKeepSong = true, swapped = false;
             var log = new List<string>();
@@ -235,7 +238,7 @@ namespace WorldsCollide.PR
                 mapped[k] = party;
                 if (party <= 0) continue;
                 if (BgmOf(party) != 0) originalsKeepSong = false;
-                int to = Map(party);
+                int to = own?.Length > 0 ? own[k % own.Length] : Map(party);
                 mapped[k] = to;
                 origins[to] = party;
                 if (to == party) continue;
