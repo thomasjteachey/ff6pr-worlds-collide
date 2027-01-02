@@ -271,6 +271,11 @@ MESSAGES = {
     # WC event/narshe_battle.py (dialog 878, over the Mog tutorial)
     "WC_NARSHE_ALLY": "Hurry! Find another ally!",
     "WC_WELL_DONE": "Well done.",
+    # WC event/ebots_rock.py (dialogs 2881, 2879), with the PR's name for the coral
+    "WC_CORAL_ASK": "Hand over some coral?",
+    "WC_CORAL_YES": "(Sure.)",
+    "WC_CORAL_NO": "(I don't think so.)",
+    "WC_CORAL_MORE": "Muurp... That was great. <WAIT00>Bring me some more!!",
 }
 NOT_ENOUGH_GIL = "S9999_999_a_12"
 
@@ -5362,6 +5367,9 @@ def ebots_rock_evening():
     return sc
 
 
+EBOTS_CORAL = 22         # the coral that fills the chest
+
+
 def ebots_rock_chest():
     """The coral chest (sc_e_0943, map 540). With 22 coral found (ScenarioVariable 7), vanilla
     lets the party through only with Strago in the party, the first time (ScenarioFlag2 206 not
@@ -5391,7 +5399,53 @@ def ebots_rock_chest():
         S.label("closed"),
         S.op("Jump", i=[43]),                                 # pushed back, coral kept (on at 44)
     ])
+    # WC's short talk (chest_mod): one question, no scolding, and a full chest shuts and goes without a word
+    assert ms[8]["mnemonic"] == "Select" and ms[6]["operands"]["sValues"][0] == "E0943_00_540_a_02" and \
+        ms[25]["operands"]["iValues"][0] == 109 and ms[27]["operands"]["iValues"][0] == 117 and \
+        ms[37]["operands"]["sValues"][0] == "E0943_00_540_a_06" and ms[43]["operands"]["sValues"][0] == "E0943_00_540_a_03", \
+        "coral chest's talk changed"
+    S.hook(sc, 6, "wc_coral_ask", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("Msg", s=["WC_CORAL_ASK"]),
+        S.op("Select", s=["WC_CORAL_YES", "WC_CORAL_NO"]),
+        S.op("Jump", i=[8]),
+    ])
+    S.hook(sc, 17, "wc_coral_stuffed", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("Call", i=[102]),                                # the lid shuts
+        S.op("Call", i=[109]),                                # a hop back, and it is gone
+        S.op("Jump", i=[26]),
+    ])
+    S.hook(sc, 37, "wc_coral_more", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("Msg", s=["WC_CORAL_MORE"]),
+        S.op("Jump", i=[38]),
+    ])
+    skip_at(sc, 43, "wc_coral_no_scolding")
     return sc
+
+
+def ebots_rock_teleporters():
+    """The cave's teleporters (sc_e_0947, a copy in each of its three rooms) pick one of fifteen ways. WC's
+    (event/ebots_rock.py warp_to_chest_mod) lead out of the maze once the coral is enough for the chest: to the chest half
+    of the time, else to the save point or the entrance."""
+    out = []
+    for f in S.all_paths("sc_e_0947"):
+        sc = S.load_path(f)
+        ms = sc["Mnemonics"]
+        assert ms[3]["mnemonic"] == "SetRandomValue" and ms[3]["operands"]["iValues"][:2] == [3, 15] and \
+            [ms[n]["operands"]["iValues"][:2] for n in (20, 23, 26)] == [[540, 1], [539, 2], [539, 3]], "Ebot's Rock teleporters changed"
+        S.hook(sc, 7, "wc_enough_coral", [
+            if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+            S.op("SysCall", i=[47, 7], s=["WC:ebots_rock_coral_count"]),
+            S.op("Branch", i=[7, EBOTS_CORAL, "@vanilla"], s=["ScenarioVariable", "＜", "imm"]),
+            S.op("SetRandomValue", i=[3, 4], s=["AreaLocalVariable"]),
+            S.op("Branch", i=[3, 3, 22], s=["AreaLocalVariable", "＝", "imm"]),     # the save point
+            S.op("Branch", i=[3, 4, 25], s=["AreaLocalVariable", "＝", "imm"]),     # the entrance
+            S.op("Jump", i=[19]),                                                   # the chest
+        ])
+        out.append((sc, f))
+    return out
 
 
 def burning_house():
@@ -6252,7 +6306,7 @@ SCRIPTS = [opening, blackjack_helm, falcon_helm, blackjack_party_npc, falcon_par
            narshe_battle_start, narshe_battle, opera_scripts, camp_scripts, moogle_defense_ask, moogle_defense_party,
            moogle_defense, event_timers, blackjack_deck, narshe_town, figaro_castle_map, figaro_throne_map, figaro_throne_wor_map, figaro_shops, thamasa_burning_map,
            esper_mountain_map, wor_figaro_stuck_map, kt_skip, kt_demon_drop, ebots_rock_fight_a, ebots_rock_fight_b, ebots_rock_a, ebots_rock_b, ebots_rock_evening,
-           ebots_rock_chest, burning_house, mines_1f_map, whelk_start, whelk,
+           ebots_rock_chest, ebots_rock_teleporters, burning_house, mines_1f_map, whelk_start, whelk,
            quest_checkpoint_start, quest_checkpoint_south, quest_checkpoint_north, quest_zozo_clock, bum_rush_last,
            opera_performance, narshe_rooms, thamasa_shops, thamasa_strago_house, south_figaro_basement,
            story_music, story_scenes, phantom_train_scenes, doma_dream, tower_scenes, wor_scenes,
@@ -6321,6 +6375,8 @@ WC_REMOVED_LINES = [
 WC_REMOVED_STAGING = [
     # (script, from, goes on at, what is there, WC's event module: the scene)
     ("sc_e_0539", 1, 6, ("Call", "Encount"), "burning_house.py: approach flame eater dialog"),
+    ("sc_e_0949", 1, 4, ("Call", "SetFlag"), "ebots_rock.py: ebots rock that's hidon!"),
+    ("sc_e_0949", 5, 6, ("Call", "Exit"), "ebots_rock.py: ebots rock that's hidon!"),
     ("sc_e_0206", 1, 55, ("Call", "Exit"), "phantom_train.py: ghosts leave party event (WC deletes the event: no ghost ever joins)"),
 ]
 

@@ -1997,7 +1997,7 @@ namespace WorldsCollide.PR
                     Plugin.L.LogInfo("[wc transport] " + state);
                 }
             }
-            catch (Exception e) { WcRunner.WarnOnce("Nikeah-transport-state", e); }
+            catch (Exception) { }   // a look for the log only: a map still being made (just landed) has no cells yet
         }
 
         internal const int WobMap = 1, WorMap = 2, BlackjackId = 4, FalconId = 5, CollapseFlag = 41, FalconFlag = 97;

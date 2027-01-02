@@ -3056,21 +3056,48 @@ class WcScripts(unittest.TestCase):
         def feed(wc, open_):
             st = self.new_game()[0] if wc else State()
             st.set("ScenarioVariable", 7, 32)               # coral found
-            r = Run(sc, st, answers=["E0943_00_540_c_01"],
-                    syscalls={"WC:gate ebots_rock": gate(open_)})
+            r = Run(sc, st, answers=[0], syscalls={"WC:gate ebots_rock": gate(open_)})
             return st, [t[3][0] for t in r.did("Msg")], r
 
         self.assertNotIn(8, State().party, "the party has no Strago")
         st, msgs, r = feed(True, True)
-        self.assertIn("E0943_00_540_a_07", msgs, "gate met: the chest is stuffed")
+        # WC's chest asks once, and goes without a word (event/ebots_rock.py chest_mod)
+        self.assertEqual(["WC_CORAL_ASK"], msgs, "gate met: the chest is stuffed")
+        self.assertEqual([47, 63, 102, 109, 117], [t[2][0] for t in r.did("Call")], "it eats, shuts, hops back and is gone")
         self.assertEqual((st.get("ScenarioVariable", 7), st.get("MapLocalVariable", 1)), (0, 1))
         st, msgs, r = feed(True, False)
         self.assertEqual((msgs[-1], r.did("RemoveItem"), st.get("ScenarioVariable", 7)),
-                         ("E0943_00_540_a_11", [], 32), "gate closed: pushed back, coral kept")
+                         ("WC_CORAL_ASK", [], 32), "gate closed: pushed back, coral kept")
         self.assertEqual([t[2][0] for t in r.did("Call")][-1], 138, "blown away")
         st, msgs, r = feed(False, True)
         self.assertIn("E0943_00_540_a_06", msgs, "a vanilla game still wants Strago")
         self.assertFalse(r.did("SysCall", "WC:ebots_rock_coral_count"))
+        # too little coral, and none for it
+        for answer, said in ((0, ["WC_CORAL_ASK", "WC_CORAL_MORE"]), (1, ["WC_CORAL_ASK"])):
+            st = self.new_game()[0]
+            st.set("ScenarioVariable", 7, 5)
+            r = Run(sc, st, answers=[answer], syscalls={"WC:gate ebots_rock": gate(True)})
+            self.assertEqual(([t[3][0] for t in r.did("Msg")], [t[2][0] for t in r.did("Call")]), (said, [47, 138]))
+
+    def test_ebots_rock_teleporters_lead_out_with_enough_coral(self):
+        # WC event/ebots_rock.py warp_to_chest_mod: the chest half of the time, else the save point or the entrance
+        copies = E.ebots_rock_teleporters()
+        self.assertEqual(3, len(copies), "a copy in each room of the cave")
+
+        def go(sc, coral, draw, wc=True):
+            st = self.new_game()[0] if wc else State()
+            st.set("ScenarioVariable", 7, coral)
+            st.set("AreaLocalVariable", 3, draw)
+            return Run(sc, st).end[1:3]
+        for sc, _ in copies:
+            self.assertEqual([(540, 1), (540, 1), (539, 2), (539, 3)], [go(sc, 22, n) for n in (1, 2, 3, 4)])
+            self.assertEqual([(541, 1), (540, 1)], [go(sc, 21, n) for n in (1, 15)], "the maze as it was")
+            self.assertEqual((541, 1), go(sc, 22, 1, wc=False), "not in a game of the remaster's own")
+
+    def test_hidon_waits_without_a_scene(self):
+        r = Run(self.script("sc_e_0949"), self.new_game()[0])
+        self.assertEqual(([], []), (r.did("Msg"), r.did("Call")))
+        self.assertEqual(1, len(r.did("SetFlag")))
 
     def test_coral_chest_uses_key_item_count_after_empty_feeding(self):
         # Issue #77, daily-2026-12-20: the inventory showed 22 but a lower event counter
