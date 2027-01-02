@@ -511,16 +511,23 @@ class WcScripts(unittest.TestCase):
         self.assertEqual(fights[0][2][:1], sky["operands"]["iValues"][:1])
         # escaped: his HP left (ScenarioVariable 3), back on the deck, the choice stays
         st.set("ScenarioVariable", 3, 1000)
-        esc = Run(self.script("sc_e_FAoutboard"), st)
+        esc = Run(self.script("sc_e_FAoutboard"), st, syscalls={"WC:has -dgne": lambda s: s.set(E.WC_FLAGS, E.SCRATCH, 0)})
         self.assertEqual((esc.end, len(esc.did("FadeIn"))), (("Exit",), 1))
         self.assertEqual((st.get(E.WC_FLAGS, E.SKIES_PENDING), esc.did("Select")), (0, []))
         self.assertEqual(self.falcon_wheel(st, OPT_NEVER_MIND, True).offered,
                          [[OPT_WHEEL, "WC_HELM_WOB", "WC_HELM_SKIES", OPT_NEVER_MIND]])
         # beaten: the reward scene
         self.falcon_wheel(st, "WC_HELM_SKIES", True)
-        st.set("ScenarioVariable", 3, 0)
-        won = Run(self.script("sc_e_FAoutboard"), st)
-        self.assertEqual(won.end[:2] + won.end[-1:], ("ChangeMap", 268, "sc_e_0964_2"), won.end)
+        # (2027-01-02, seed 9wtjuxnguipo: with -dgne another boss is in his place, or he was met elsewhere and left his HP:
+        # the fight over is the check done, as the SNES sets its bit)
+        for hp, dgne in ((1000, 1), (0, 0)):
+            st.set("ScenarioVariable", 3, hp)
+            st.set(E.WC_FLAGS, E.SKIES_PENDING, 1)
+            has = {"WC:has -dgne": lambda s: s.set(E.WC_FLAGS, E.SCRATCH, dgne)}
+            won = Run(self.script("sc_e_FAoutboard"), st, syscalls=has)
+            self.assertEqual(won.end[:2] + won.end[-1:], ("ChangeMap", 268, "sc_e_0964_2"), won.end)
+            sky = Run(self.script("sc_e_0964_1"), st, syscalls=has)
+            self.assertEqual(sky.end[:2] + sky.end[-1:], ("ChangeMap", 268, "sc_e_0964_2"), "met in the sky itself")
         self.assertEqual(st.get(E.WC_FLAGS, E.SKIES_PENDING), 0)
         self.assertEqual(Run(self.script("sc_e_FAoutboard"), st, [OPT_NEVER_MIND]).did("EncountBoss"), [],
                          "talking to the wheel again: the plain wheel")
@@ -537,7 +544,7 @@ class WcScripts(unittest.TestCase):
         st = self.in_the_wor()
         self.falcon_wheel(st, "WC_HELM_SKIES", True)
         st.set("ScenarioVariable", 3, 0)
-        Run(self.script("sc_e_FAoutboard"), st)          # the fight's follow-up: beaten
+        Run(self.script("sc_e_FAoutboard"), st, syscalls={"WC:has -dgne": lambda s: s.set(E.WC_FLAGS, E.SCRATCH, 0)})          # the fight's follow-up: beaten
         rewarded = []
         scene = Run(self.script("sc_e_0964_2"), st, syscalls={"WC:reward doom_gaze 0": lambda s: rewarded.append(1)})
         self.assertEqual(rewarded, [1])

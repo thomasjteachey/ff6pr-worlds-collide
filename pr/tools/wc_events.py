@@ -417,7 +417,9 @@ def falcon_helm():
     the map it starts on, and the deck's package has this script and sc_e_0964_2 (the reward
     scene), not the sky's sc_e_0964_1; so the follow-up is this script, whose added start does
     sc_e_0964_1's work while SKIES_PENDING is set: beaten, the reward scene (sc_e_0964_2, then
-    back in the air); escaped (his HP kept), back on the deck, and the choice stays."""
+    back in the air); escaped (his HP kept), back on the deck, and the choice stays. With -dgne whoever is in
+    his place is beaten once the fight is over, as on the SNES: his kept HP says nothing of them (2027-01-02:
+    Doom Gaze in the factory had left his, and the sky's boss "escaped" for good)."""
     sc = S.load("sc_e_FAoutboard")
     ms = sc["Mnemonics"]
     assert [ms[i]["label"] for i in (4, 7, 12, 14)] == ["\u901a\u5e38\u6642", "\u767a\u9032\u3059\u308b",
@@ -448,7 +450,10 @@ def falcon_helm():
         S.hook(sc, 2, "wc_skies_after", [
             if_flag(WC_FLAGS, SKIES_PENDING, 0, "@vanilla"),
             reset(WC_FLAGS, SKIES_PENDING),
+            S.op("SysCall", s=["WC:has -dgne"]),
+            if_flag(WC_FLAGS, SCRATCH, 1, "@beaten"),
             escaped,
+            S.label("beaten"),
             copy.deepcopy(after[3]),            # beaten: the reward scene on the deck, then the sky
             S.op("Exit"),
             S.label("escaped"),
@@ -1641,6 +1646,19 @@ def doom_gaze_start():
     with the gate met."""
     sc = S.load("sc_e_0964")
     gate_at(sc, 1, "doom_gaze")
+    return sc
+
+
+def doom_gaze_met():
+    """After the sky's own fight (sc_e_0964_1): beaten whatever Doom Gaze's kept HP is with -dgne (falcon_helm)."""
+    sc = S.load("sc_e_0964_1")
+    assert sc["Mnemonics"][1]["mnemonic"] == "Branch" and sc["Mnemonics"][2]["mnemonic"] == "SysCall", "after the sky's fight changed"
+    S.hook(sc, 1, "wc_beaten", [
+        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("SysCall", s=["WC:has -dgne"]),
+        if_flag(WC_FLAGS, SCRATCH, 0, "@vanilla"),
+        S.op("Jump", i=[1]),
+    ])
     return sc
 
 
@@ -6220,7 +6238,7 @@ SCRIPTS = [opening, blackjack_helm, falcon_helm, blackjack_party_npc, falcon_par
            owzer_mansion_start, owzer_mansion, zone_eater, mt_zozo_way_in, mt_zozo, umaro_cliff, umaro_cave, umaro_carving_line, umaro_carving_item,
            esper_mountain_start, esper_mountain, figaro_castle_wor_start, figaro_castle_wor,
            collapsing_house_map, collapsing_house, narshe_wor, narshe_wor_doors, magitek_ifrit_shiva,
-           doma_wor, doma_wor_throne, mobliz_wor_start, mobliz_wor, mobliz_fenrir, doom_gaze_start, doom_gaze,
+           doma_wor, doma_wor_throne, mobliz_wor_start, mobliz_wor, mobliz_fenrir, doom_gaze_start, doom_gaze_met, doom_gaze,
            magitek_tubes, magitek_escape, lone_wolf_chase, lone_wolf_confront, lone_wolf, lone_wolf_hairpin, lone_wolf_cave, daryl_tomb_entrance, daryl_tomb, baren_falls_jump, baren_falls, south_figaro,
            figaro_castle_wob, mt_kolts_start, mt_kolts_map, mt_kolts, magitek_024_start, magitek_024, doma_stooges, doma_stooges_lines, veldt, veldt_world, veldt_battle, ultima_intros, nelapa_battle, wrexsoul_battle, ultros_battles, boss_battle_events,
             fanatics_tower_map, fanatics_tower, fanatics_tower_dragon, magimaster, dragons, auction_golem, auction_zona_seeker, kefka_tower_atma, final_kefka, final_scene,
