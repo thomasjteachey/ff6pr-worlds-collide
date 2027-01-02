@@ -26,7 +26,10 @@
    "stop": "*",
    "what": "other answers to choose from: SNES lift off",
    "why": "the airship's wheel asks in the remaster's own words (take the wheel, never mind); the choices are the same"
-  }
+  },
+    {"stop": "castle.8", "what": "flag 1:15 ", "why": "the SNES notes the check in the story's own bit for meeting Edgar; the port keeps its own flag for the check (1:17)"},
+    {"stop": "opera.20", "what": "the party ends in another room: SNES map 6", "why": "both fly over the opera: the SNES shows the deck first, the remaster has the party at the wheel (wc_events.opera_house: its flying airship has to be entered by the world map)"},
+    {"stop": "opera.20", "what": "takes part in the scene on one side only: SNES not shown", "why": "the SNES scene moves the party's first three places, and somebody in the fourth isn't shown; the remaster counts the members"}
  ],
  "notes": [
   [

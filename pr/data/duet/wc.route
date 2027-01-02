@@ -54,7 +54,7 @@ e8 loose
 e7 loose
 
 leg figaro South Figaro: the cell under the rich man's house (Celes): Ramuh
-a13,6 side=right answer 0
+a13,6 side=right answer 0 skip=port the party flies already: the remaster has no deck to start on here
 fly84,113
 land
 c85,113
@@ -314,57 +314,12 @@ leg ebots Ebot's Rock (Strago): Raiden
 fly250,224
 land
 c249,223
-c7,15 skip=port a rock of chance: each step leads to a room drawn by lot
-c23,22 skip=port a rock of chance: each step leads to a room drawn by lot
-e2 skip=port a rock of chance: each step leads to a room drawn by lot
-c14,28 skip=port a rock of chance: each step leads to a room drawn by lot
-c7,15 skip=port a rock of chance: each step leads to a room drawn by lot
-c23,22 skip=port a rock of chance: each step leads to a room drawn by lot
-e3 skip=port a rock of chance: each step leads to a room drawn by lot
-c26,17 skip=port a rock of chance: each step leads to a room drawn by lot
-c7,15 skip=port a rock of chance: each step leads to a room drawn by lot
-c23,22 skip=port a rock of chance: each step leads to a room drawn by lot
-c7,15 skip=port a rock of chance: each step leads to a room drawn by lot
-c15,4 skip=port a rock of chance: each step leads to a room drawn by lot
-e4 skip=port a rock of chance: each step leads to a room drawn by lot
-c15,4 skip=port a rock of chance: each step leads to a room drawn by lot
-c8,9 skip=port a rock of chance: each step leads to a room drawn by lot
-e0 skip=port a rock of chance: each step leads to a room drawn by lot
-c3,6 skip=port a rock of chance: each step leads to a room drawn by lot
-c28,27 skip=port a rock of chance: each step leads to a room drawn by lot
-c18,16 skip=port a rock of chance: each step leads to a room drawn by lot
-c15,4 skip=port a rock of chance: each step leads to a room drawn by lot
-c8,9 skip=port a rock of chance: each step leads to a room drawn by lot
-c23,22 skip=port a rock of chance: each step leads to a room drawn by lot
-c23,22 skip=port a rock of chance: each step leads to a room drawn by lot
-c23,22 skip=port a rock of chance: each step leads to a room drawn by lot
-c7,15 skip=port a rock of chance: each step leads to a room drawn by lot
-c18,16 skip=port a rock of chance: each step leads to a room drawn by lot
-c8,9 skip=port a rock of chance: each step leads to a room drawn by lot
-c8,9 skip=port a rock of chance: each step leads to a room drawn by lot
-c7,15 skip=port a rock of chance: each step leads to a room drawn by lot
-c26,17 skip=port a rock of chance: each step leads to a room drawn by lot
-e1 skip=port a rock of chance: each step leads to a room drawn by lot
-c4,27 skip=port a rock of chance: each step leads to a room drawn by lot
-c15,4 skip=port a rock of chance: each step leads to a room drawn by lot
-c8,9 skip=port a rock of chance: each step leads to a room drawn by lot
-c8,9 skip=port a rock of chance: each step leads to a room drawn by lot
-c8,9 skip=port a rock of chance: each step leads to a room drawn by lot
-c14,28 skip=port a rock of chance: each step leads to a room drawn by lot
-c28,27 skip=port a rock of chance: each step leads to a room drawn by lot
-c28,27 skip=port a rock of chance: each step leads to a room drawn by lot
+roam404e0/e1/e2/e3/e4 until=7:22 skip=port a rock of chance: each step leads to a room drawn by lot
+roam405c7,24 skip=port a rock of chance: each step leads to a room drawn by lot
 c7,24 skip=port a rock of chance: each step leads to a room drawn by lot
-wait idle=3 skip=port a rock of chance: each step leads to a room drawn by lot
 c249,223 skip=port a rock of chance: each step leads to a room drawn by lot
-wait idle=6 skip=port a rock of chance: each step leads to a room drawn by lot
-c7,15 skip=port a rock of chance: each step leads to a room drawn by lot
-e4 skip=port a rock of chance: each step leads to a room drawn by lot
-c3,6 skip=port a rock of chance: each step leads to a room drawn by lot
-e0 skip=port a rock of chance: each step leads to a room drawn by lot
-c18,16 skip=port a rock of chance: each step leads to a room drawn by lot
-e1 skip=port a rock of chance: each step leads to a room drawn by lot
-c4,27 skip=port a rock of chance: each step leads to a room drawn by lot
-c8,9 skip=port a rock of chance: each step leads to a room drawn by lot
+roam404e0/e1/e2/e3/e4 until=7:22 skip=port a rock of chance: each step leads to a room drawn by lot
+roam405c23,19 skip=port a rock of chance: each step leads to a room drawn by lot
 port do fixture give 47 24      # (the coral the SNES party gathered in there)
 c23,19
 c23,7
