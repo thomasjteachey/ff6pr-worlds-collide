@@ -2441,14 +2441,7 @@ def boss_dies(sc, at, unit):
     PR pays a fight only when its monsters die. On the SNES the same bosses die after their scene (F5 in their AI), and WC
     gives them experience, magic points and a prize, so its players are paid (2027-01-01, beside the SNES: Ultros in the
     Flame Eater's place, 8100 each). In a WC game the script lets the fight go on with the boss dead and is over: won."""
-    assert sc["Mnemonics"][at]["mnemonic"] in ("BattleForceExit", "BattleForceExitOnSave"), f"{sc.get('Name')}[{at}] changed"
-    S.hook(sc, at, "wc_boss_dies", [
-        if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
-        S.op("BattleCondition", i=[2, unit, 5, 1]),
-        S.op("BattleInteractive", i=[1]),
-        S.op("BattlePause", i=[0]),
-        S.op("Exit"),
-    ])
+    S.boss_falls(sc, at, unit, if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"), "wc_boss_dies")
 
 
 def ultros_battles():

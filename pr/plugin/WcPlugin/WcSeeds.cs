@@ -444,6 +444,7 @@ namespace WorldsCollide.PR
         {
             SaveRoster.Install(h);
             Lib.Patch(h);
+            Harness.FilledMessage = WcEvents.Filled;
             Harness.GuiPage(() => WcScreen.Open, WcScreen.Draw);   // "shot" shows the screen too
             Harness.Register("wcrows", WcScreen.RowsCommand, "wcrows [n]: build the Worlds Collide screen's first page n times " +
                 "(as each frame and GUI pass does) and log the milliseconds per build and the seeds listed");

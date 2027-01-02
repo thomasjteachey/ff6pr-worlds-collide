@@ -1041,6 +1041,10 @@ namespace WorldsCollide.PR
             dic[key] = text;
         }
 
+        // the words a line has now where this seed changed them, else null (Harness.FilledMessage: what a test's record of the lines shows)
+        internal static string Filled(string key) =>
+            originalText.ContainsKey(key) && MessageManager.Instance?.messageDictionary is { } dic && dic.ContainsKey(key) ? dic[key] : null;
+
         static void Offer(string module, int world, string key)
         {
             var c = CheckOf(module);

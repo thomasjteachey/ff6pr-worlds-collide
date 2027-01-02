@@ -98,7 +98,9 @@
     {"stop": "ancient", "what": "other answers to choose from: SNES (go to kohlingen|continue journey)", "why": "the remaster's own words at Figaro Castle's engine; the choices are the same"},
     {"stop": "ancient.41", "what": "the party stands -29,-26 cells off", "why": "after a stop at the Ancient Castle the SNES castle always comes up at South Figaro, the remaster's goes on to Kohlingen; neither game's mod touches it"},
     {"stop": "tentacles.21", "what": "the party stands \\+0,\\+5 cells off", "why": "the room is loaded again after the fight, with the party at its door"},
-    {"stop": "daryl.30", "what": "the scene walks the room's people about on one side only: SNES 1 of them, 10 cells, port 0 of them, 0 cells", "why": "the turtle swims on both; on the remaster it is a moving tile, not one of the room's people"}
+    {"stop": "daryl.30", "what": "the scene walks the room's people about on one side only: SNES 1 of them, 10 cells, port 0 of them, 0 cells", "why": "the turtle swims on both; on the remaster it is a moving tile, not one of the room's people"},
+    {"stop": "daryl.7", "what": "EDGAR takes part", "why": "the same scene with the same four: on the SNES the leader steps aside and the second of the party stands in the middle, here the leader stays there"},
+    {"stop": "fire.22", "what": "RELM takes part", "why": "she lies in the inn's bed on both; the SNES shows her as a person of the room, not as the character"}
  ],
  "notes": [
   [
