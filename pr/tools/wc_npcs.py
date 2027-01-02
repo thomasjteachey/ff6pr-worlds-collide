@@ -12,7 +12,7 @@ party's (port.port_character_art).
 The pairs were found from the SNES NPC's vanilla sprite and position, the PR map group of the
 check, and the PR entity showing that character there (2026-11-06; positions agree within a
 row where the PR kept the SNES layout). SNES NPCs without a pair keep the PR's art: Doma WoR's
-Cyans, Baren Falls' Gau, Mt. Zozo's cliff Cyan, the Serpent Trench Edgar,
+Cyans, Baren Falls' Gau, the Serpent Trench Edgar,
 the Magitek Factory's others and the Opera House's, Zozo's esper, Mt. Kolts (a palette only), Ebot's
 Rock (Gungho's table), Imperial Camp's Cyan, Mobliz's other Terras, Deathgaze's magicite.
 """
@@ -86,8 +86,14 @@ KOHLINGEN_WOR = f"map_20381/{_M}/Map_20381/Map_20381_1/ev_e_0681.json"
 # vanilla's lies.
 ZOZO_STREET = f"map_30510/{_M}/Map_30510/Map_30510"
 ZOZO_PUB_DRUNK = f"{ZOZO_STREET}/ev_wc_zozo_drunk.json"
+# Who stands with the bird on Mt. Zozo's cliff when the reward is a character (wc_events.mt_zozo_person_files): the scene's own
+# layer and one person more.
+ZOZO_CLIFF = f"map_30690/{_M}/Map_30690/Map_30690"
+ZOZO_CLIFF_PERSON = f"{ZOZO_CLIFF}/ev_wc_zozo_person.json"
+PAIRS[(181, 0x12)] = [(ZOZO_CLIFF_PERSON, 15)]              # mt_zozo, Cyan
 # a layer WC adds or replaces -> the game's file the player's setup makes it from (wc_gamedata.make_recipe)
-BASES = {KOHLINGEN_WOR: KOHLINGEN_WOB, WOR_THRONE: WOB_THRONE, ZOZO_PUB_DRUNK: f"{ZOZO_STREET}/entity_default.json"}
+BASES = {KOHLINGEN_WOR: KOHLINGEN_WOB, WOR_THRONE: WOB_THRONE, ZOZO_PUB_DRUNK: f"{ZOZO_STREET}/entity_default.json",
+         ZOZO_CLIFF_PERSON: f"{ZOZO_CLIFF}/ev_e_0735.json"}
 
 # the PR's map art (mapobject ids): a PR character's NPC sprite, and WC's other sprites
 CHARACTER_NPC = {**{c: 119 + c for c in range(1, 15)}, 15: 136, 16: 140, 17: 139, 31: 141, 33: 138}

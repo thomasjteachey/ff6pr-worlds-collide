@@ -1332,6 +1332,25 @@ class WcScripts(unittest.TestCase):
         st.set(*west, 1)
         self.assertEqual((world(st, False), world(st, True)), ((0, 1), (0, 1)))
 
+    def test_mt_zozo_somebody_stands_on_the_cliff(self):
+        # 2027-01-02, beside the SNES's script: for a character WC's character_mod leaves Cyan's scene, without its lines and
+        # with them in his place, up to where he jumps down to the party; then the party menu. Here a sparkle gave them.
+        st, _ = self.new_game()
+        theme = f"WC:theme mt_zozo 0 {','.join(map(str, E.CHARACTER_THEMES))}"
+        script = self.script("sc_e_0735_1")
+        run = Run(script, st, syscalls={theme: lambda s: s.set(E.WC_FLAGS, E.SCRATCH, 1),
+                                        "WC:reward mt_zozo 0": lambda s: s.set(E.WC_FLAGS, E.PICK_PARTY, 1)})
+        self.assertEqual(run.end, ("Exit",))
+        self.assertEqual([t[3][0] for t in run.did("SetEntities")], [E.ZOZO_PERSON])
+        who = [t[2][1] for t in run.did("SetPuppet")]
+        self.assertNotIn(-3, who, "nobody is Cyan")
+        self.assertEqual(who.count(E.ZOZO_PERSON_ENTITY), 6, "on the cliff, the bird off, turns, starts, jumps down, is gone")
+        self.assertEqual(run.did("Msg"), [])
+        calls = [t[3][0] for t in run.did("SysCall")]
+        self.assertEqual((calls.count("WC:reward mt_zozo 0"), calls.count(E.PARTY_MENU)), (1, 1))
+        self.assertEqual([st.get("ScenarioFlag2", n) for n in (109, 110)], [1, 1])
+        self.assertEqual(st.get(E.WC_FLAGS, E.CHECK_FLAGS["mt_zozo"]), 1)
+        self.assertEqual(self.sets("sc_map_30690", st), [], "no sparkle after them")
     def test_mt_zozo_bird_drops_the_reward(self):
         # WC event/mt_zozo.py esper_item_mod: the cliff scene without Cyan, the bird flies off,
         # the reward waits on the cliff (the user, 2026-12-17). Here the sparkle (vanilla's key
@@ -1342,8 +1361,10 @@ class WcScripts(unittest.TestCase):
         self.assertEqual(door().end, ("ChangeMap", 475, 1, "sc_e_0735_1"), "the cliff scene")
         self.assertEqual(st.get("ScenarioFlag2", 109), 0)
         self.assertEqual(self.sets("sc_map_30690", st), [], "no sparkle before the bird")
-        scene = Run(self.script("sc_e_0735_1"), st)
-        self.assertEqual((scene.did("Msg"), scene.did("SysCall"), scene.did("StopBGM"), scene.end), ([], [], [], ("Exit",)))
+        theme = f"WC:theme mt_zozo 0 {','.join(map(str, E.CHARACTER_THEMES))}"
+        scene = Run(self.script("sc_e_0735_1"), st, syscalls={theme: lambda s: s.set(E.WC_FLAGS, E.SCRATCH, 0)})
+        self.assertEqual((scene.did("Msg"), scene.did("StopBGM"), scene.end), ([], [], ("Exit",)))
+        self.assertEqual([t[3][0].split()[0] for t in scene.did("SysCall")], ["WC:theme"], "asked whether it is a character")
         self.assertEqual([t[3][0] for t in scene.did("SetEntities")], ["ev_e_0735", "ev_e_0736"], "the bird, then what it dropped")
         ms = self.script("sc_e_0735_1")["Mnemonics"]
         moved = {t[2][1] for t in scene.did("SetPuppet")}

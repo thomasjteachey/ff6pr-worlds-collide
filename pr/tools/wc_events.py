@@ -5795,6 +5795,33 @@ def mt_zozo_way_in():
     return out
 
 
+ZOZO_PERSON, ZOZO_PERSON_ENTITY = "ev_wc_zozo_person", 16
+
+
+def mt_zozo_person_files(out_root):
+    """Mt. Zozo's cliff scene for a character (mt_zozo): the bird's layer with somebody beside the bird, where vanilla puts
+    Cyan's own figure; wc_npcs.py paints them as the reward."""
+    import wc_npcs
+    d = wc_npcs.ZOZO_CLIFF
+    doc = S.load_path(os.path.join(P.VANILLA, *d.split("/"), "ev_e_0735.json"))
+    bird, = doc["layers"][0]["objects"]
+    props = {p["name"]: p["value"] for p in bird["properties"]}
+    assert len(doc["layers"]) == 1 and bird["id"] + 2 == wc_npcs.PAIRS[(181, 0x12)][0][1] and props["asset_id"] == 70, "the cliff's bird changed"
+    person = copy.deepcopy(bird)
+    person.update(id=bird["id"] + 2, name="", x=14 * 16, y=17 * 16)          # bottom-anchored
+    for prop in person["properties"]:
+        prop["value"] = {"asset_id": wc_npcs.CHARACTER_NPC[3], "entity_id": ZOZO_PERSON_ENTITY}.get(prop["name"], prop["value"])
+    doc["name"] = ZOZO_PERSON
+    doc["layers"][0]["objects"].append(person)
+    rel = f"{d}/{ZOZO_PERSON}.json"
+    dest = os.path.join(out_root, *rel.split("/"))
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    with open(dest, "w", encoding="utf-8") as f:
+        json.dump(doc, f, ensure_ascii=False, separators=(",", ":"))
+    S.list_in_map(out_root, "map_30690", "Map_30690", "Map_30690", entities=[ZOZO_PERSON])
+    return [rel, "map_30690/Assets/GameAssets/Serial/Res/Map/Map_30690/package.json"]
+
+
 def mt_zozo():
     """Mt. Zozo (WC event/mt_zozo.py esper_item_mod; maps 474 = Cyan's room, 475 = the cliff).
     WC plays the cliff scene without Cyan: the bird by his spot flies off, the camera follows it,
@@ -5807,6 +5834,9 @@ def mt_zozo():
       (vanilla's bird and camera puppets, no Cyan, no lines), and the sparkle on the cliff
       (ev_e_0736, vanilla's key to Cyan's chest) appears where it fell; 109 set, so the room and
       the cliff are in their after-scene state from then on and the sparkle stays until taken.
+      A character (WC's character_mod) stands there themself: vanilla's scene without its lines up to where Cyan jumps
+      down to the party, then the dark and the party menu, and the party is still on the cliff. No sparkle and no key:
+      Cyan's chest just opens (110).
     * The sparkle (sc_e_0736): the seed's reward (Cyan's theme, or the reward character's),
       then vanilla's key line: ScenarioFlag2 110, so Cyan's chest (sc_e_0737, drawn in the room's
       tiles) opens as vanilla (the Books, Cyan's gag with him in the party). SNES WC deletes the
@@ -5842,8 +5872,29 @@ def mt_zozo():
         [[0, -3, 38], [1, 0, 41], [2, 15, 44]] and ms[47]["label"] and \
         [ms[k]["operands"]["iValues"][:3] for k in (56, 57)] == [[1, 15, 67], [2, 0, 78]] and \
         ms[76]["mnemonic"] == "Hide" and ms[86]["mnemonic"] == "Lerp", "the cliff scene changed"
+    assert ms[11]["mnemonic"] == "PlayBGM" and [ms[k]["operands"]["sValues"][0] for k in (14, 16, 19)] == \
+        [f"E0735_00_475_a_0{k}" for k in (1, 2, 3)] and ms[21]["operands"]["iValues"][0] == 122 and \
+        ms[22]["operands"]["iValues"][0] == 134, "the cliff scene's middle changed"
+    person = S.recast_story(sc, S.op("Jump", i=["@vanilla"]), {-3: ZOZO_PERSON_ENTITY}, [14, 16, 19], "wc_person")
     S.hook(sc, 1, "wc_mt_zozo", [
         if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"),
+        S.op("SysCall", s=[f"WC:theme mt_zozo 0 {','.join(map(str, CHARACTER_THEMES))}"]),
+        if_flag(WC_FLAGS, SCRATCH, 1, "@wc_to_person"),
+        S.op("Jump", i=["@wc_dropped"]),
+        S.label("wc_to_person"),
+        S.op("Jump", i=[person]),
+        S.label("wc_person_theme"),
+    ] + reward_theme("mt_zozo", 14) + [
+        S.op("Jump", i=[person + 11]),
+        S.label("wc_person_met"),
+        fade_out(),
+        S.op("Call", i=["@wc_person_gone"]),
+        S.op("Call", i=["@party"]),
+        flag("ScenarioFlag2", 109),
+    ] + give("mt_zozo", [("ScenarioFlag2", 110)]) + [
+        fade_in(),
+        S.op("Exit"),
+        S.label("wc_dropped"),
         S.op("SetEntities", s=["ev_e_0735"]),       # the bird
         S.op("Call", i=["@start"]),
     ] + S.copy_ops(sc, 4, 5) + [                    # FadeIn
@@ -5868,7 +5919,12 @@ def mt_zozo():
         S.op("ExecPuppet", kind=2),
         S.op("Return", kind=2),
     ] + puppets("ledge", (0,), lambda k: [S.op("Lerp", i=[14, 17], r=[2], kind=2)])
-      + puppets("party", (0,), lambda k: [S.op("MoveTo", i=[1, 1, -1001], kind=2)]))
+      + puppets("party", (0,), lambda k: [S.op("MoveTo", i=[1, 1, -1001], kind=2)])
+      + puppets("wc_person_gone", (ZOZO_PERSON_ENTITY,), lambda k: [S.op("Hide", kind=2)]))
+    label = {m["label"]: n for n, m in enumerate(ms) if m.get("label")}
+    ms[person + 2]["operands"]["sValues"][0] = ZOZO_PERSON
+    ms[person + 11] = S.op("Jump", i=[label["wc_person_theme"]])
+    ms[person + 22] = S.op("Jump", i=[label["wc_person_met"]])
     out.append((sc, f))
 
     sc = S.load("sc_e_0736")
@@ -6316,6 +6372,7 @@ def build(out_root):
     written += [r for r in wor_throne_files(out_root) if r not in written]
     written += [r for r in fanatics_tower_trigger_files(out_root) if r not in written]
     written += [r for r in zozo_drunk_files(out_root) if r not in written]
+    written += [r for r in mt_zozo_person_files(out_root) if r not in written]
     S.require_continuations(out_root, S.field_scripts(out_root, written))
     return written
 
