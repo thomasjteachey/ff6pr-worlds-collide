@@ -12,7 +12,7 @@ party's (port.port_character_art).
 The pairs were found from the SNES NPC's vanilla sprite and position, the PR map group of the
 check, and the PR entity showing that character there (2026-11-06; positions agree within a
 row where the PR kept the SNES layout). SNES NPCs without a pair keep the PR's art: Doma WoR's
-Cyans, Figaro WoR's engine-room Gerad, Baren Falls' Gau, Mt. Zozo's cliff Cyan, the Serpent Trench Edgar,
+Cyans, Baren Falls' Gau, Mt. Zozo's cliff Cyan, the Serpent Trench Edgar,
 the Magitek Factory's others and the Opera House's, Zozo's esper, Mt. Kolts (a palette only), Ebot's
 Rock (Gungho's table), Imperial Camp's Cyan, Mobliz's other Terras, Deathgaze's magicite.
 """
@@ -32,6 +32,7 @@ PAIRS = {
     (51, 0x19): [(f"map_30011/{_M}/Map_30011/Map_30011_2/ev_e_0018.json", 34)],   # narshe_moogle_defense, Terra
     (58, 0x10): [(f"map_20051/{_M}/Map_20051/Map_20051_13/ev_e_0026.json", 24),   # figaro_castle_wob, Edgar
                  (f"map_20051/{_M}/Map_20051/Map_20051_13/ev_e_0029.json", 25)],
+    (64, 0x1A): [(f"map_30621/{_M}/Map_30621/Map_30621_6/ev_e_0672.json", 7)],   # figaro_castle_wor, Gerad in the engine room
     (83, 0x13): [(f"map_20071/{_M}/Map_20071/Map_20071_12/ev_e_0079.json", 14)],  # south_figaro, Celes
     (115, 0x10): [(f"map_20090/{_M}/Map_20090/Map_20090/ev_e_0097.json", 25)],    # gau_father_house, Shadow
     (150, 0x10): [(f"map_20340/{_M}/Map_20340/Map_20340/ev_e_0650.json", 60)],    # mobliz_wor, Terra

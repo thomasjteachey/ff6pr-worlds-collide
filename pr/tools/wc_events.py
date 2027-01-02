@@ -568,6 +568,21 @@ def reward_theme(module, vanilla, n=0):
     return ops + [S.label(done)]
 
 
+_tells = 0
+
+
+def reward_line(se=True):
+    """The fanfare and the line of a reward; a character has neither: SNES WC goes from the scene straight to the party menu,
+    where they stand."""
+    global _tells
+    _tells += 1
+    done = f"wc_told_{_tells}"
+    return [if_flag(WC_FLAGS, PICK_PARTY, 1, f"@{done}")] + ([S.op("PlaySE", i=[105, 1])] if se else []) + [
+        S.op("Msg", s=["WC_REWARD"]),
+        S.label(done),
+    ]
+
+
 def give(module, flags=(), n=0, check=None, se=True, theme=None, pick=None):
     """The check's reward line: WC:reward (the seed's n-th reward of that WC event), the
     "Obtained ..." text, the check's done flag (CHECK_FLAGS[check or module]) and `flags`; a
@@ -584,8 +599,7 @@ def give(module, flags=(), n=0, check=None, se=True, theme=None, pick=None):
     return (reward_theme(module, theme, n) if theme else []) + [
         reset(WC_FLAGS, PICK_PARTY),
         S.op("SysCall", s=[f"WC:reward {module} {n}"]),
-    ] + ([S.op("PlaySE", i=[105, 1])] if se else []) + [
-        S.op("Msg", s=["WC_REWARD"]),
+    ] + reward_line(se) + [
         flag(WC_FLAGS, CHECK_FLAGS[check or module]),
     ] + [flag(*f) for f in flags] + always + pick_party()
 
@@ -715,8 +729,7 @@ def gau_father_house():
         reset(WC_FLAGS, PICK_PARTY),
         S.op("SysCall", s=["WC:reward gau_father_house"]),
         S.op("FadeIn", i=[0, 0, 0, 255], r=[0.7]),
-        S.op("PlaySE", i=[105, 1]),
-        S.op("Msg", s=["WC_REWARD"]),
+    ] + reward_line() + [
         flag(WC_FLAGS, CHECK_FLAGS["gau_father_house"]),
         flag("ScenarioFlag1", 71),
     ] + pick_party() + [
@@ -780,8 +793,7 @@ def kohlingen():
         reset(WC_FLAGS, PICK_PARTY),
         S.op("SysCall", s=["WC:reward kohlingen"]),
         S.op("FadeIn", i=[0, 0, 0, 255], r=[0.7]),
-        S.op("PlaySE", i=[105, 1]),
-        S.op("Msg", s=["WC_REWARD"]),
+    ] + reward_line() + [
         flag(WC_FLAGS, CHECK_FLAGS["kohlingen"]),
         flag("ScenarioFlag1", 147),
     ] + pick_party() + [
@@ -805,8 +817,7 @@ def kohlingen_wor():
         reset(WC_FLAGS, PICK_PARTY),
         S.op("SysCall", s=["WC:reward kohlingen"]),
         S.op("FadeIn", i=[0, 0, 0, 255], r=[0.7]),
-        S.op("PlaySE", i=[105, 1]),
-        S.op("Msg", s=["WC_REWARD"]),
+    ] + reward_line() + [
         flag(WC_FLAGS, CHECK_FLAGS["kohlingen"]),
         flag("ScenarioFlag1", 147),
         flag("ScenarioFlag2", 83),
@@ -1039,11 +1050,18 @@ def figaro_castle_wor_start():
     ms = sc["Mnemonics"]
     assert ms[2]["mnemonic"] == "Call" and ms[28]["operands"]["sValues"][0].endswith("エドガー") and \
         ms[33]["mnemonic"] == "EncountBoss" and ms[33]["operands"]["sValues"][0] == "sc_e_0672_1", "Figaro engine room changed"
+    # WC (figaro_castle_wor.py engine_room_mod) cuts the lines, the party's split and Edgar's joining, and keeps the
+    # rest without a word: the thieves look round, run off through the machines, and the one in Gerad's place (who looks
+    # like the reward: wc_npcs.py; the user's Deck, 2026-11-12, had Edgar in disguise here) goes up with the leader behind
+    # and turns to the fight. In the copy the leader stands where the SNES has them: at the door (no step aside), then two up.
+    lines = [n for n in range(3, 29) if ms[n]["mnemonic"] == "Msg"]
+    assert len(lines) == 8 and ms[3]["mnemonic"] == "BranchByCharacter" and ms[7]["operands"]["iValues"][0] == 66 and \
+        [ms[n]["operands"]["iValues"][:2] for n in (73, 74, 77, 147, 148)] == [[1, 1], [0, 1], [1, 1], [3, 1], [0, 1]], \
+        "the thieves' plan changed"
+    base = S.recast_story(sc, if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"), {-7: -1001},
+                          [3, 4, 5, *lines, 28, 29, 73, 74, 77, 147], "wc_silent")
+    sc["Mnemonics"][base + 148]["operands"]["iValues"][1] = 2
     gate_at(sc, 1, "figaro_castle_wor")
-    # WC (figaro_castle_wor.py engine_room_mod: "split up party", the thieves' lines, "recruit
-    # edgar") goes from Gerad to the fight: no thieves' plan, no reveal, no Edgar join/auto-equip
-    # (the user's Deck, 2026-11-12: "there's still a cutscene with edgar in disguise")
-    S.hook(sc, 2, "wc_no_scene", [if_flag(WC_FLAGS, WC_GAME, 0, "@vanilla"), S.op("Jump", i=[32])])
     return sc
 
 

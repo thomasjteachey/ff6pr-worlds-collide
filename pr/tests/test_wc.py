@@ -1668,6 +1668,24 @@ class WcScripts(unittest.TestCase):
         r = Run(self.script("sc_e_0709_2"), st, syscalls={"WC:gate mobliz_wor": gate(True)})
         self.assertEqual([t[2][0] for t in r.did("PlayBGM")], [15], "The Unforgiven before Phunbaba (WC: 0x32)")
 
+    def test_figaro_engine_room_goes_on_without_a_word(self):
+        """SNES WC keeps the scene before the Tentacles and cuts its lines: the thieves look round and run off, the one in
+        Gerad's place goes up with the leader behind. Nobody of the story but the leader."""
+        st, _ = self.new_game()
+        st.party = [13, 4, 5]
+        r = Run(self.script("sc_e_0672"), st, syscalls={"WC:gate figaro_castle_wor": gate(True)})
+        self.assertEqual(r.did("Msg"), [])
+        self.assertEqual([t[3][0] for t in r.did("SysCall") if "エドガー" in t[3][0]], [])
+        who = [t[2][1] for t in r.did("SetPuppet")]
+        self.assertEqual({w for w in who if w < 0}, {-1001})
+        self.assertLessEqual({1, 4, 5, 6, 7}, set(who))
+        ups = [r.ms[t[2][2] + 1]["operands"]["iValues"][:2] for t in r.did("SetPuppet") if t[2][1] == -1001
+               and r.ms[t[2][2] + 1]["mnemonic"] in ("Move", "Nop")]
+        self.assertTrue(ups, "the leader follows")
+        self.assertEqual(len(r.did("EncountBoss")), 1)
+        closed = Run(self.script("sc_e_0672"), self.new_game()[0], syscalls={"WC:gate figaro_castle_wor": gate(False)})
+        self.assertFalse(closed.did("SetPuppet") or closed.did("EncountBoss"))
+
     def test_mobliz_second_phunbaba_without_terra(self):
         """WC (event/mobliz_wor.py) cuts Terra's part between the Phunbabas: no "TERRA!!", no esper
         flash, no Terra join / Optimize / Morph (CC/4C88, CC/4C97-4CC7, CC/4CCA-4CEC); a character
@@ -2361,7 +2379,7 @@ class WcScripts(unittest.TestCase):
             "WC:reward fanatics_tower 0": lambda state: state.set(E.WC_FLAGS, E.PICK_PARTY, 1),
         }
         r = Run(scene, st, syscalls=calls)
-        self.assertEqual(len(r.did("Msg", "WC_REWARD")), 1)
+        self.assertEqual(len(r.did("Msg", "WC_REWARD")), 0, "a character has no line on the SNES: the party menu shows them")
         self.assertEqual(r.black_lines, [])
         self.assertEqual(len(r.did("SysCall", E.PARTY_MENU)), 1)
         self.assertFalse(r.did("SysCall", "控えに移動：ストラゴス"))
@@ -2939,8 +2957,8 @@ class WcScripts(unittest.TestCase):
         # 249,224 (esper_item_mod; issue 10)
         party = {"WC:reward ebots_rock 0": lambda s: s.set(E.WC_FLAGS, E.PICK_PARTY, 1)}
         st, r = run("sc_e_0950_1", black=True, syscalls=party)
-        self.assertEqual(([t[3][0] for t in r.did("Msg")], r.end), (["WC_REWARD"], ("ChangeMap", 310, 1, "sc_e_0950_6")),
-                         "Ebot's Rock, a character: reward, then the end of the Thamasa scenes")
+        self.assertEqual(([t[3][0] for t in r.did("Msg")], r.end), ([], ("ChangeMap", 310, 1, "sc_e_0950_6")),
+                         "Ebot's Rock, a character: no line, then the end of the Thamasa scenes")
         st, r = run("sc_e_0950_1", black=True)
         self.assertEqual(([t[3][0] for t in r.did("Msg")], r.end, st.get("ScenarioFlag2", 205)),
                          (["WC_REWARD"], ("ChangeMap", E.WOR_MAP, E.EBOTS_WORLD_POINT, ""), 1),
